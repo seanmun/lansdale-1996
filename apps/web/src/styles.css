@@ -147,6 +147,12 @@ kbd {
 .game {
   position: relative;
   height: 100%;
+  height: 100dvh;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .game canvas {
   display: block;
@@ -304,5 +310,67 @@ kbd {
   to {
     opacity: 0;
     visibility: hidden;
+  }
+}
+
+/* On-screen controls for phones and tablets. */
+.stick,
+.touch-btn {
+  pointer-events: auto;
+  touch-action: none;
+}
+.stick {
+  position: absolute;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(20, 28, 44, 0.28);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+.stick .knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+}
+.touch-buttons {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.hud .touch-btn {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(20, 28, 44, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+}
+.hud .touch-btn.main {
+  width: 96px;
+  height: 96px;
+  font-size: 17px;
+}
+.hud .touch-btn.ready {
+  background: rgba(214, 69, 69, 0.85);
+  border-color: #fff;
+}
+@media (pointer: coarse) {
+  .prompt {
+    bottom: auto;
+    top: 58px;
+    font-size: 13px;
   }
 }

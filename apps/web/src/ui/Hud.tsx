@@ -3,6 +3,7 @@ import { MAX_PLAYERS, SnowState } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
+import { TouchControls, isTouch } from "./Touch";
 
 const DOTS = ["#d64545", "#3b7dd8", "#3fa35c", "#e39a2d"];
 
@@ -15,6 +16,11 @@ function Prompt({ game }: { game: Game }) {
   const onSnow = useHud((s) => s.onSnow);
   useHud((s) => s.bindingsVersion);
   const b = game.input.bindings;
+  if (isTouch) {
+    if (snow === SnowState.Holding) return <>Hold Throw to aim, let go to throw</>;
+    if (snow === SnowState.Collecting) return <>Packing a snowball...</>;
+    return onSnow ? <>Tap Pack to make a snowball</> : <>No snow here. Find some snow.</>;
+  }
   if (snow === SnowState.Holding) {
     return (
       <>
@@ -121,6 +127,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
 
   return (
     <div className="hud">
+      {!(solo && isTouch) && (
       <div className="panel top-left">
         <div className="title">LANSDALE &rsquo;96 <span className="tag">{game.world.name}</span></div>
 {!solo && (
@@ -147,15 +154,17 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
 </>
 )}
         <div className="row">
-          <button onClick={() => set({ showHelp: !showHelp })}>Controls ({keyLabel(game.input.bindings.help)})</button>
+          {!isTouch && <button onClick={() => set({ showHelp: !showHelp })}>Controls ({keyLabel(game.input.bindings.help)})</button>}
           {!solo && <button onClick={onLeave}>Leave</button>}
         </div>
       </div>
+      )}
 
       <div className="crosshair" />
       {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
       {toast && <div className="toast" data-testid="toast">{toast}</div>}
-      {!showHelp && (
+      {!showHelp && isTouch && <div className="click-hint">Left stick moves. Drag anywhere else to look around.</div>}
+      {!showHelp && !isTouch && (
         <div className="click-hint">
           <Key>W</Key> <Key>A</Key> <Key>S</Key> <Key>D</Key> move &nbsp;&middot;&nbsp; drag the mouse or use the{" "}
           <Key>Arrow keys</Key> to turn the camera
@@ -164,6 +173,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
       <div className="prompt" data-testid="prompt">
         <Prompt game={game} />
       </div>
+      {isTouch && <TouchControls game={game} />}
       {showHelp && <Controls game={game} onClose={() => set({ showHelp: false })} />}
     </div>
   );

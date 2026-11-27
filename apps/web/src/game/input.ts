@@ -2,6 +2,7 @@ import { SNOW } from "@lansdale/shared";
 import { loadBindings, type Action } from "./controls";
 
 const MOUSE_SENSITIVITY = 0.005;
+const TOUCH_SENSITIVITY = 0.007;
 const KEY_TURN_SPEED = 2.4; // rad/s
 const KEY_TILT_SPEED = 1.2; // rad/s
 const MIN_PITCH = -1.0;
@@ -18,7 +19,11 @@ export class InputController {
   suspended = false;
   onLockChange: ((locked: boolean) => void) | null = null;
 
+  /** On-screen stick, each axis -1..1 (zero when not in use). */
+  readonly touch = { mx: 0, mz: 0 };
+
   private keys = new Set<string>();
+  private lookTouch: { id: number; x: number; y: number } | null = null;
   private pressed = new Set<Action>();
   private mouseAim = false;
   private dragging = false;
@@ -35,6 +40,10 @@ export class InputController {
     document.addEventListener("pointerlockchange", this.onLock);
     canvas.addEventListener("mousedown", this.onMouseDown);
     canvas.addEventListener("contextmenu", this.onContextMenu);
+    canvas.addEventListener("touchstart", this.onTouchStart, { passive: false });
+    canvas.addEventListener("touchmove", this.onTouchMove, { passive: false });
+    canvas.addEventListener("touchend", this.onTouchEnd);
+    canvas.addEventListener("touchcancel", this.onTouchEnd);
   }
 
   detach(): void {
@@ -46,6 +55,10 @@ export class InputController {
     document.removeEventListener("pointerlockchange", this.onLock);
     this.canvas?.removeEventListener("mousedown", this.onMouseDown);
     this.canvas?.removeEventListener("contextmenu", this.onContextMenu);
+    this.canvas?.removeEventListener("touchstart", this.onTouchStart);
+    this.canvas?.removeEventListener("touchmove", this.onTouchMove);
+    this.canvas?.removeEventListener("touchend", this.onTouchEnd);
+    this.canvas?.removeEventListener("touchcancel", this.onTouchEnd);
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.canvas = null;
   }
@@ -60,17 +73,35 @@ export class InputController {
 
   /** True while the player is steering the camera by hand (so it should not drift on its own). */
   get steeringCamera(): boolean {
-    return this.dragging || this.arrow("Left") || this.arrow("Right");
+    return this.dragging || this.lookTouch !== null || this.arrow("Left") || this.arrow("Right");
   }
 
   /** Movement axes relative to the camera: mx right, mz away from the camera. */
   axes(): { mx: number; mz: number; jump: boolean; sprint: boolean } {
+    const stick = Math.hypot(this.touch.mx, this.touch.mz);
+    if (stick > 0) {
+      // Pushing the stick all the way runs.
+      return { mx: this.touch.mx / stick, mz: this.touch.mz / stick, jump: this.down("jump"), sprint: stick > 0.92 };
+    }
     return {
       mx: (this.down("right") ? 1 : 0) - (this.down("left") ? 1 : 0),
       mz: (this.down("forward") ? 1 : 0) - (this.down("back") ? 1 : 0),
       jump: this.down("jump"),
       sprint: this.down("sprint"),
     };
+  }
+
+  /** Press or release an action from an on-screen button. */
+  hold(action: Action, down: boolean): void {
+    const code = this.bindings[action];
+    if (down) {
+      if (!this.keys.has(code)) {
+        this.keys.add(code);
+        this.pressed.add(action);
+      }
+    } else if (this.keys.delete(code) && action === "throw") {
+      this.throwReleased = true;
+    }
   }
 
   /** True while the throw button (mouse or key) is held: show the aiming arc. */
@@ -147,6 +178,32 @@ export class InputController {
   };
 
   private onContextMenu = (e: Event) => e.preventDefault();
+
+  // Touch: dragging a finger on the scene (anywhere off the on-screen controls) turns the camera.
+  private onTouchStart = (e: TouchEvent) => {
+    e.preventDefault(); // also stops the browser synthesizing mouse events, scrolling and zooming
+    const t = e.changedTouches[0];
+    if (!this.lookTouch && t) this.lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY };
+  };
+
+  private onTouchMove = (e: TouchEvent) => {
+    e.preventDefault();
+    const look = this.lookTouch;
+    if (!look) return;
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier !== look.id) continue;
+      this.yaw -= (t.clientX - look.x) * TOUCH_SENSITIVITY;
+      this.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, this.pitch - (t.clientY - look.y) * TOUCH_SENSITIVITY));
+      look.x = t.clientX;
+      look.y = t.clientY;
+    }
+  };
+
+  private onTouchEnd = (e: TouchEvent) => {
+    for (const t of Array.from(e.changedTouches)) {
+      if (t.identifier === this.lookTouch?.id) this.lookTouch = null;
+    }
+  };
 
   private onLock = () => {
     this.locked = document.pointerLockElement === this.canvas;

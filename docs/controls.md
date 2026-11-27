@@ -1,6 +1,6 @@
 # Controls
 
-Desktop keyboard and mouse. Touch controls are planned before the friend-facing release.
+Keyboard and mouse on a computer; on-screen controls on a phone or tablet.
 
 | Action | Default |
 |---|---|
@@ -15,6 +15,10 @@ Desktop keyboard and mouse. Touch controls are planned before the friend-facing 
 The camera orbits Sean freely, so run toward it (S) or swing it round with the arrow keys or mouse to see him from the front. While you are not dragging, the camera drifts round behind you when you run sideways, so the keyboard alone can steer. While you hold the throw button he squares up to where the camera is looking and A/D sidestep.
 
 Every key in the table except the camera keys can be changed in the in-game Controls panel (H). Changes are saved in the browser's local storage under `lansdale.controls.v1`. Defaults live in `apps/web/src/game/controls.ts`.
+
+## Phones and tablets
+
+A stick appears at the bottom left: push it to move, all the way to run. Drag a finger anywhere else on the scene to turn the camera. Buttons at the bottom right jump, pack a snowball (when standing on snow) and throw (hold to see the arc, let go to throw). Landscape gives the most room.
 
 ## How the snowball loop plays
 
