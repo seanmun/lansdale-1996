@@ -1,0 +1,272 @@
+import { describe, expect, it } from "vitest";
+import { Anim, CAR, CarMode, DT, INPUT, MAX_PLAYERS, PLAYER, SNOW, SnowState, inRect, type PlayerInput } from "@lansdale/shared";
+import { testStreet } from "@lansdale/world";
+import { GameSim } from "../src/sim/GameSim";
+
+const input = (seq: number, over: Partial<PlayerInput> = {}): PlayerInput => ({
+  seq,
+  mx: 0,
+  mz: 0,
+  yaw: 0,
+  jump: false,
+  sprint: false,
+  ...over,
+});
+
+function steps(sim: GameSim, n: number) {
+  for (let i = 0; i < n; i++) sim.step();
+}
+
+/** Put a player on the snowy lawn across from the eastbound lane, facing the road. */
+function onLawn(sim: GameSim, id = "a") {
+  const p = sim.addPlayer(id, id);
+  p.state.x = 0;
+  p.state.z = 9;
+  return p;
+}
+
+describe("GameSim players", () => {
+  it("assigns distinct slots, reuses freed ones and refuses a fifth player", () => {
+    const sim = new GameSim(testStreet);
+    const slots = ["a", "b", "c", "d"].map((id) => sim.addPlayer(id, id).slot);
+    expect(new Set(slots).size).toBe(MAX_PLAYERS);
+    expect(() => sim.addPlayer("e", "e")).toThrow();
+    sim.removePlayer("b");
+    expect(sim.addPlayer("e", "e").slot).toBe(slots[1]);
+  });
+
+  it("applies one queued input per tick and acknowledges it", () => {
+    const sim = new GameSim(testStreet);
+    const p = sim.addPlayer("a", "a");
+    const z0 = p.state.z;
+    for (let i = 1; i <= 30; i++) {
+      sim.queueInput("a", input(i, { mz: 1 }));
+      sim.step();
+    }
+    expect(p.lastSeq).toBe(30);
+    expect(z0 - p.state.z).toBeCloseTo(PLAYER.walkSpeed, 4);
+    expect(p.anim).toBe(Anim.Walk);
+  });
+
+  it("does not let a flood of inputs move a player faster than real time allows", () => {
+    const sim = new GameSim(testStreet);
+    const p = sim.addPlayer("a", "a");
+    p.state.x = -40;
+    p.state.z = 0;
+    let accepted = 0;
+    let seq = 0;
+    // 10 inputs per tick for one second: ten times the legitimate rate.
+    for (let t = 0; t < 30; t++) {
+      for (let i = 0; i < 10; i++) {
+        if (sim.queueInput("a", input(++seq, { mz: 1, yaw: -Math.PI / 2, sprint: true }))) accepted++;
+      }
+      sim.step();
+    }
+    const moved = p.state.x + 40;
+    const cap = (30 * INPUT.budgetPerTick + INPUT.burst) * PLAYER.runSpeed * DT;
+    expect(moved).toBeLessThanOrEqual(cap + 1e-6);
+    expect(accepted).toBeLessThan(seq);
+    expect(p.queue.length).toBeLessThanOrEqual(INPUT.maxQueue);
+  });
+
+  it("ignores replayed or out-of-order sequence numbers", () => {
+    const sim = new GameSim(testStreet);
+    sim.addPlayer("a", "a");
+    expect(sim.queueInput("a", input(5))).toBe(true);
+    expect(sim.queueInput("a", input(5))).toBe(false);
+    expect(sim.queueInput("a", input(3))).toBe(false);
+    expect(sim.queueInput("nobody", input(1))).toBe(false);
+  });
+
+  it("brings a player who stops sending input down to the ground", () => {
+    const sim = new GameSim(testStreet);
+    const p = sim.addPlayer("a", "a");
+    sim.queueInput("a", input(1, { jump: true }));
+    steps(sim, 90);
+    expect(p.state.y).toBe(0);
+    expect(p.state.grounded).toBe(true);
+    expect(p.anim).toBe(Anim.Idle);
+  });
+});
+
+describe("GameSim snowballs", () => {
+  it("refuses a throw when no snowball has been collected", () => {
+    const sim = new GameSim(testStreet);
+    onLawn(sim);
+    expect(sim.requestThrow("a", 0, 0)).toBe("no snowball");
+    expect(sim.snowballs.size).toBe(0);
+  });
+
+  it("only lets snow be collected while standing on snow", () => {
+    const sim = new GameSim(testStreet);
+    const p = sim.addPlayer("a", "a");
+    p.state.z = 0; // middle of the plowed road
+    expect(sim.requestCollect("a")).toBe("no snow here");
+    p.state.z = 6.5; // shovelled sidewalk
+    expect(sim.requestCollect("a")).toBe("no snow here");
+    p.state.z = 9;
+    p.state.y = 1;
+    p.state.grounded = false;
+    expect(sim.requestCollect("a")).toBe("must be standing on the ground");
+  });
+
+  it("takes time to pack a snowball, and only one can be held", () => {
+    const sim = new GameSim(testStreet);
+    const p = onLawn(sim);
+    expect(sim.requestCollect("a")).toBeNull();
+    expect(p.snow).toBe(SnowState.Collecting);
+    expect(sim.requestCollect("a")).not.toBeNull();
+    expect(sim.requestThrow("a", 0, 0)).toBe("no snowball");
+    steps(sim, SNOW.collectTicks - 1);
+    expect(p.snow).toBe(SnowState.Collecting);
+    sim.step();
+    expect(p.snow).toBe(SnowState.Holding);
+    expect(sim.requestCollect("a")).not.toBeNull();
+  });
+
+  it("cancels packing if the player runs off", () => {
+    const sim = new GameSim(testStreet);
+    const p = onLawn(sim);
+    sim.requestCollect("a");
+    for (let i = 1; i <= 12; i++) {
+      sim.queueInput("a", input(i, { mx: 1, sprint: true }));
+      sim.step();
+    }
+    expect(p.snow).toBe(SnowState.None);
+    steps(sim, SNOW.collectTicks);
+    expect(p.snow).toBe(SnowState.None);
+  });
+
+  it("runs the whole loop: collect, throw, hit the moving car, startle the driver", () => {
+    const sim = new GameSim(testStreet);
+    const p = onLawn(sim);
+    sim.requestCollect("a");
+    steps(sim, SNOW.collectTicks);
+    // Wait for the car to come down the near lane, then lead it slightly.
+    let guard = 0;
+    while (!(sim.car.wp === 1 && sim.car.x > -4.5 && sim.car.x < -2.5)) {
+      sim.step();
+      if (++guard > 3000) throw new Error("car never arrived");
+    }
+    expect(sim.requestThrow("a", 0, 0.05)).toBeNull();
+    expect(p.snow).toBe(SnowState.None);
+    expect(sim.snowballs.size).toBe(1);
+
+    let impact = null;
+    for (let i = 0; i < SNOW.lifetimeTicks && !impact; i++) {
+      sim.step();
+      impact = sim.events[0] ?? null;
+    }
+    expect(impact).toMatchObject({ kind: "car", by: "a" });
+    expect(sim.snowballs.size).toBe(0);
+    expect(sim.car.startled).toBeGreaterThan(0);
+    steps(sim, 30);
+    expect(sim.car.mode).toBe(CarMode.Startled);
+    expect(sim.car.speed).toBe(0);
+    steps(sim, CAR.startledTicks + 60);
+    expect(sim.car.mode).toBe(CarMode.Driving);
+    // Events are per-step: nothing lingers to be re-sent.
+    expect(sim.events).toHaveLength(0);
+  });
+
+  it("hits another player, never the thrower", () => {
+    const sim = new GameSim(testStreet);
+    onLawn(sim, "a");
+    const b = sim.addPlayer("b", "b");
+    b.state.x = 0;
+    b.state.z = 15;
+    sim.requestCollect("b");
+    steps(sim, SNOW.collectTicks);
+    expect(sim.requestThrow("b", 0, 0.05)).toBeNull();
+    let impact = null;
+    for (let i = 0; i < SNOW.lifetimeTicks && !impact; i++) {
+      sim.step();
+      impact = sim.events[0] ?? null;
+    }
+    expect(impact).toMatchObject({ kind: "player", target: "a", by: "b" });
+  });
+
+  it("removes snowballs that never hit anything", () => {
+    const sim = new GameSim(testStreet);
+    const p = onLawn(sim);
+    sim.requestCollect("a");
+    steps(sim, SNOW.collectTicks);
+    sim.requestThrow("a", 0, 1.2);
+    steps(sim, SNOW.lifetimeTicks + 1);
+    expect(sim.snowballs.size).toBe(0);
+    expect(p.snow).toBe(SnowState.None);
+  });
+});
+
+/** Small deterministic PRNG so the soak run is reproducible. */
+function mulberry32(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("GameSim soak", () => {
+  it("simulates a ten-minute four-player session without leaking or misbehaving", () => {
+    const sim = new GameSim(testStreet);
+    const rand = mulberry32(1996);
+    const ids = ["a", "b", "c", "d"];
+    for (const id of ids) sim.addPlayer(id, id);
+    const seq = new Map(ids.map((id) => [id, 0]));
+    const held = new Map(ids.map((id) => [id, input(0)]));
+    const standUntil = new Map(ids.map((id) => [id, 0]));
+    let maxSnowballs = 0;
+    let impacts = 0;
+    let throws = 0;
+    const kinds = new Set<string>();
+    const ticks = 10 * 60 * 30;
+
+    for (let t = 0; t < ticks; t++) {
+      for (const id of ids) {
+        const p = sim.players.get(id)!;
+        if (t < standUntil.get(id)!) {
+          held.set(id, input(0, { yaw: held.get(id)!.yaw }));
+        } else if (t % 20 === 0) {
+          held.set(id, input(0, {
+            mx: Math.round(rand() * 2 - 1),
+            mz: Math.round(rand() * 2 - 1),
+            yaw: rand() * Math.PI * 2 - Math.PI,
+            jump: rand() < 0.2,
+            sprint: rand() < 0.5,
+          }));
+        }
+        const s = seq.get(id)! + 1;
+        seq.set(id, s);
+        sim.queueInput(id, { ...held.get(id)!, seq: s });
+        // Spam both actions; the sim must accept only the legal ones.
+        // A successful collect makes the bot stand still long enough to finish packing.
+        if (rand() < 0.3 && sim.requestCollect(id) === null) standUntil.set(id, t + SNOW.collectTicks + 2);
+        if (rand() < 0.3 && sim.requestThrow(id, rand() * 6.28 - 3.14, rand() * 1.2 - 0.3) === null) throws++;
+        expect(p.queue.length).toBeLessThanOrEqual(INPUT.maxQueue);
+      }
+      sim.step();
+      impacts += sim.events.length;
+      for (const e of sim.events) kinds.add(e.kind);
+      maxSnowballs = Math.max(maxSnowballs, sim.snowballs.size);
+    }
+
+    expect(sim.tick).toBe(ticks);
+    expect(throws).toBeGreaterThan(500);
+    expect(impacts).toBeGreaterThan(500);
+    expect(impacts).toBeLessThanOrEqual(throws);
+    // One snowball per player per pack time, each alive at most 5 s.
+    expect(maxSnowballs).toBeLessThanOrEqual(SNOW.maxActive);
+    for (const p of sim.players.values()) {
+      expect(Number.isFinite(p.state.x + p.state.y + p.state.z + p.state.vy)).toBe(true);
+      expect(inRect(testStreet.bounds, p.state.x, p.state.z)).toBe(true);
+      expect(p.state.y).toBeGreaterThanOrEqual(0);
+    }
+    expect(Number.isFinite(sim.car.x + sim.car.z + sim.car.yaw)).toBe(true);
+    // After everything lands, nothing is left in flight.
+    for (let i = 0; i <= SNOW.lifetimeTicks; i++) sim.step();
+    expect(sim.snowballs.size).toBe(0);
+    console.log(`soak: ${ticks} ticks, ${throws} throws, ${impacts} impacts (${[...kinds].sort().join(", ")}), peak ${maxSnowballs} snowballs in flight`);
+  });
+});

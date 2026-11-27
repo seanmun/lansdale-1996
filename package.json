@@ -1,0 +1,19 @@
+{
+  "name": "lansdale-1996",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.2.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @lansdale/server --filter @lansdale/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "e2e": "pnpm --filter @lansdale/web e2e",
+    "soak": "pnpm --filter @lansdale/server soak",
+    "dev:lag": "pnpm -r --parallel --filter @lansdale/server --filter @lansdale/web dev:lag",
+    "start": "pnpm --filter @lansdale/server start"
+  }
+}

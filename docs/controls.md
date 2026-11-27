@@ -1,0 +1,26 @@
+# Controls
+
+Desktop keyboard and mouse. Touch controls are planned before the friend-facing release.
+
+| Action | Default |
+|---|---|
+| Move | W A S D, relative to the camera. Sean turns to face the way he is running |
+| Camera | Hold a mouse button and drag, or arrow keys. The mouse is never captured |
+| Sprint | Left Shift |
+| Jump | Space |
+| Pack a snowball | E, while standing on snow |
+| Aim and throw | Hold left mouse or F to see the arc, release to throw |
+| Show controls | H |
+
+The camera orbits Sean freely, so run toward it (S) or swing it round with the arrow keys or mouse to see him from the front. While you are not dragging, the camera drifts round behind you when you run sideways, so the keyboard alone can steer. While you hold the throw button he squares up to where the camera is looking and A/D sidestep.
+
+Every key in the table except the camera keys can be changed in the in-game Controls panel (H). Changes are saved in the browser's local storage under `lansdale.controls.v1`. Defaults live in `apps/web/src/game/controls.ts`.
+
+## How the snowball loop plays
+
+1. The road and sidewalks are cleared, so walk onto a lawn. The prompt at the bottom of the screen says when you are on snow.
+2. Press E and stand still for a moment. Moving more than 1.5 m away cancels the packing.
+3. With a snowball in hand, hold the throw button. A dotted arc shows where it will go. Release to throw.
+4. You can carry one snowball at a time.
+
+Fences are low enough to jump onto and over. Houses are not.

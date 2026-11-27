@@ -1,0 +1,93 @@
+import { SNOW } from "./constants";
+import { wrapAngle } from "./car";
+import type { PlayerInput } from "./physics";
+import type { ImpactKind } from "./snowball";
+
+/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball. Server -> client: the rest. */
+export const Msg = {
+  Input: "input",
+  CollectSnow: "collectSnow",
+  ThrowSnowball: "throwSnowball",
+  SnowballImpact: "snowballImpact",
+  ActionRejected: "actionRejected",
+} as const;
+
+export interface JoinOptions {
+  name: string;
+  protocolVersion: number;
+  /** Requested room code when creating a room. */
+  code?: string;
+  /** World to load when creating a room. Defaults to the server's default world. */
+  world?: string;
+}
+
+export interface ThrowMessage {
+  yaw: number;
+  pitch: number;
+}
+
+export interface ImpactEvent {
+  /** Unique per room; clients drop duplicates. */
+  eventId: number;
+  snowballId: number;
+  by: string;
+  kind: ImpactKind;
+  target: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface ActionRejected {
+  action: "collectSnow" | "throwSnowball";
+  reason: string;
+}
+
+/** Close/error codes used by the room on top of Colyseus's own. */
+export const JoinError = { VersionMismatch: 4401, BadOptions: 4402, CodeTaken: 4403 } as const;
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function finite(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+/** Validate an untrusted input message. Returns null if it is malformed. */
+export function parseInput(raw: unknown): PlayerInput | null {
+  if (!isObj(raw)) return null;
+  const { seq, mx, mz, yaw, jump, sprint } = raw;
+  if (!finite(seq) || !Number.isInteger(seq) || seq < 0 || seq > 0xffffffff) return null;
+  if (!finite(mx) || !finite(mz) || !finite(yaw)) return null;
+  if (Math.abs(mx) > 1.001 || Math.abs(mz) > 1.001 || Math.abs(yaw) > 1e4) return null;
+  if (typeof jump !== "boolean" || typeof sprint !== "boolean") return null;
+  return { seq, mx, mz, yaw: wrapAngle(yaw), jump, sprint };
+}
+
+export function parseThrow(raw: unknown): ThrowMessage | null {
+  if (!isObj(raw)) return null;
+  const { yaw, pitch } = raw;
+  if (!finite(yaw) || !finite(pitch) || Math.abs(yaw) > 1e4) return null;
+  if (pitch < SNOW.minPitch - 1e-3 || pitch > SNOW.maxPitch + 1e-3) return null;
+  return { yaw: wrapAngle(yaw), pitch };
+}
+
+const ROOM_CODE = /^[A-Za-z0-9_-]{3,24}$/;
+export function isValidRoomCode(code: unknown): code is string {
+  return typeof code === "string" && ROOM_CODE.test(code);
+}
+
+export function sanitizeName(raw: unknown): string {
+  if (typeof raw !== "string") return "Player";
+  // Strip control characters, collapse whitespace, cap the length.
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, 16);
+  return cleaned || "Player";
+}
+
+/** Short, unambiguous room code (no 0/O/1/I). */
+export function randomRoomCode(rand: () => number = Math.random): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < 5; i++) s += alphabet[Math.floor(rand() * alphabet.length)];
+  return s;
+}

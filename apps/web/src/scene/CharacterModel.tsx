@@ -1,0 +1,160 @@
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame, useLoader } from "@react-three/fiber";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { Anim, PLAYER, SNOW, SnowState } from "@lansdale/shared";
+import type { AvatarState } from "./Avatar";
+
+/**
+ * The rigged character (Mixamo skeleton, exported from Meshy with all of its
+ * clips in one file). Every player wears it for now; per-player characters come
+ * with the avatar system.
+ */
+export const CHARACTER_URL = "/models/sean.glb";
+
+/** Oversized-head look from the brief, applied to the head bone at runtime. */
+const HEAD_SCALE = 1.35;
+const FPS = 30;
+
+type ActionName = "idle" | "walk" | "run" | "air" | "collect" | "throw" | "hit";
+
+/**
+ * Which part of which source clip plays for each game action. Frame ranges are
+ * at 30 fps. The combined "crouch, pick up, throw" clip supplies three actions.
+ */
+const CLIPS: Record<ActionName, { source: string; from?: number; to?: number; seconds?: number; loop: boolean }> = {
+  idle: { source: "Female_Crouch_Pick_Throw_Forward", from: 0, to: 2, loop: false },
+  walk: { source: "Walking", loop: true },
+  run: { source: "Running", loop: true },
+  air: { source: "run_fast_2_inplace", loop: true },
+  // The crouch-and-gather part, retimed to the time it takes to pack a snowball.
+  collect: { source: "Female_Crouch_Pick_Throw_Forward", from: 10, to: 50, seconds: SNOW.collectTicks / 30, loop: false },
+  throw: { source: "Female_Crouch_Pick_Throw_Forward", from: 62, to: 90, seconds: 0.55, loop: false },
+  hit: { source: "Hit_Reaction", from: 0, to: 30, seconds: 0.7, loop: false },
+};
+
+/** Keep the character on the spot: the game moves players, so clips must not. */
+function stripRootMotion(clip: THREE.AnimationClip): void {
+  for (const track of clip.tracks) {
+    if (!/Hips\.position$/.test(track.name)) continue;
+    const v = track.values;
+    for (let i = 3; i < v.length; i += 3) {
+      v[i] = v[0]!;
+      v[i + 2] = v[2]!;
+    }
+  }
+}
+
+function buildClips(source: THREE.AnimationClip[]): Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: number }>> {
+  const out: Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: number }>> = {};
+  for (const name of Object.keys(CLIPS) as ActionName[]) {
+    const def = CLIPS[name];
+    const src = source.find((c) => c.name === def.source);
+    if (!src) continue;
+    const clip =
+      def.from !== undefined && def.to !== undefined
+        ? THREE.AnimationUtils.subclip(src, name, def.from, def.to, FPS)
+        : src.clone();
+    clip.name = name;
+    stripRootMotion(clip);
+    out[name] = { clip, timeScale: def.seconds ? clip.duration / def.seconds : 1 };
+  }
+  return out;
+}
+
+function wantedAction(s: AvatarState): ActionName {
+  if (s.sinceThrow < 0.55) return "throw";
+  if (s.sinceHit < 0.7) return "hit";
+  if (s.snow === SnowState.Collecting) return "collect";
+  if (s.anim === Anim.Air) return "air";
+  if (s.anim === Anim.Run) return "run";
+  if (s.anim === Anim.Walk) return "walk";
+  return "idle";
+}
+
+interface Props {
+  state: RefObject<AvatarState>;
+  faded: boolean;
+  onReady?: () => void;
+}
+
+export function CharacterModel({ state, faded, onReady }: Props) {
+  const gltf = useLoader(GLTFLoader, CHARACTER_URL);
+  const clips = useMemo(() => buildClips(gltf.animations), [gltf]);
+
+  const { scene, mixer, actions, ball, scale } = useMemo(() => {
+    const scene = cloneSkinned(gltf.scene);
+    const box = new THREE.Box3().setFromObject(scene);
+    const height = Math.max(0.01, box.max.y - box.min.y);
+    let hand: THREE.Object3D | null = null;
+    scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.castShadow = true;
+        o.frustumCulled = false; // skinned bounds do not follow the animation
+      }
+      if (/Head$/.test(o.name)) o.scale.setScalar(HEAD_SCALE);
+      if (/RightHand$/.test(o.name)) hand = o;
+    });
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(SNOW.radius, 12, 10),
+      new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 }),
+    );
+    ball.visible = false;
+    ball.position.set(0, 0.1, 0.04);
+    (hand ?? scene).add(ball);
+
+    const mixer = new THREE.AnimationMixer(scene);
+    const actions: Partial<Record<ActionName, THREE.AnimationAction>> = {};
+    for (const name of Object.keys(clips) as ActionName[]) {
+      const entry = clips[name]!;
+      const action = mixer.clipAction(entry.clip);
+      action.timeScale = entry.timeScale;
+      if (!CLIPS[name].loop) {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+      }
+      actions[name] = action;
+    }
+    return { scene, mixer, actions, ball, scale: PLAYER.height / height };
+  }, [gltf, clips]);
+
+  // Each player needs their own materials to be faded independently.
+  useEffect(() => {
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o === ball) return;
+      const mat = o.material as THREE.MeshStandardMaterial;
+      if (!o.userData.ownMaterial) {
+        o.material = mat.clone();
+        o.userData.ownMaterial = true;
+      }
+      const own = o.material as THREE.MeshStandardMaterial;
+      own.transparent = faded;
+      own.opacity = faded ? 0.45 : 1;
+    });
+  }, [scene, ball, faded]);
+
+  useEffect(() => () => void mixer.stopAllAction(), [mixer]);
+  useEffect(() => {
+    onReady?.();
+  }, [onReady]);
+
+  const current = useRef<ActionName | null>(null);
+  useFrame((_, dt) => {
+    const s = state.current;
+    let want = wantedAction(s);
+    if (!actions[want]) want = actions.idle ? "idle" : want;
+    const next = actions[want];
+    if (next && current.current !== want) {
+      const prev = current.current ? actions[current.current] : undefined;
+      next.reset().play();
+      if (prev) next.crossFadeFrom(prev, want === "throw" ? 0.06 : 0.15, false);
+      current.current = want;
+    }
+    mixer.update(dt);
+    ball.visible = s.snow === SnowState.Holding && s.sinceThrow > 0.55;
+  });
+
+  // Mixamo characters face +Z; players face -Z.
+  return <primitive object={scene} scale={scale} rotation-y={Math.PI} />;
+}

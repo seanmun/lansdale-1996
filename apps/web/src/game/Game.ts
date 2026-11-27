@@ -1,0 +1,329 @@
+import type { Room } from "@colyseus/sdk";
+import {
+  wrapAngle,
+  Anim,
+  DT,
+  Msg,
+  Predictor,
+  SnowState,
+  TICK_RATE,
+  INTERP_DELAY_MS,
+  isOnSnow,
+  type ActionRejected,
+  type ImpactEvent,
+  type ThrowMessage,
+  type WorldManifest,
+} from "@lansdale/shared";
+/** How fast (rad/s at most) the camera drifts behind a player running sideways. */
+const CAMERA_FOLLOW = 1.5;
+
+import { DEFAULT_WORLD_ID, getWorld } from "@lansdale/world";
+import { sfx } from "./audio";
+import { InputController } from "./input";
+import { SnapshotBuffer, type Pose } from "./interp";
+import { useHud, type RosterEntry } from "./store";
+
+/** Client-side views of the replicated state (see apps/server/src/rooms/schema.ts). */
+export interface PlayerView {
+  name: string;
+  slot: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  vy: number;
+  grounded: boolean;
+  anim: number;
+  snow: number;
+  seq: number;
+  connected: boolean;
+}
+export interface SnowballView {
+  owner: string;
+  ox: number;
+  oy: number;
+  oz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spawnTick: number;
+}
+interface StateView {
+  tick: number;
+  worldId: string;
+  players: Map<string, PlayerView>;
+  car: { x: number; z: number; yaw: number; speed: number; mode: number };
+  snowballs: Map<string, SnowballView>;
+}
+
+export interface Remote {
+  view: PlayerView;
+  buffer: SnapshotBuffer;
+}
+
+/**
+ * Everything about a running session that is not rendering: the network room,
+ * local prediction, remote interpolation buffers and effects waiting to be
+ * shown. The 3D scene reads from this every frame; React state is only used
+ * for the HUD.
+ */
+export class Game {
+  world: WorldManifest = getWorld(DEFAULT_WORLD_ID);
+  readonly input = new InputController();
+  readonly remotes = new Map<string, Remote>();
+  readonly carBuffer = new SnapshotBuffer();
+  carMode = 0;
+  snowballs: Map<string, SnowballView> = new Map();
+  predictor: Predictor | null = null;
+  self: PlayerView | null = null;
+  /** Rendered position of the local player (predicted and smoothed). */
+  readonly selfPos = { x: 0, y: 0, z: 0 };
+  selfAnim: number = Anim.Idle;
+  /** Direction the local player faces (sent to the server), and the eased value that is drawn. */
+  facing = 0;
+  facingShown = 0;
+  aiming = false;
+  /** When each player last started a throw, for the arm animation (performance.now ms). */
+  readonly throwAt = new Map<string, number>();
+  /** When each player was last hit by a snowball, for the flinch animation. */
+  readonly hitAt = new Map<string, number>();
+  /** Set once the character model has been loaded and drawn. */
+  modelReady = false;
+  /** Diagnostics, also read by the end-to-end tests. */
+  impactCount = 0;
+  lastImpact: ImpactEvent | null = null;
+  /** Resolves when the first state has arrived and the world is known. */
+  readonly ready: Promise<void>;
+  onClosed: ((message: string) => void) | null = null;
+
+  private pendingImpacts: ImpactEvent[] = [];
+  private seenEvents: number[] = [];
+  private knownSnowballs = new Set<string>();
+  private acc = 0;
+  private tickOffset = Number.NaN;
+  private connected = true;
+  private disposed = false;
+  private rosterKey = "";
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(readonly room: Room<any, StateView>) {
+    let markReady!: () => void;
+    this.ready = new Promise((r) => (markReady = r));
+
+    room.onStateChange((state) => {
+      this.onState(state);
+      markReady();
+    });
+    room.onMessage(Msg.SnowballImpact, (ev: ImpactEvent) => this.onImpact(ev));
+    room.onMessage(Msg.ActionRejected, (r: ActionRejected) => {
+      if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn." : `Can't pack snow: ${r.reason}.`);
+    });
+    room.onDrop(() => {
+      this.connected = false;
+      useHud.getState().set({ status: "reconnecting" });
+    });
+    room.onReconnect(() => {
+      this.connected = true;
+      // Inputs sent just before the drop may never have arrived; do not replay them.
+      if (this.predictor) this.predictor.pending.length = 0;
+      useHud.getState().set({ status: "connected" });
+    });
+    room.onLeave((code) => {
+      if (!this.disposed) this.onClosed?.(`Disconnected from the room (code ${code}).`);
+    });
+
+    this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [] });
+  }
+
+  get selfId(): string {
+    return this.room.sessionId;
+  }
+
+  /** Estimated current server tick, as a fraction, for placing snowballs on their arcs. */
+  serverTick(nowMs: number): number {
+    return (nowMs * TICK_RATE) / 1000 + this.tickOffset;
+  }
+
+  /** Where to draw a remote player right now. Returns false until we have heard about them. */
+  remotePose(id: string, nowMs: number, out: Pose): boolean {
+    const r = this.remotes.get(id);
+    return r ? r.buffer.sample(nowMs - INTERP_DELAY_MS, out) : false;
+  }
+
+  /** Impacts that arrived since the last call; the scene turns them into snow bursts. */
+  takeImpacts(): ImpactEvent[] {
+    const out = this.pendingImpacts;
+    this.pendingImpacts = [];
+    return out;
+  }
+
+  toast(text: string): void {
+    useHud.getState().set({ toast: text });
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => useHud.getState().set({ toast: "" }), 2600);
+  }
+
+  /** Advance the local simulation. Called once per rendered frame. */
+  frame(dt: number): void {
+    const input = this.input;
+    input.update(dt);
+    const p = this.predictor;
+    const self = this.self;
+    if (!p || !self) return;
+
+    if (this.connected) {
+      // Fixed-step prediction at the server's tick rate, independent of frame rate.
+      this.acc = Math.min(this.acc + dt, DT * 5);
+      while (this.acc >= DT) {
+        this.acc -= DT;
+        const axes = input.axes();
+        const moving = axes.mx !== 0 || axes.mz !== 0;
+        const squaringUp = input.aiming && self.snow === SnowState.Holding;
+        let { mx, mz } = axes;
+        if (squaringUp) {
+          // Aiming: face where the camera looks and sidestep around it.
+          this.facing = input.yaw;
+        } else if (moving) {
+          // Otherwise run in the pressed direction (relative to the camera) and face that way.
+          this.facing = input.yaw + Math.atan2(-mx, mz);
+          mx = 0;
+          mz = 1;
+        }
+        this.room.send(Msg.Input, p.step({ mx, mz, jump: axes.jump, sprint: axes.sprint, yaw: this.facing }));
+        if (!p.state.grounded) this.selfAnim = Anim.Air;
+        else if (moving) this.selfAnim = axes.sprint ? Anim.Run : Anim.Walk;
+        else this.selfAnim = Anim.Idle;
+        // Keyboard-only play: the camera drifts round behind a player running sideways,
+        // so holding left or right steers. Running at the camera leaves it alone.
+        if (moving && !squaringUp && !input.steeringCamera) {
+          input.yaw += Math.sin(this.facing - input.yaw) * CAMERA_FOLLOW * DT;
+        }
+      }
+    }
+    this.facingShown += wrapAngle(this.facing - this.facingShown) * (1 - Math.exp(-dt * 12));
+    p.decayError(dt);
+    p.renderPosition(this.acc / DT, this.selfPos);
+
+    const hud = useHud.getState();
+    const onSnow = p.state.grounded && p.state.y < 0.01 && isOnSnow(this.world, p.state.x, p.state.z);
+    if (hud.onSnow !== onSnow || hud.snow !== self.snow) hud.set({ onSnow, snow: self.snow });
+
+    if (input.consume("help")) hud.set({ showHelp: !hud.showHelp });
+    if (input.consume("collect") && self.snow === SnowState.None && this.connected) {
+      // The server decides; this local check just avoids a pointless round trip.
+      if (onSnow) this.room.send(Msg.CollectSnow);
+      else this.toast("No snow here. Try a lawn.");
+    }
+    const released = input.consumeThrow();
+    const holding = self.snow === SnowState.Holding;
+    if (released && holding && this.connected) {
+      this.facing = input.yaw;
+      this.room.send(Msg.ThrowSnowball, { yaw: input.yaw, pitch: input.throwPitch() } satisfies ThrowMessage);
+      this.throwAt.set(this.selfId, performance.now());
+    }
+    this.aiming = holding && input.aiming;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.input.detach();
+    this.room.removeAllListeners();
+    void this.room.leave().catch(() => {});
+  }
+
+  private distanceTo(x: number, z: number): number {
+    return Math.hypot(x - this.selfPos.x, z - this.selfPos.z);
+  }
+
+  private nameOf(id: string): string {
+    return id === this.selfId ? "You" : (this.remotes.get(id)?.view.name ?? "Someone");
+  }
+
+  private onState(state: StateView): void {
+    const now = performance.now();
+    if (state.worldId && state.worldId !== this.world.id) this.world = getWorld(state.worldId);
+
+    // Track the server clock, smoothing out jitter in when patches arrive.
+    const offset = state.tick - (now * TICK_RATE) / 1000;
+    if (Number.isNaN(this.tickOffset) || Math.abs(offset - this.tickOffset) > 6) this.tickOffset = offset;
+    else this.tickOffset += (offset - this.tickOffset) * 0.05;
+
+    const roster: RosterEntry[] = [];
+    for (const [id, view] of state.players) {
+      const self = id === this.selfId;
+      roster.push({ id, name: view.name, slot: view.slot, connected: view.connected, self });
+      if (self) {
+        if (this.self && this.self.snow !== view.snow && view.snow === SnowState.Collecting) sfx.pack();
+        if (!this.predictor) {
+          this.predictor = new Predictor(this.world, view);
+          this.input.yaw = view.yaw;
+          this.facing = this.facingShown = view.yaw;
+          this.selfPos.x = view.x;
+          this.selfPos.y = view.y;
+          this.selfPos.z = view.z;
+        } else {
+          this.predictor.reconcile(view, view.seq);
+        }
+        this.self = view;
+      } else {
+        let remote = this.remotes.get(id);
+        if (!remote) {
+          remote = { view, buffer: new SnapshotBuffer() };
+          this.remotes.set(id, remote);
+        }
+        remote.view = view;
+        remote.buffer.push(now, view.x, view.y, view.z, view.yaw);
+      }
+    }
+    for (const id of this.remotes.keys()) {
+      if (!state.players.has(id)) {
+        this.remotes.delete(id);
+        this.throwAt.delete(id);
+        this.hitAt.delete(id);
+      }
+    }
+    roster.sort((a, b) => a.slot - b.slot);
+    const key = roster.map((r) => `${r.id}:${r.name}:${r.slot}:${r.connected}`).join("|");
+    if (key !== this.rosterKey) {
+      this.rosterKey = key;
+      useHud.getState().set({ roster });
+    }
+
+    this.carBuffer.push(now, state.car.x, 0, state.car.z, state.car.yaw);
+    this.carMode = state.car.mode;
+
+    this.snowballs = state.snowballs;
+    for (const [id, sb] of state.snowballs) {
+      if (this.knownSnowballs.has(id)) continue;
+      this.knownSnowballs.add(id);
+      sfx.whoosh(this.distanceTo(sb.ox, sb.oz));
+      if (sb.owner !== this.selfId) this.throwAt.set(sb.owner, now);
+    }
+    for (const id of this.knownSnowballs) {
+      if (!state.snowballs.has(id)) this.knownSnowballs.delete(id);
+    }
+  }
+
+  private onImpact(ev: ImpactEvent): void {
+    // Event ids are unique per room; anything seen before is a duplicate.
+    if (this.seenEvents.includes(ev.eventId)) return;
+    this.seenEvents.push(ev.eventId);
+    if (this.seenEvents.length > 64) this.seenEvents.shift();
+
+    this.pendingImpacts.push(ev);
+    this.impactCount++;
+    this.lastImpact = ev;
+    const d = this.distanceTo(ev.x, ev.z);
+    sfx.impact(d);
+    if (ev.kind === "car") sfx.honk(d);
+    if (ev.kind === "player") {
+      this.hitAt.set(ev.target, performance.now());
+      if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
+      else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!`);
+    } else if (ev.kind === "car" && ev.by === this.selfId) {
+      this.toast("Direct hit on the car!");
+    }
+  }
+}

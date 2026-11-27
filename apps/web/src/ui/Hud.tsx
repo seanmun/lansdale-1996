@@ -1,0 +1,165 @@
+import { useEffect, useState } from "react";
+import { MAX_PLAYERS, SnowState } from "@lansdale/shared";
+import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
+import type { Game } from "../game/Game";
+import { useHud } from "../game/store";
+
+const DOTS = ["#d64545", "#3b7dd8", "#3fa35c", "#e39a2d"];
+
+function Key({ children }: { children: string }) {
+  return <kbd>{children}</kbd>;
+}
+
+function Prompt({ game }: { game: Game }) {
+  const snow = useHud((s) => s.snow);
+  const onSnow = useHud((s) => s.onSnow);
+  useHud((s) => s.bindingsVersion);
+  const b = game.input.bindings;
+  if (snow === SnowState.Holding) {
+    return (
+      <>
+        Hold <Key>Left mouse</Key> or <Key>{keyLabel(b.throw)}</Key> to aim, release to throw
+      </>
+    );
+  }
+  if (snow === SnowState.Collecting) return <>Packing a snowball...</>;
+  if (onSnow) {
+    return (
+      <>
+        Press <Key>{keyLabel(b.collect)}</Key> to pack a snowball
+      </>
+    );
+  }
+  return <>The road and sidewalks are cleared. Find some snow.</>;
+}
+
+function Controls({ game, onClose }: { game: Game; onClose: () => void }) {
+  const [bindings, setBindings] = useState(game.input.bindings);
+  const [capturing, setCapturing] = useState<Action | null>(null);
+  const apply = (next: Record<Action, string>) => {
+    game.input.bindings = next;
+    saveBindings(next);
+    setBindings(next);
+    useHud.getState().set({ bindingsVersion: useHud.getState().bindingsVersion + 1 });
+  };
+
+  // While waiting for a key, game input is suspended so the key press is not also an action.
+  useEffect(() => {
+    game.input.suspended = capturing !== null;
+    if (!capturing) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code !== "Escape") {
+        apply({ ...bindings, [capturing]: e.code });
+      }
+      setCapturing(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      game.input.suspended = false;
+    };
+  }, [capturing, bindings, game]);
+
+  const reset = () => apply({ ...DEFAULT_BINDINGS });
+
+  return (
+    <div className="panel controls" role="dialog" aria-label="Controls">
+      <h2>Controls</h2>
+      <table>
+        <tbody>
+          <tr>
+            <td>Camera</td>
+            <td>
+              Drag the mouse, or <Key>Arrow keys</Key>
+            </td>
+          </tr>
+          {ACTIONS.map(({ action, label }) => (
+            <tr key={action}>
+              <td>{label}</td>
+              <td>
+                <button className="bind" onClick={() => setCapturing(action)} title="Click, then press a key to rebind">
+                  {capturing === action ? "Press a key..." : keyLabel(bindings[action])}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="hint">Click a key to change it.</p>
+      <div className="row">
+        <button onClick={reset}>Reset to defaults</button>
+        <button onClick={onClose}>Close</button>
+      </div>
+    </div>
+  );
+}
+
+export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
+  const roomCode = useHud((s) => s.roomCode);
+  const roster = useHud((s) => s.roster);
+  const status = useHud((s) => s.status);
+  const locked = useHud((s) => s.pointerLocked);
+  const toast = useHud((s) => s.toast);
+  const showHelp = useHud((s) => s.showHelp);
+  const set = useHud((s) => s.set);
+  useHud((s) => s.bindingsVersion);
+  const [copied, setCopied] = useState(false);
+
+  const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(roomCode)}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(invite);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      window.prompt("Copy this invite link:", invite);
+    }
+  };
+
+  return (
+    <div className="hud">
+      <div className="panel top-left">
+        <div className="title">LANSDALE &rsquo;96 <span className="tag">{game.world.name}</span></div>
+        <div className="row">
+          <span>
+            Room <strong data-testid="room-code">{roomCode}</strong>
+          </span>
+          <button onClick={copy}>{copied ? "Copied!" : "Copy invite link"}</button>
+        </div>
+        <ul className="roster" data-testid="roster">
+          {roster.map((p) => (
+            <li key={p.id} className={p.connected ? "" : "away"}>
+              <span className="dot" style={{ background: DOTS[p.slot % DOTS.length] }} />
+              {p.name}
+              {p.self && <span className="you"> (you)</span>}
+              {!p.connected && <span className="you"> reconnecting...</span>}
+            </li>
+          ))}
+        </ul>
+        <div className="count">
+          {roster.length} / {MAX_PLAYERS} players
+        </div>
+        <div className="row">
+          <button onClick={() => set({ showHelp: !showHelp })}>Controls ({keyLabel(game.input.bindings.help)})</button>
+          <button onClick={onLeave}>Leave</button>
+        </div>
+      </div>
+
+      <div className="crosshair" />
+      {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
+      {toast && <div className="toast" data-testid="toast">{toast}</div>}
+      {!locked && !showHelp && (
+        <div className="click-hint">
+          <Key>W</Key> <Key>A</Key> <Key>S</Key> <Key>D</Key> move &nbsp;&middot;&nbsp; drag the mouse or use the{" "}
+          <Key>Arrow keys</Key> to turn the camera
+        </div>
+      )}
+      <div className="prompt" data-testid="prompt">
+        <Prompt game={game} />
+      </div>
+      {showHelp && <Controls game={game} onClose={() => set({ showHelp: false })} />}
+    </div>
+  );
+}

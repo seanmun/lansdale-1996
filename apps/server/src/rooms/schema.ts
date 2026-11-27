@@ -1,0 +1,64 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+
+/** Replicated room state. Only what clients need to draw the world. */
+export const PlayerState = schema(
+  {
+    name: t.string(),
+    slot: t.uint8(),
+    x: t.float32(),
+    y: t.float32(),
+    z: t.float32(),
+    yaw: t.float32(),
+    /** Vertical speed and grounded flag let the owning client replay its own inputs exactly. */
+    vy: t.float32(),
+    grounded: t.boolean(),
+    anim: t.uint8(),
+    snow: t.uint8(),
+    /** Last input sequence number the server applied for this player. */
+    seq: t.uint32(),
+    connected: t.boolean(),
+  },
+  "PlayerState",
+);
+export type PlayerState = SchemaType<typeof PlayerState>;
+
+export const CarState = schema(
+  {
+    x: t.float32(),
+    z: t.float32(),
+    yaw: t.float32(),
+    speed: t.float32(),
+    mode: t.uint8(),
+  },
+  "CarState",
+);
+export type CarState = SchemaType<typeof CarState>;
+
+/** A live projectile. Immutable once added: clients compute the arc from these values. */
+export const SnowballState = schema(
+  {
+    owner: t.string(),
+    ox: t.float32(),
+    oy: t.float32(),
+    oz: t.float32(),
+    vx: t.float32(),
+    vy: t.float32(),
+    vz: t.float32(),
+    spawnTick: t.uint32(),
+  },
+  "SnowballState",
+);
+export type SnowballState = SchemaType<typeof SnowballState>;
+
+export const GameState = schema(
+  {
+    tick: t.uint32(),
+    worldId: t.string(),
+    protocolVersion: t.uint16(),
+    players: t.map(PlayerState),
+    car: CarState,
+    snowballs: t.map(SnowballState),
+  },
+  "GameState",
+);
+export type GameState = SchemaType<typeof GameState>;

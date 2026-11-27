@@ -1,0 +1,30 @@
+{
+  "name": "@lansdale/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "soak": "tsx scripts/soak.ts",
+    "dev:lag": "COLYSEUS_LATENCY=100 tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "@colyseus/schema": "^5.0.52",
+    "@lansdale/shared": "workspace:*",
+    "@lansdale/world": "workspace:*",
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/ws-transport": "^0.18.5"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

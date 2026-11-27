@@ -1,0 +1,42 @@
+import { create } from "zustand";
+
+export interface RosterEntry {
+  id: string;
+  name: string;
+  slot: number;
+  connected: boolean;
+  self: boolean;
+}
+
+export type ConnectionStatus = "connected" | "reconnecting";
+
+/**
+ * UI-only state for the HUD. Positions and other per-frame data deliberately
+ * stay out of React: the scene reads those straight from the Game each frame.
+ */
+interface HudState {
+  roomCode: string;
+  roster: RosterEntry[];
+  snow: number;
+  onSnow: boolean;
+  status: ConnectionStatus;
+  pointerLocked: boolean;
+  toast: string;
+  showHelp: boolean;
+  /** Bumped when key bindings change so prompts show the new keys. */
+  bindingsVersion: number;
+  set: (patch: Partial<Omit<HudState, "set">>) => void;
+}
+
+export const useHud = create<HudState>((set) => ({
+  roomCode: "",
+  roster: [],
+  snow: 0,
+  onSnow: false,
+  status: "connected",
+  pointerLocked: false,
+  toast: "",
+  showHelp: false,
+  bindingsVersion: 0,
+  set: (patch) => set(patch),
+}));

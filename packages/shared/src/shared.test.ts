@@ -1,0 +1,373 @@
+import { describe, expect, it } from "vitest";
+import {
+  CAR,
+  CarMode,
+  DT,
+  PLAYER,
+  Predictor,
+  SNOW,
+  createCar,
+  isOnSnow,
+  parseInput,
+  parseThrow,
+  sanitizeName,
+  isValidRoomCode,
+  snowballAt,
+  stepCar,
+  stepPlayer,
+  throwParams,
+  traceSnowball,
+  type PlayerInput,
+  type PlayerSimState,
+  type Snowball,
+  type WorldManifest,
+} from "./index";
+
+const world: WorldManifest = {
+  id: "t",
+  name: "Test",
+  version: 1,
+  bounds: { minX: -50, maxX: 50, minZ: -30, maxZ: 30 },
+  roads: [{ minX: -50, maxX: 50, minZ: -4, maxZ: 4 }],
+  sidewalks: [],
+  boxes: [
+    { id: "house", kind: "house", x: 0, y: 3, z: -15, hx: 5, hy: 3, hz: 4 },
+    { id: "fence", kind: "fence", x: 20, y: 0.45, z: 10, hx: 4, hy: 0.45, hz: 0.1 },
+  ],
+  spawns: [],
+  carRoute: [
+    { x: -40, z: 2 },
+    { x: 40, z: 2 },
+    { x: 40, z: -2 },
+    { x: -40, z: -2 },
+  ],
+};
+
+const start = (x = 0, z = 0): PlayerSimState => ({ x, y: 0, z, vy: 0, grounded: true });
+const input = (over: Partial<PlayerInput> = {}): PlayerInput => ({
+  seq: 0,
+  mx: 0,
+  mz: 0,
+  yaw: 0,
+  jump: false,
+  sprint: false,
+  ...over,
+});
+function run(s: PlayerSimState, inp: PlayerInput, ticks: number) {
+  for (let i = 0; i < ticks; i++) stepPlayer(s, inp, world, DT);
+}
+
+describe("player physics", () => {
+  it("walks forward along -Z at walk speed", () => {
+    const s = start(30, 0);
+    run(s, input({ mz: 1 }), 30);
+    expect(s.z).toBeCloseTo(-PLAYER.walkSpeed, 5);
+    expect(s.x).toBeCloseTo(30, 5);
+  });
+
+  it("does not move faster diagonally or with oversized axes", () => {
+    const s = start(30, 0);
+    run(s, input({ mz: 1, mx: 1, sprint: true }), 30);
+    expect(Math.hypot(s.x - 30, s.z)).toBeCloseTo(PLAYER.runSpeed, 5);
+  });
+
+  it("turns with yaw: yaw +90deg walks toward -X", () => {
+    const s = start(30, 0);
+    run(s, input({ mz: 1, yaw: Math.PI / 2 }), 30);
+    expect(s.x).toBeCloseTo(30 - PLAYER.walkSpeed, 5);
+    expect(s.z).toBeCloseTo(0, 5);
+  });
+
+  it("is stopped by a house wall", () => {
+    const s = start(0, 0);
+    run(s, input({ mz: 1, sprint: true }), 120);
+    expect(s.z).toBeCloseTo(-11 + PLAYER.radius, 5);
+  });
+
+  it("slides along a wall instead of sticking", () => {
+    const s = start(0, -10.5);
+    run(s, input({ mz: 1, mx: 1 }), 30);
+    expect(s.x).toBeGreaterThan(2);
+    expect(s.z).toBeCloseTo(-11 + PLAYER.radius, 5);
+  });
+
+  it("jumps about 1.1 m and lands", () => {
+    const s = start(30, 0);
+    let apex = 0;
+    stepPlayer(s, input({ jump: true }), world, DT);
+    for (let i = 0; i < 40; i++) {
+      apex = Math.max(apex, s.y);
+      stepPlayer(s, input(), world, DT);
+    }
+    expect(apex).toBeGreaterThan(0.95);
+    expect(apex).toBeLessThan(1.2);
+    expect(s.y).toBe(0);
+    expect(s.grounded).toBe(true);
+  });
+
+  it("is blocked by a fence on foot, but can jump onto it and walk off", () => {
+    const blocked = start(20, 12);
+    run(blocked, input({ mz: 1 }), 60);
+    expect(blocked.z).toBeCloseTo(10.1 + PLAYER.radius, 5);
+
+    const s = start(20, 10.1 + PLAYER.radius);
+    stepPlayer(s, input({ mz: 1, jump: true }), world, DT);
+    let onTop = false;
+    for (let i = 0; i < 12; i++) {
+      stepPlayer(s, input({ mz: 1 }), world, DT);
+      if (s.grounded && Math.abs(s.y - 0.9) < 1e-9) {
+        onTop = true;
+        break;
+      }
+    }
+    expect(onTop).toBe(true);
+    run(s, input({ mz: 1 }), 30);
+    expect(s.y).toBe(0);
+    expect(s.z).toBeLessThan(9.5);
+  });
+
+  it("stays inside the world bounds", () => {
+    const s = start(48, 0);
+    run(s, input({ mz: 1, yaw: -Math.PI / 2, sprint: true }), 120);
+    expect(s.x).toBeCloseTo(50 - PLAYER.radius, 5);
+  });
+});
+
+describe("snow", () => {
+  it("is only collectable off the road", () => {
+    expect(isOnSnow(world, 0, 0)).toBe(false);
+    expect(isOnSnow(world, 0, 8)).toBe(true);
+    expect(isOnSnow(world, 500, 8)).toBe(false);
+  });
+});
+
+function ball(from: { x: number; y: number; z: number }, yaw: number, pitch: number, owner = "me"): Snowball {
+  const { origin, velocity } = throwParams(from, yaw, pitch);
+  return { id: 1, owner, ox: origin.x, oy: origin.y, oz: origin.z, vx: velocity.x, vy: velocity.y, vz: velocity.z, spawnTick: 0 };
+}
+function fly(sb: Snowball, targets: Parameters<typeof traceSnowball>[3]) {
+  for (let t = 0; t < SNOW.lifetimeTicks; t++) {
+    const hit = traceSnowball(sb, t * DT, (t + 1) * DT, targets);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+describe("snowballs", () => {
+  it("follows a parabola", () => {
+    const sb = ball({ x: 0, y: 0, z: 0 }, 0, 0.3);
+    const p = snowballAt(sb, 0.5, { x: 0, y: 0, z: 0 });
+    expect(p.y).toBeCloseTo(sb.oy + sb.vy * 0.5 - 0.5 * SNOW.gravity * 0.25, 9);
+    expect(p.z).toBeLessThan(sb.oz);
+  });
+
+  it("lands on the ground when nothing is in the way", () => {
+    const hit = fly(ball({ x: 30, y: 0, z: 20 }, 0, 0.2), { world, car: null, players: [] });
+    expect(hit?.kind).toBe("ground");
+    // Thrown from z=19.5 at 19 m/s and 0.2 rad: lands roughly 14 m downrange.
+    expect(hit!.z).toBeGreaterThan(3);
+    expect(hit!.z).toBeLessThan(8);
+  });
+
+  it("hits a wall", () => {
+    const hit = fly(ball({ x: 0, y: 0, z: 0 }, 0, 0.1), { world, car: null, players: [] });
+    expect(hit).toMatchObject({ kind: "object", target: "house" });
+  });
+
+  it("does not tunnel through a thin fence", () => {
+    const hit = fly(ball({ x: 20, y: 0, z: 14 }, 0, -0.25), { world, car: null, players: [] });
+    expect(hit).toMatchObject({ kind: "object", target: "fence" });
+  });
+
+  it("hits the car, including when the car is rotated", () => {
+    const sb = ball({ x: 30, y: 0, z: 10 }, 0, 0.05);
+    expect(fly(sb, { world, car: { x: 30, z: 2, yaw: Math.PI / 2 }, players: [] })?.kind).toBe("car");
+    // Car is 4.2 m long along X when yawed 90deg: a throw 1.5 m off-center still hits...
+    const off = ball({ x: 31.5, y: 0, z: 10 }, 0, 0.05);
+    expect(fly(off, { world, car: { x: 30, z: 2, yaw: Math.PI / 2 }, players: [] })?.kind).toBe("car");
+    // ...but misses when the car points along Z.
+    expect(fly(off, { world, car: { x: 30, z: 2, yaw: 0 }, players: [] })?.kind).toBe("ground");
+  });
+
+  it("hits other players but never the thrower", () => {
+    const players = [
+      { id: "me", x: 30, y: 0, z: 10 },
+      { id: "them", x: 30, y: 0, z: 2 },
+    ];
+    const hit = fly(ball(players[0]!, 0, 0), { world, car: null, players });
+    expect(hit).toMatchObject({ kind: "player", target: "them" });
+  });
+});
+
+describe("car", () => {
+  it("drives the whole loop and stays on the route", () => {
+    const car = createCar(world);
+    const seen = new Set<number>();
+    for (let i = 0; i < 30 * 40; i++) {
+      stepCar(car, world, [], DT);
+      seen.add(car.wp);
+      expect(Math.abs(car.z)).toBeLessThanOrEqual(2 + 1e-9);
+      expect(Math.abs(car.x)).toBeLessThanOrEqual(40 + 1e-9);
+    }
+    expect(seen.size).toBe(world.carRoute.length);
+    expect(car.speed).toBeCloseTo(CAR.cruiseSpeed, 5);
+  });
+
+  it("brakes for a player in its path and never drives through them", () => {
+    const car = createCar(world);
+    const player = { x: 0, y: 0, z: 2 };
+    for (let i = 0; i < 30 * 20; i++) stepCar(car, world, [player], DT);
+    expect(car.mode).toBe(CarMode.Yielding);
+    expect(car.speed).toBe(0);
+    expect(car.x + CAR.halfLength).toBeLessThan(player.x - PLAYER.radius);
+    // The player steps aside; the car carries on.
+    for (let i = 0; i < 30 * 5; i++) stepCar(car, world, [{ x: 0, y: 0, z: 12 }], DT);
+    expect(car.mode).toBe(CarMode.Driving);
+    expect(car.x).toBeGreaterThan(5);
+  });
+
+  it("stops when startled, then resumes", () => {
+    const car = createCar(world);
+    for (let i = 0; i < 90; i++) stepCar(car, world, [], DT);
+    car.startled = CAR.startledTicks;
+    for (let i = 0; i < 30; i++) stepCar(car, world, [], DT);
+    expect(car.mode).toBe(CarMode.Startled);
+    expect(car.speed).toBe(0);
+    for (let i = 0; i < CAR.startledTicks + 90; i++) stepCar(car, world, [], DT);
+    expect(car.mode).toBe(CarMode.Driving);
+    expect(car.speed).toBeGreaterThan(5);
+  });
+});
+
+describe("message validation", () => {
+  const good = { seq: 1, mx: 0, mz: 1, yaw: 0.5, jump: false, sprint: true };
+  it("accepts a well-formed input", () => {
+    expect(parseInput(good)).toEqual(good);
+  });
+  it.each([
+    ["null", null],
+    ["a string", "go"],
+    ["an array", [1, 2, 3]],
+    ["NaN axis", { ...good, mx: NaN }],
+    ["oversized axis", { ...good, mz: 50 }],
+    ["infinite yaw", { ...good, yaw: Infinity }],
+    ["fractional seq", { ...good, seq: 1.5 }],
+    ["negative seq", { ...good, seq: -1 }],
+    ["non-boolean jump", { ...good, jump: 1 }],
+    ["missing fields", { seq: 1 }],
+  ])("rejects %s", (_label, raw) => {
+    expect(parseInput(raw)).toBeNull();
+  });
+  it("validates throws", () => {
+    expect(parseThrow({ yaw: 0, pitch: 0.2 })).toEqual({ yaw: 0, pitch: 0.2 });
+    expect(parseThrow({ yaw: 0, pitch: 3 })).toBeNull();
+    expect(parseThrow({ yaw: "0", pitch: 0 })).toBeNull();
+    expect(parseThrow(undefined)).toBeNull();
+  });
+  it("sanitizes names and room codes", () => {
+    expect(sanitizeName("  Sean\u0000\n  M  ")).toBe("Sean M");
+    expect(sanitizeName("x".repeat(100))).toHaveLength(16);
+    expect(sanitizeName(42)).toBe("Player");
+    expect(sanitizeName("   ")).toBe("Player");
+    expect(isValidRoomCode("SNOW-96")).toBe(true);
+    expect(isValidRoomCode("a b")).toBe(false);
+    expect(isValidRoomCode("../etc")).toBe(false);
+  });
+});
+
+/** A server that applies inputs `delay` ticks late, like one behind a slow link. */
+function delayedServer(delay: number) {
+  const state = start(30, 0);
+  const inbox: { at: number; inp: PlayerInput }[] = [];
+  const outbox: { at: number; state: PlayerSimState; seq: number }[] = [];
+  let seq = 0;
+  return {
+    state,
+    send(tick: number, inp: PlayerInput) {
+      inbox.push({ at: tick + delay, inp });
+    },
+    step(tick: number) {
+      while (inbox.length && inbox[0]!.at <= tick) {
+        const { inp } = inbox.shift()!;
+        stepPlayer(state, inp, world, DT);
+        seq = inp.seq;
+      }
+      outbox.push({ at: tick + delay, state: { ...state }, seq });
+    },
+    receive(tick: number) {
+      let latest: { state: PlayerSimState; seq: number } | null = null;
+      while (outbox.length && outbox[0]!.at <= tick) latest = outbox.shift()!;
+      return latest;
+    },
+  };
+}
+
+describe("prediction and reconciliation", () => {
+  const script = (tick: number) => ({
+    mx: Math.sin(tick / 20),
+    mz: 1,
+    yaw: tick / 40,
+    jump: tick % 45 === 0,
+    sprint: tick % 100 < 50,
+  });
+
+  it("needs no correction under latency when the server agrees", () => {
+    const server = delayedServer(3); // 3 ticks each way = 200 ms round trip
+    const client = new Predictor(world, start(30, 0));
+    for (let tick = 0; tick < 600; tick++) {
+      server.send(tick, client.step(script(tick)));
+      server.step(tick);
+      const snap = server.receive(tick);
+      if (snap) client.reconcile(snap.state, snap.seq);
+    }
+    expect(client.maxCorrection).toBeLessThan(1e-9);
+    expect(client.pending.length).toBeLessThanOrEqual(8);
+  });
+
+  it("responds to input on the same step, before the server has heard about it", () => {
+    const client = new Predictor(world, start(30, 0));
+    client.step({ mx: 0, mz: 1, yaw: 0, jump: false, sprint: false });
+    expect(client.state.z).toBeLessThan(0);
+  });
+
+  it("eases a small server correction instead of snapping", () => {
+    const server = delayedServer(2);
+    const client = new Predictor(world, start(30, 0));
+    const pos = { x: 0, y: 0, z: 0 };
+    for (let tick = 0; tick < 120; tick++) {
+      server.send(tick, client.step(script(tick)));
+      server.step(tick);
+      if (tick === 60) server.state.x += 0.5; // the server knows something we did not predict
+      client.renderPosition(1, pos);
+      const before = { ...pos };
+      const snap = server.receive(tick);
+      if (snap) client.reconcile(snap.state, snap.seq);
+      client.renderPosition(1, pos);
+      // The rendered position never jumps at the moment a correction lands.
+      expect(Math.hypot(pos.x - before.x, pos.y - before.y, pos.z - before.z)).toBeLessThan(1e-9);
+      client.decayError(DT);
+    }
+    expect(client.maxCorrection).toBeCloseTo(0.5, 5);
+    // ...and the client has converged on the server's version of events.
+    for (let tick = 120; tick < 200; tick++) {
+      server.send(tick, client.step({ mx: 0, mz: 0, yaw: 0, jump: false, sprint: false }));
+      server.step(tick);
+      const snap = server.receive(tick);
+      if (snap) client.reconcile(snap.state, snap.seq);
+      client.decayError(DT);
+    }
+    client.renderPosition(1, pos);
+    expect(pos.x).toBeCloseTo(server.state.x, 3);
+    expect(pos.z).toBeCloseTo(server.state.z, 3);
+  });
+
+  it("snaps when the correction is huge (e.g. a respawn)", () => {
+    const client = new Predictor(world, start(30, 0));
+    client.step({ mx: 0, mz: 0, yaw: 0, jump: false, sprint: false });
+    client.reconcile(start(-30, 20), client.seq);
+    const pos = { x: 0, y: 0, z: 0 };
+    client.renderPosition(1, pos);
+    expect(pos.x).toBe(-30);
+    expect(pos.z).toBe(20);
+  });
+});

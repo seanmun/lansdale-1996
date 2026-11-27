@@ -1,0 +1,138 @@
+import { PLAYER } from "./constants";
+import type { WorldManifest } from "./world";
+
+export interface PlayerSimState {
+  x: number;
+  y: number;
+  z: number;
+  vy: number;
+  grounded: boolean;
+}
+
+export interface PlayerInput {
+  /** Client sequence number, strictly increasing. */
+  seq: number;
+  /** Strafe axis, -1 (left) to 1 (right). */
+  mx: number;
+  /** Forward axis, -1 (back) to 1 (forward). */
+  mz: number;
+  /** Facing, radians. yaw 0 looks down -Z; positive turns left. */
+  yaw: number;
+  jump: boolean;
+  sprint: boolean;
+}
+
+/** How far below a box top the feet may be and still count as "on top of it". */
+const TOP_EPS = 0.05;
+/** Fraction of the radius that must overlap a box top to stand on it. */
+const SUPPORT = 0.8;
+
+export function copyState(from: PlayerSimState, to: PlayerSimState): void {
+  to.x = from.x;
+  to.y = from.y;
+  to.z = from.z;
+  to.vy = from.vy;
+  to.grounded = from.grounded;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+/**
+ * Advance one player by one fixed step. Pure and deterministic: the server runs
+ * it as the authority and clients run the identical code to predict.
+ */
+export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldManifest, dt: number): void {
+  let mx = inp.mx;
+  let mz = inp.mz;
+  const len = Math.hypot(mx, mz);
+  if (len > 1) {
+    mx /= len;
+    mz /= len;
+  }
+  const speed = inp.sprint ? PLAYER.runSpeed : PLAYER.walkSpeed;
+  const sin = Math.sin(inp.yaw);
+  const cos = Math.cos(inp.yaw);
+  // forward = (-sin, -cos), right = (cos, -sin)
+  let nx = s.x + (-sin * mz + cos * mx) * speed * dt;
+  let nz = s.z + (-cos * mz - sin * mx) * speed * dt;
+
+  const r = PLAYER.radius;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const b of world.boxes) {
+      const top = b.y + b.hy;
+      const bottom = b.y - b.hy;
+      if (s.y >= top - TOP_EPS || s.y + PLAYER.height <= bottom) continue;
+      const minX = b.x - b.hx;
+      const maxX = b.x + b.hx;
+      const minZ = b.z - b.hz;
+      const maxZ = b.z + b.hz;
+      const px = clamp(nx, minX, maxX);
+      const pz = clamp(nz, minZ, maxZ);
+      const dx = nx - px;
+      const dz = nz - pz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= r * r) continue;
+      if (d2 > 1e-12) {
+        const d = Math.sqrt(d2);
+        nx = px + (dx / d) * r;
+        nz = pz + (dz / d) * r;
+      } else {
+        // Center is inside the box: leave through the nearest face.
+        const left = nx - minX;
+        const right = maxX - nx;
+        const back = nz - minZ;
+        const front = maxZ - nz;
+        const m = Math.min(left, right, back, front);
+        if (m === left) nx = minX - r;
+        else if (m === right) nx = maxX + r;
+        else if (m === back) nz = minZ - r;
+        else nz = maxZ + r;
+      }
+    }
+  }
+  nx = clamp(nx, world.bounds.minX + r, world.bounds.maxX - r);
+  nz = clamp(nz, world.bounds.minZ + r, world.bounds.maxZ - r);
+
+  // Highest surface under the player: the ground, or a box top they are above.
+  let floor = 0;
+  const sr = r * SUPPORT;
+  for (const b of world.boxes) {
+    const top = b.y + b.hy;
+    if (top <= floor || s.y < top - TOP_EPS) continue;
+    const px = clamp(nx, b.x - b.hx, b.x + b.hx);
+    const pz = clamp(nz, b.z - b.hz, b.z + b.hz);
+    const dx = nx - px;
+    const dz = nz - pz;
+    if (dx * dx + dz * dz < sr * sr) floor = top;
+  }
+
+  let y = s.y;
+  let vy = s.vy;
+  let grounded = s.grounded;
+  if (grounded && inp.jump) {
+    vy = PLAYER.jumpSpeed;
+    grounded = false;
+  } else if (grounded && y > floor + TOP_EPS) {
+    grounded = false; // walked off an edge
+  }
+  if (grounded) {
+    y = floor;
+    vy = 0;
+  } else {
+    vy -= PLAYER.gravity * dt;
+    y += vy * dt;
+    if (vy <= 0 && y <= floor) {
+      y = floor;
+      vy = 0;
+      grounded = true;
+    }
+  }
+
+  s.x = nx;
+  s.z = nz;
+  s.y = y;
+  s.vy = vy;
+  s.grounded = grounded;
+}

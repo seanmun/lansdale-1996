@@ -1,0 +1,108 @@
+import { CAR, PLAYER, SNOW } from "./constants";
+import { toCarLocal } from "./car";
+import { inRect, type WorldManifest } from "./world";
+
+export interface Snowball {
+  id: number;
+  owner: string;
+  ox: number;
+  oy: number;
+  oz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Server tick at which it left the hand. */
+  spawnTick: number;
+}
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export type ImpactKind = "ground" | "object" | "car" | "player";
+
+export interface Impact extends Vec3 {
+  kind: ImpactKind;
+  /** Box id, player id, or "" for ground/car. */
+  target: string;
+}
+
+/** Closed-form position t seconds after the throw. Identical on server and client. */
+export function snowballAt(sb: Pick<Snowball, "ox" | "oy" | "oz" | "vx" | "vy" | "vz">, t: number, out: Vec3): Vec3 {
+  out.x = sb.ox + sb.vx * t;
+  out.y = sb.oy + sb.vy * t - 0.5 * SNOW.gravity * t * t;
+  out.z = sb.oz + sb.vz * t;
+  return out;
+}
+
+/** Hand position and launch velocity for a throw from `p` aimed along yaw/pitch. */
+export function throwParams(p: Vec3, yaw: number, pitch: number): { origin: Vec3; velocity: Vec3 } {
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  const cp = Math.cos(pitch);
+  const dir = { x: -sin * cp, y: Math.sin(pitch), z: -cos * cp };
+  return {
+    // Chest height, half a meter forward, a little to the right (the throwing arm).
+    origin: { x: p.x - sin * 0.5 + cos * 0.3, y: p.y + 1.35, z: p.z - cos * 0.5 - sin * 0.3 },
+    velocity: { x: dir.x * SNOW.throwSpeed, y: dir.y * SNOW.throwSpeed, z: dir.z * SNOW.throwSpeed },
+  };
+}
+
+export interface TraceTargets {
+  world: WorldManifest;
+  car: { x: number; z: number; yaw: number } | null;
+  players: Iterable<{ id: string; x: number; y: number; z: number }>;
+}
+
+const a: Vec3 = { x: 0, y: 0, z: 0 };
+const b: Vec3 = { x: 0, y: 0, z: 0 };
+const p: Vec3 = { x: 0, y: 0, z: 0 };
+
+/**
+ * Sweep a snowball from time t0 to t1 and report the first thing it touches.
+ * The arc is sampled finely enough that it cannot skip through a fence.
+ */
+export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: TraceTargets): Impact | null {
+  snowballAt(sb, t0, a);
+  snowballAt(sb, t1, b);
+  const dist = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  const steps = Math.max(1, Math.ceil(dist / 0.15));
+  const r = SNOW.radius;
+  const { world, car } = targets;
+  for (let i = 1; i <= steps; i++) {
+    snowballAt(sb, t0 + ((t1 - t0) * i) / steps, p);
+
+    for (const pl of targets.players) {
+      if (pl.id === sb.owner) continue;
+      // A little taller than the collision capsule: the avatars have big heads.
+      if (p.y < pl.y - r || p.y > pl.y + PLAYER.height + 0.35) continue;
+      const dx = p.x - pl.x;
+      const dz = p.z - pl.z;
+      const pr = PLAYER.radius + 0.1 + r;
+      if (dx * dx + dz * dz < pr * pr) return { kind: "player", target: pl.id, x: p.x, y: p.y, z: p.z };
+    }
+
+    if (car && p.y < CAR.halfHeight * 2 + r) {
+      const { lx, lz } = toCarLocal(car, p.x, p.z);
+      if (Math.abs(lx) < CAR.halfWidth + r && Math.abs(lz) < CAR.halfLength + r) {
+        return { kind: "car", target: "", x: p.x, y: p.y, z: p.z };
+      }
+    }
+
+    for (const box of world.boxes) {
+      if (
+        Math.abs(p.x - box.x) < box.hx + r &&
+        Math.abs(p.y - box.y) < box.hy + r &&
+        Math.abs(p.z - box.z) < box.hz + r
+      ) {
+        return { kind: "object", target: box.id, x: p.x, y: p.y, z: p.z };
+      }
+    }
+
+    if (p.y <= r) return { kind: "ground", target: "", x: p.x, y: r, z: p.z };
+    if (!inRect(world.bounds, p.x, p.z)) return { kind: "ground", target: "", x: p.x, y: p.y, z: p.z };
+  }
+  return null;
+}

@@ -1,0 +1,220 @@
+import {
+  Anim,
+  CAR,
+  DT,
+  INPUT,
+  MAX_PLAYERS,
+  SNOW,
+  SnowState,
+  createCar,
+  isOnSnow,
+  stepCar,
+  stepPlayer,
+  throwParams,
+  traceSnowball,
+  type CarSimState,
+  type ImpactEvent,
+  type PlayerInput,
+  type PlayerSimState,
+  type Snowball,
+  type WorldManifest,
+} from "@lansdale/shared";
+
+export interface SimPlayer {
+  id: string;
+  name: string;
+  /** 0..MAX_PLAYERS-1: spawn point and avatar colour. */
+  slot: number;
+  state: PlayerSimState;
+  yaw: number;
+  anim: number;
+  snow: number;
+  /** Sequence number of the last input applied; echoed to the client for reconciliation. */
+  lastSeq: number;
+  connected: boolean;
+  queue: PlayerInput[];
+  lastQueuedSeq: number;
+  budget: number;
+  starve: number;
+  collectEndTick: number;
+  collectX: number;
+  collectZ: number;
+  nextThrowTick: number;
+}
+
+/**
+ * The authoritative game simulation. Knows nothing about networking or
+ * rendering, so it can be stepped directly in tests.
+ */
+export class GameSim {
+  tick = 0;
+  readonly players = new Map<string, SimPlayer>();
+  readonly snowballs = new Map<number, Snowball>();
+  readonly car: CarSimState;
+  /** Impacts produced by the latest step(); the room broadcasts and clears them. */
+  readonly events: ImpactEvent[] = [];
+  private nextSnowballId = 1;
+  private nextEventId = 1;
+
+  constructor(readonly world: WorldManifest) {
+    this.car = createCar(world);
+  }
+
+  addPlayer(id: string, name: string): SimPlayer {
+    if (this.players.has(id)) throw new Error(`player ${id} already exists`);
+    const used = new Set([...this.players.values()].map((p) => p.slot));
+    let slot = 0;
+    while (used.has(slot)) slot++;
+    if (slot >= MAX_PLAYERS) throw new Error("room is full");
+    const spawn = this.world.spawns[slot]!;
+    const player: SimPlayer = {
+      id,
+      name,
+      slot,
+      state: { x: spawn.x, y: 0, z: spawn.z, vy: 0, grounded: true },
+      yaw: spawn.yaw,
+      anim: Anim.Idle,
+      snow: SnowState.None,
+      lastSeq: 0,
+      connected: true,
+      queue: [],
+      lastQueuedSeq: 0,
+      budget: 0,
+      starve: 0,
+      collectEndTick: 0,
+      collectX: 0,
+      collectZ: 0,
+      nextThrowTick: 0,
+    };
+    this.players.set(id, player);
+    return player;
+  }
+
+  removePlayer(id: string): void {
+    this.players.delete(id);
+  }
+
+  /** Queue an already-validated input. Returns false if it was dropped. */
+  queueInput(id: string, input: PlayerInput): boolean {
+    const p = this.players.get(id);
+    if (!p) return false;
+    // Stale or replayed sequence numbers are ignored.
+    if (input.seq <= p.lastQueuedSeq) return false;
+    if (p.queue.length >= INPUT.maxQueue) return false;
+    p.lastQueuedSeq = input.seq;
+    p.queue.push(input);
+    return true;
+  }
+
+  /** Returns null on success or the reason the request was refused. */
+  requestCollect(id: string): string | null {
+    const p = this.players.get(id);
+    if (!p) return "unknown player";
+    if (p.snow !== SnowState.None) return "already holding or packing a snowball";
+    if (!p.state.grounded || p.state.y > 0.01) return "must be standing on the ground";
+    if (!isOnSnow(this.world, p.state.x, p.state.z)) return "no snow here";
+    p.snow = SnowState.Collecting;
+    p.collectEndTick = this.tick + SNOW.collectTicks;
+    p.collectX = p.state.x;
+    p.collectZ = p.state.z;
+    return null;
+  }
+
+  /** Returns null on success or the reason the request was refused. */
+  requestThrow(id: string, yaw: number, pitch: number): string | null {
+    const p = this.players.get(id);
+    if (!p) return "unknown player";
+    if (p.snow !== SnowState.Holding) return "no snowball";
+    if (this.tick < p.nextThrowTick) return "throwing too fast";
+    if (this.snowballs.size >= SNOW.maxActive) return "too many snowballs in the air";
+    const { origin, velocity } = throwParams(p.state, yaw, pitch);
+    // Rounded to float32 so the server simulates exactly the numbers clients receive.
+    const f = Math.fround;
+    const sb: Snowball = {
+      id: this.nextSnowballId++,
+      owner: id,
+      ox: f(origin.x),
+      oy: f(origin.y),
+      oz: f(origin.z),
+      vx: f(velocity.x),
+      vy: f(velocity.y),
+      vz: f(velocity.z),
+      spawnTick: this.tick,
+    };
+    this.snowballs.set(sb.id, sb);
+    p.snow = SnowState.None;
+    p.nextThrowTick = this.tick + SNOW.throwCooldownTicks;
+    return null;
+  }
+
+  step(): void {
+    this.tick++;
+    this.events.length = 0;
+
+    for (const p of this.players.values()) this.stepPlayer(p);
+
+    stepCar(this.car, this.world, this.playerPositions(), DT);
+
+    const targets = { world: this.world, car: this.car, players: this.playerTargets() };
+    for (const sb of this.snowballs.values()) {
+      const age = this.tick - sb.spawnTick;
+      const hit = traceSnowball(sb, (age - 1) * DT, age * DT, targets);
+      if (hit) {
+        this.snowballs.delete(sb.id);
+        if (hit.kind === "car") this.car.startled = CAR.startledTicks;
+        this.events.push({
+          eventId: this.nextEventId++,
+          snowballId: sb.id,
+          by: sb.owner,
+          kind: hit.kind,
+          target: hit.target,
+          x: hit.x,
+          y: hit.y,
+          z: hit.z,
+        });
+      } else if (age >= SNOW.lifetimeTicks) {
+        this.snowballs.delete(sb.id);
+      }
+    }
+  }
+
+  private stepPlayer(p: SimPlayer): void {
+    // One input is one fixed step. The budget caps how many a client can have
+    // applied per tick, so sending inputs faster does not move a player faster.
+    p.budget = Math.min(p.budget + INPUT.budgetPerTick, INPUT.burst);
+    let last: PlayerInput | null = null;
+    while (p.budget >= 1 && p.queue.length > 0) {
+      last = p.queue.shift()!;
+      stepPlayer(p.state, last, this.world, DT);
+      p.lastSeq = last.seq;
+      p.yaw = last.yaw;
+      p.budget -= 1;
+    }
+    if (last) {
+      p.starve = 0;
+    } else if (++p.starve > INPUT.starveGraceTicks) {
+      // No input for a while (tab hidden, connection dropped): stand still, but keep falling.
+      stepPlayer(p.state, { seq: 0, mx: 0, mz: 0, yaw: p.yaw, jump: false, sprint: false }, this.world, DT);
+    }
+
+    if (!p.state.grounded) p.anim = Anim.Air;
+    else if (last && (last.mx !== 0 || last.mz !== 0)) p.anim = last.sprint ? Anim.Run : Anim.Walk;
+    else if (last || p.starve > INPUT.starveGraceTicks) p.anim = Anim.Idle;
+
+    if (p.snow === SnowState.Collecting) {
+      const moved = Math.hypot(p.state.x - p.collectX, p.state.z - p.collectZ);
+      if (moved > SNOW.collectLeash || !p.state.grounded) p.snow = SnowState.None;
+      else if (this.tick >= p.collectEndTick) p.snow = SnowState.Holding;
+    }
+  }
+
+  private *playerPositions(): Iterable<PlayerSimState> {
+    for (const p of this.players.values()) yield p.state;
+  }
+
+  private playerTargets(): { id: string; x: number; y: number; z: number }[] {
+    const out = [];
+    for (const p of this.players.values()) out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z });
+    return out;
+  }
+}

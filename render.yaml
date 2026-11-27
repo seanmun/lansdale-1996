@@ -1,0 +1,12 @@
+# Game server (Colyseus, WebSockets). Vercel hosts only the web client.
+services:
+  - type: web
+    name: lansdale-1996-server
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @lansdale/server build
+    startCommand: pnpm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
