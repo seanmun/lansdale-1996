@@ -48,7 +48,7 @@ export interface SnowballView {
   vz: number;
   spawnTick: number;
 }
-interface StateView {
+export interface StateView {
   tick: number;
   worldId: string;
   players: Map<string, PlayerView>;

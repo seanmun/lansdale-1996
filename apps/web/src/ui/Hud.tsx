@@ -106,6 +106,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
   const set = useHud((s) => s.set);
   useHud((s) => s.bindingsVersion);
   const [copied, setCopied] = useState(false);
+  const solo = roomCode === "SOLO";
 
   const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(roomCode)}`;
   const copy = async () => {
@@ -122,6 +123,8 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
     <div className="hud">
       <div className="panel top-left">
         <div className="title">LANSDALE &rsquo;96 <span className="tag">{game.world.name}</span></div>
+{!solo && (
+<>
         <div className="row">
           <span>
             Room <strong data-testid="room-code">{roomCode}</strong>
@@ -141,16 +144,18 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
         <div className="count">
           {roster.length} / {MAX_PLAYERS} players
         </div>
+</>
+)}
         <div className="row">
           <button onClick={() => set({ showHelp: !showHelp })}>Controls ({keyLabel(game.input.bindings.help)})</button>
-          <button onClick={onLeave}>Leave</button>
+          {!solo && <button onClick={onLeave}>Leave</button>}
         </div>
       </div>
 
       <div className="crosshair" />
       {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
       {toast && <div className="toast" data-testid="toast">{toast}</div>}
-      {!locked && !showHelp && (
+      {!showHelp && (
         <div className="click-hint">
           <Key>W</Key> <Key>A</Key> <Key>S</Key> <Key>D</Key> move &nbsp;&middot;&nbsp; drag the mouse or use the{" "}
           <Key>Arrow keys</Key> to turn the camera

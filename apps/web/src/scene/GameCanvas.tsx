@@ -9,7 +9,7 @@ import { AimArc, Bursts, Snowballs, Snowfall } from "./Effects";
 import { World } from "./World";
 
 const SKY = "#cdd8e4";
-const CAMERA_DISTANCE = 5.2;
+const CAMERA_DISTANCE = 3.7;
 const SHOULDER = 0.45;
 const CAMERA_PAD = 0.2;
 
@@ -72,7 +72,7 @@ function Driver({ game }: { game: Game }) {
     const p = game.selfPos;
     // Orbit a point just above the right shoulder, so the avatar does not cover the crosshair.
     const tx = p.x + Math.cos(yaw) * SHOULDER;
-    const ty = p.y + 1.75;
+    const ty = p.y + 1.6;
     const tz = p.z - Math.sin(yaw) * SHOULDER;
     // Pull in quickly when a wall is in the way; ease back out when it clears.
     const clear = clearDistance(game.world.boxes, p.x, ty, p.z, bx, by, bz, CAMERA_DISTANCE);

@@ -137,14 +137,17 @@ const alongStreet = (minZ: number, maxZ: number): Rect[] => [rect(W, -3.75, minZ
 const alongBroad = (minZ: number, maxZ: number): Rect[] => [rect(-5.75, -3.75, minZ, maxZ), rect(3.75, 5.75, minZ, maxZ)];
 
 const paved: PavedRect[] = [
-  { ...rect(7.5, 38.5, 2.5, 20.5), color: "#4b4f55" }, // parking lot
+  // The parking lot itself is left out: on a snow day it has not been plowed,
+  // so players spawn standing on snow they can pack.
   { ...rect(14, 30, 20.5, 23), color: "#4b4f55" }, // lot exit onto W 4th
   { ...rect(-34, -30, -14, 23), color: "#8b8378" }, // gravel alley
 ];
 
 // Parking stalls along the bank side and the W 4th side of the lot.
 const lines: [number, number, number, number][] = [];
-for (let x = 10.2; x <= 37; x += 2.7) {
+// Buried under the snow for now; set to true to paint the stalls again.
+const PLOWED_LOT = false;
+for (let x = 10.2; PLOWED_LOT && x <= 37; x += 2.7) {
   lines.push([x, 3, x, 8]);
   if (x < 13.5 || x > 30.5) lines.push([x, 15.5, x, 20.2]);
 }

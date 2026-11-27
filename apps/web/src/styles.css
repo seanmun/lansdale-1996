@@ -257,7 +257,9 @@ kbd {
   font-weight: 700;
 }
 .click-hint {
-  bottom: 68px;
+  /* Shown for the first few seconds, then out of the way. */
+  animation: hint-out 0.6s ease 9s forwards;
+  top: 14px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -295,5 +297,12 @@ kbd {
     width: 200px;
     padding: 10px;
     font-size: 13px;
+  }
+}
+
+@keyframes hint-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
   }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { sfx } from "./game/audio";
 import { Game } from "./game/Game";
 import { describeJoinError, joinRoom } from "./net/connect";
+import { SoloRoom } from "./net/solo";
 import { GameCanvas } from "./scene/GameCanvas";
 import { Hud } from "./ui/Hud";
 import { Lobby } from "./ui/Lobby";
@@ -12,6 +13,9 @@ declare global {
     __lansdale?: Game;
   }
 }
+
+/** Passed as the room code to play alone, with the game running entirely in the browser. */
+const SOLO = "\u0000solo";
 
 function setRoomInUrl(code: string | null) {
   const url = new URL(location.href);
@@ -41,14 +45,18 @@ export function App() {
       setBusy(true);
       setError("");
       try {
-        const room = await joinRoom(name, code, new URLSearchParams(location.search).get("world"));
-        const next = new Game(room as ConstructorParameters<typeof Game>[0]);
+        const world = new URLSearchParams(location.search).get("world");
+        const solo = code === SOLO;
+        const room = solo ? new SoloRoom(name, world) : await joinRoom(name, code, world);
+        const next = new Game(room as unknown as ConstructorParameters<typeof Game>[0]);
         next.onClosed = (message) => leave(message);
         await next.ready;
         current.current = next;
         window.__lansdale = next;
-        initialCode.current = room.roomId;
-        setRoomInUrl(room.roomId);
+        if (!solo) {
+          initialCode.current = room.roomId;
+          setRoomInUrl(room.roomId);
+        }
         setGame(next);
       } catch (e) {
         setError(describeJoinError(e));
@@ -59,6 +67,28 @@ export function App() {
     [leave],
   );
 
+  // With no invite link, skip the lobby: one player, straight into the game.
+  // Multiplayer is behind ?room=CODE or ?lobby.
+  const params = new URLSearchParams(location.search);
+  const wantsLobby = params.has("room") || params.has("lobby");
+  const started = useRef(false);
+  useEffect(() => {
+    if (wantsLobby || started.current) return;
+    started.current = true;
+    void join("Sean", SOLO);
+  }, [join, wantsLobby]);
+
+  // The solo game starts without a click, and browsers only start audio from one.
+  useEffect(() => {
+    const wake = () => sfx.resume();
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, []);
+
   // Leave cleanly when the tab closes so others do not see a "reconnecting" ghost for 20 s.
   useEffect(() => {
     const onHide = () => current.current?.dispose();
@@ -66,6 +96,7 @@ export function App() {
     return () => window.removeEventListener("pagehide", onHide);
   }, []);
 
+  if (!game && !wantsLobby && !error) return <div className="lobby" />;
   if (!game) return <Lobby initialCode={initialCode.current} busy={busy} error={error} onJoin={join} />;
   return (
     <div className="game">

@@ -5,3 +5,4 @@ export * from "./car";
 export * from "./snowball";
 export * from "./protocol";
 export * from "./prediction";
+export * from "./sim";

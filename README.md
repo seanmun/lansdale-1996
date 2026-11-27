@@ -11,6 +11,10 @@ There are two worlds:
 
 Every player currently wears the same rigged character, `apps/web/public/models/sean.glb`.
 
+## Play alone
+
+Open the site (or `pnpm dev` and http://localhost:5173) with no `?room=` in the address and you are in a one-player game straight away. It runs entirely in the browser and needs no server. Multiplayer is behind `?room=CODE` (or `?lobby`) and needs the game server.
+
 ## Run it
 
 Requires Node 22 or newer and pnpm.
