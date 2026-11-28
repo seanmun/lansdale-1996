@@ -6,9 +6,10 @@ import { useHud } from "../game/store";
 import { Avatar } from "./Avatar";
 import { Car } from "./Car";
 import { AimArc, Bursts, Snowballs, Snowfall } from "./Effects";
+import { Lamps } from "./Lamps";
+import { DayNight } from "./Sky";
 import { World } from "./World";
 
-const SKY = "#cdd8e4";
 const CAMERA_DISTANCE = 3.7;
 const SHOULDER = 0.45;
 const CAMERA_PAD = 0.2;
@@ -98,24 +99,11 @@ function Avatars({ game }: { game: Game }) {
 export function GameCanvas({ game }: { game: Game }) {
   return (
     <Canvas shadows flat dpr={[1, 1.75]} camera={{ fov: 62, near: 0.1, far: 320 }}>
-      <color attach="background" args={[SKY]} />
-      <fog attach="fog" args={[SKY, 45, 170]} />
-      <hemisphereLight args={["#f4f8fd", "#a9b4c4", 1.9]} />
-      <directionalLight
-        position={[35, 50, 25]}
-        intensity={1.5}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-75}
-        shadow-camera-right={75}
-        shadow-camera-top={50}
-        shadow-camera-bottom={-50}
-        shadow-camera-far={160}
-        shadow-bias={-0.0004}
-      />
+      <DayNight />
       {/* Driver is first so every other component reads this frame's positions. */}
       <Driver game={game} />
       <World world={game.world} />
+      <Lamps game={game} />
       <Car game={game} />
       <Avatars game={game} />
       <Snowballs game={game} />

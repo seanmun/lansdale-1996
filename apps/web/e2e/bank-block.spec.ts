@@ -20,7 +20,7 @@ test("the bank block loads with the character model", async ({ browser }) => {
   };
   const p1 = await open("Sean");
   const p2 = await open("Friend");
-  await expect(p1.locator(".tag")).toHaveText("The bank");
+  await expect(p1.locator(".tag").first()).toHaveText("The bank");
   await expect(p1.getByTestId("roster").locator("li")).toHaveCount(2);
 
   // The character model is a large download; wait until it is on screen.
@@ -59,12 +59,8 @@ test("the bank block loads with the character model", async ({ browser }) => {
   await p1.keyboard.down("KeyW");
   await p1.waitForTimeout(900);
   await p1.screenshot({ path: "test-results/character-walking.png" });
-  // A low hedge edges the lot: hop it.
-  await p1.keyboard.down("Space");
-  await p1.waitForFunction(`${game}.selfPos.x < 6.3`);
-  await p1.keyboard.up("Space");
   await p1.keyboard.up("KeyW");
-  // Past the hedge is unplowed snow: pack one and throw it.
+  // The unplowed part of the lot is deep snow: pack one and throw it.
   await expect(p1.getByTestId("prompt")).toContainText("to pack a snowball");
   await p1.keyboard.press("KeyE");
   await p1.waitForTimeout(450);

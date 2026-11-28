@@ -11,16 +11,12 @@ test("solo: open the page, run, pack a snowball and throw it", async ({ page }) 
   await page.screenshot({ path: "test-results/solo-start.png" });
 
   const z0 = (await page.evaluate(`${game}.selfPos.z`)) as number;
-  await page.keyboard.down("KeyS");
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: "test-results/solo-run-toward-camera.png" });
-  await page.keyboard.up("KeyS");
-  expect((await page.evaluate(`${game}.selfPos.z`)) as number).toBeGreaterThan(z0 + 2);
-
-  await page.keyboard.down("KeyD");
-  await page.waitForTimeout(700);
-  await page.keyboard.up("KeyD");
-  await page.screenshot({ path: "test-results/solo-after-right.png" });
+  await page.keyboard.down("KeyW");
+  // A short run toward the bank, staying on the unplowed snow.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "test-results/solo-running.png" });
+  await page.keyboard.up("KeyW");
+  expect((await page.evaluate(`${game}.selfPos.z`)) as number).toBeLessThan(z0 - 0.8);
 
   await expect(page.getByTestId("prompt")).toContainText("to pack a snowball");
   await page.keyboard.press("KeyE");

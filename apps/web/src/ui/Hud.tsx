@@ -4,11 +4,23 @@ import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
 import { TouchControls, isTouch } from "./Touch";
+import { clockLabel } from "../game/sun";
+import { currentSkyDate } from "../scene/Sky";
 
 const DOTS = ["#d64545", "#3b7dd8", "#3fa35c", "#e39a2d"];
 
 function Key({ children }: { children: string }) {
   return <kbd>{children}</kbd>;
+}
+
+/** Lansdale's time of day, which the sky and street lamps follow. */
+function Clock() {
+  const [label, setLabel] = useState(() => clockLabel(currentSkyDate()));
+  useEffect(() => {
+    const id = setInterval(() => setLabel(clockLabel(currentSkyDate())), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  return <span className="tag">{label}</span>;
 }
 
 function Prompt({ game }: { game: Game }) {
@@ -129,7 +141,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
     <div className="hud">
       {!(solo && isTouch) && (
       <div className="panel top-left">
-        <div className="title">LANSDALE &rsquo;96 <span className="tag">{game.world.name}</span></div>
+        <div className="title">LANSDALE &rsquo;96 <span className="tag">{game.world.name}</span> <Clock /></div>
 {!solo && (
 <>
         <div className="row">

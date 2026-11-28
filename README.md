@@ -15,6 +15,10 @@ Every player currently wears the same rigged character, `apps/web/public/models/
 
 Open the site (or `pnpm dev` and http://localhost:5173) with no `?room=` in the address and you are in a one-player game straight away. It runs entirely in the browser and needs no server. Multiplayer is behind `?room=CODE` (or `?lobby`) and needs the game server.
 
+## Time of day
+
+The sky follows the real position of the sun over Lansdale, so it is light or dark in the game when it is in Pennsylvania, and the street lamps come on at dusk. The clock in the corner shows Eastern time. Add `?time=21:30` (or `?time=9pm`) to the address to pin the sky to a time of day.
+
 ## Run it
 
 Requires Node 22 or newer and pnpm.

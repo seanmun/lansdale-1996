@@ -36,6 +36,15 @@ function box(
   };
 }
 
+/** A mound of plowed snow. Collides as a box; drawn as a lumpy heap. */
+const pile = (id: string, footprint: [number, number, number, number], height: number): WorldBox =>
+  box(id, "prop", footprint, height, { variant: "snowpile" });
+
+const LAMP_HEIGHT = 6.5;
+/** A street lamp. The variant says which way the arm points ("lamp-post" has none). */
+const lamp = (id: string, x: number, z: number, variant: string): WorldBox =>
+  box(id, "prop", [x - 0.11, x + 0.11, z - 0.11, z + 0.11], LAMP_HEIGHT, { variant });
+
 const W = -44;
 const E = 44;
 const N = -38;
@@ -92,8 +101,35 @@ const boxes: WorldBox[] = [
 
   // Parking lot edges
   box("lot-hedge", "prop", [6.6, 7.3, 3, 20], 0.8, { color: "#3d5a3a" }),
-  box("lot-snow-pile-e", "prop", [36, 38.3, 16.5, 20.3], 1.2, { color: "#f4f8fc" }),
-  box("lot-snow-pile-w", "prop", [8, 10.5, 18.6, 20.3], 0.9, { color: "#f4f8fc" }),
+  // What the plow left behind after clearing the aisles.
+  pile("lot-pile-aisle-w", [8, 10.3, 9.3, 13.7], 1.5),
+  pile("lot-pile-aisle-e", [35.7, 38.3, 9.2, 13.8], 2.1),
+  pile("lot-pile-se", [35.6, 38.3, 16.2, 20.3], 1.3),
+  pile("lot-pile-sw", [8, 10.6, 18.2, 20.3], 1),
+  pile("lot-pile-exit", [11.4, 13.8, 20.6, 22.7], 1.4),
+  pile("lot-pile-mid", [24.6, 27, 13.8, 15.8], 1.1),
+  pile("lot-pile-n", [26.5, 29.5, 7.4, 9.2], 0.8),
+
+  // Street lamps: four in the lot, the rest along the sidewalks with the arm over the road.
+  lamp("lamp-lot-nw", 10, 5, "lamp-post"),
+  lamp("lamp-lot-ne", 33, 5, "lamp-post"),
+  lamp("lamp-lot-sw", 17, 16.5, "lamp-post"),
+  lamp("lamp-lot-se", 30.5, 17, "lamp-post"),
+  lamp("lamp-broad-e-1", 4.4, -30, "lamp-w"),
+  lamp("lamp-broad-e-2", 4.4, -5, "lamp-w"),
+  lamp("lamp-broad-e-3", 4.4, 12, "lamp-w"),
+  lamp("lamp-broad-e-4", 4.4, 32, "lamp-w"),
+  lamp("lamp-broad-w-1", -4.4, -26, "lamp-e"),
+  lamp("lamp-broad-w-2", -4.4, 3, "lamp-e"),
+  lamp("lamp-broad-w-3", -4.4, 20, "lamp-e"),
+  lamp("lamp-3rd-s-1", -30, -12.6, "lamp-n"),
+  lamp("lamp-3rd-s-2", 22, -12.6, "lamp-n"),
+  lamp("lamp-3rd-n-1", -18, -21.9, "lamp-s"),
+  lamp("lamp-3rd-n-2", 36, -21.9, "lamp-s"),
+  lamp("lamp-4th-n-1", -22, 21.6, "lamp-s"),
+  lamp("lamp-4th-n-2", 34, 21.6, "lamp-s"),
+  lamp("lamp-4th-s-1", -12, 30.4, "lamp-n"),
+  lamp("lamp-4th-s-2", 22, 30.4, "lamp-n"),
 
   // Corner house west of Broad, with a front porch facing its lawn
   box("house-corner", "house", [-24, -9.5, -10.5, -1], 6, { color: "#a9825a" }),
@@ -136,26 +172,23 @@ const alongStreet = (minZ: number, maxZ: number): Rect[] => [rect(W, -3.75, minZ
 /** Sidewalk segments along both sides of Broad between two z values. */
 const alongBroad = (minZ: number, maxZ: number): Rect[] => [rect(-5.75, -3.75, minZ, maxZ), rect(3.75, 5.75, minZ, maxZ)];
 
+const ASPHALT = "#4b4f55";
 const paved: PavedRect[] = [
-  // The parking lot itself is left out: on a snow day it has not been plowed,
-  // so players spawn standing on snow they can pack.
-  { ...rect(14, 30, 20.5, 23), color: "#4b4f55" }, // lot exit onto W 4th
+  // The lot is deep in snow except for what the plow cleared: one aisle across
+  // and a lane down to the W 4th exit. Players spawn on the unplowed part.
+  { ...rect(10.3, 35.7, 9.6, 13.4), color: ASPHALT }, // plowed aisle
+  { ...rect(20, 24, 13.4, 20.5), color: ASPHALT }, // plowed lane to the exit
+  { ...rect(14, 30, 20.5, 23), color: ASPHALT }, // lot exit onto W 4th
   { ...rect(-34, -30, -14, 23), color: "#8b8378" }, // gravel alley
 ];
 
-// Parking stalls along the bank side and the W 4th side of the lot.
+// Stall lines are under the snow.
 const lines: [number, number, number, number][] = [];
-// Buried under the snow for now; set to true to paint the stalls again.
-const PLOWED_LOT = false;
-for (let x = 10.2; PLOWED_LOT && x <= 37; x += 2.7) {
-  lines.push([x, 3, x, 8]);
-  if (x < 13.5 || x > 30.5) lines.push([x, 15.5, x, 20.2]);
-}
 
 export const pncBlock: WorldManifest = {
   id: "pnc-block",
   name: "The bank",
-  version: 1,
+  version: 2,
   bounds: rect(W, E, N, S),
   roads: [
     rect(-3.75, 3.75, N, S), // S Broad St

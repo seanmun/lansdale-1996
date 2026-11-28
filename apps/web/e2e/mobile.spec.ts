@@ -17,12 +17,11 @@ test("phone: stick moves, Pack and Throw buttons work", async ({ browser }) => {
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   const z0 = (await page.evaluate(`${game}.selfPos.z`)) as number;
-  // Pull the stick down: run toward the camera.
-  await stick.dispatchEvent("pointerdown", { pointerId: 7, clientX: cx, clientY: cy + 50, bubbles: true });
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: "test-results/mobile-running.png" });
-  await stick.dispatchEvent("pointerup", { pointerId: 7, clientX: cx, clientY: cy + 50, bubbles: true });
-  expect((await page.evaluate(`${game}.selfPos.z`)) as number).toBeGreaterThan(z0 + 2);
+  // Push the stick up: run toward the bank, staying on the unplowed snow.
+  await stick.dispatchEvent("pointerdown", { pointerId: 7, clientX: cx, clientY: cy - 30, bubbles: true });
+  await page.waitForFunction(`${game}.selfPos.z < ${z0} - 1.2`);
+  await stick.dispatchEvent("pointerup", { pointerId: 7, clientX: cx, clientY: cy - 30, bubbles: true });
+  expect((await page.evaluate(`${game}.selfPos.z`)) as number).toBeLessThan(z0 - 1);
 
   const press = async (name: string, holdMs: number) => {
     const b = page.getByRole("button", { name });
