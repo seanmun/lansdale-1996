@@ -10,7 +10,6 @@ import { Lamps } from "./Lamps";
 import { DayNight } from "./Sky";
 import { World } from "./World";
 
-const CAMERA_DISTANCE = 3.7;
 const SHOULDER = 0.45;
 const CAMERA_PAD = 0.2;
 
@@ -60,7 +59,7 @@ function Driver({ game }: { game: Game }) {
     return () => game.input.detach();
   }, [game, gl, camera]);
 
-  const dist = useRef(CAMERA_DISTANCE);
+  const dist = useRef(game.input.distance);
 
   useFrame((_, dt) => {
     game.frame(Math.min(dt, 0.25));
@@ -76,7 +75,7 @@ function Driver({ game }: { game: Game }) {
     const ty = p.y + 1.6;
     const tz = p.z - Math.sin(yaw) * SHOULDER;
     // Pull in quickly when a wall is in the way; ease back out when it clears.
-    const clear = clearDistance(game.world.boxes, p.x, ty, p.z, bx, by, bz, CAMERA_DISTANCE);
+    const clear = clearDistance(game.world.boxes, p.x, ty, p.z, bx, by, bz, game.input.distance);
     dist.current = clear < dist.current ? clear : dist.current + (clear - dist.current) * (1 - Math.exp(-dt * 6));
     const d = dist.current;
     camera.position.set(tx + bx * d, Math.max(0.35, ty + by * d), tz + bz * d);

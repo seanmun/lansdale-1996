@@ -6,6 +6,7 @@ Keyboard and mouse on a computer; on-screen controls on a phone or tablet.
 |---|---|
 | Move | W A S D, relative to the camera. Sean turns to face the way he is running |
 | Camera | Hold a mouse button and drag, or arrow keys. The mouse is never captured |
+| Zoom the camera | Mouse wheel |
 | Sprint | Left Shift |
 | Jump | Space |
 | Pack a snowball | E, while standing on snow |

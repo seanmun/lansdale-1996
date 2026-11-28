@@ -14,6 +14,8 @@ export class InputController {
   /** Camera angles. The player moves relative to these and throws along them. */
   yaw = 0;
   pitch = -0.12;
+  /** How far the camera sits behind the player, in meters. The mouse wheel changes it. */
+  distance = 5.5;
   locked = false;
   /** When true (rebinding a key, typing) game keys are ignored. */
   suspended = false;
@@ -40,6 +42,7 @@ export class InputController {
     document.addEventListener("pointerlockchange", this.onLock);
     canvas.addEventListener("mousedown", this.onMouseDown);
     canvas.addEventListener("contextmenu", this.onContextMenu);
+    canvas.addEventListener("wheel", this.onWheel, { passive: false });
     canvas.addEventListener("touchstart", this.onTouchStart, { passive: false });
     canvas.addEventListener("touchmove", this.onTouchMove, { passive: false });
     canvas.addEventListener("touchend", this.onTouchEnd);
@@ -55,6 +58,7 @@ export class InputController {
     document.removeEventListener("pointerlockchange", this.onLock);
     this.canvas?.removeEventListener("mousedown", this.onMouseDown);
     this.canvas?.removeEventListener("contextmenu", this.onContextMenu);
+    this.canvas?.removeEventListener("wheel", this.onWheel);
     this.canvas?.removeEventListener("touchstart", this.onTouchStart);
     this.canvas?.removeEventListener("touchmove", this.onTouchMove);
     this.canvas?.removeEventListener("touchend", this.onTouchEnd);
@@ -178,6 +182,11 @@ export class InputController {
   };
 
   private onContextMenu = (e: Event) => e.preventDefault();
+
+  private onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    this.distance = Math.max(2.5, Math.min(12, this.distance * Math.exp(e.deltaY * 0.0012)));
+  };
 
   // Touch: dragging a finger on the scene (anywhere off the on-screen controls) turns the camera.
   private onTouchStart = (e: TouchEvent) => {
