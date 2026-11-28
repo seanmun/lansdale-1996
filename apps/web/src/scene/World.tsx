@@ -228,6 +228,46 @@ function SnowPile({ box }: { box: WorldBox }) {
   );
 }
 
+/** Street hockey goal: red pipe frame with a white net. */
+function HockeyNet({ box }: { box: WorldBox }) {
+  const w = box.hx * 2;
+  const h = box.hy * 2;
+  const d = box.hz * 2;
+  // The mouth faces +Z for "hockey-net-s", -Z for "hockey-net-n".
+  const face = box.variant === "hockey-net-n" ? -1 : 1;
+  const pipe = <meshStandardMaterial color="#c8322b" roughness={0.5} />;
+  const mesh = <meshStandardMaterial color="#f4f6f8" transparent opacity={0.55} side={THREE.DoubleSide} roughness={1} />;
+  return (
+    <group position={[box.x, 0, box.z]} scale={[1, 1, face]}>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * (w / 2), h / 2, d / 2]} castShadow>
+          <cylinderGeometry args={[0.035, 0.035, h, 8]} />
+          {pipe}
+        </mesh>
+      ))}
+      <mesh position={[0, h, d / 2]} rotation-z={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.035, 0.035, w, 8]} />
+        {pipe}
+      </mesh>
+      <mesh position={[0, 0.035, -d / 2]} rotation-z={Math.PI / 2}>
+        <cylinderGeometry args={[0.035, 0.035, w, 8]} />
+        {pipe}
+      </mesh>
+      {/* Net: a sloped back and two sides. */}
+      <mesh position={[0, h / 2, 0]} rotation-x={Math.atan2(d, h)}>
+        <planeGeometry args={[w, Math.hypot(h, d)]} />
+        {mesh}
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * (w / 2), h / 2, 0]} rotation-y={Math.PI / 2} scale={[1, 1, 1]}>
+          <planeGeometry args={[d, h]} />
+          {mesh}
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function Prop({ box }: { box: WorldBox }) {
   return (
     <mesh position={[box.x, box.y, box.z]} castShadow receiveShadow>
@@ -305,6 +345,7 @@ export function World({ world }: { world: WorldManifest }) {
         if (box.kind === "fence") return <Fence key={box.id} box={box} />;
         if (box.kind === "tree") return <Tree key={box.id} box={box} />;
         if (box.variant === "snowpile") return <SnowPile key={box.id} box={box} />;
+        if (box.variant?.startsWith("hockey-net")) return <HockeyNet key={box.id} box={box} />;
         if (isLamp(box)) return null; // drawn by <Lamps>
         return <Prop key={box.id} box={box} />;
       })}

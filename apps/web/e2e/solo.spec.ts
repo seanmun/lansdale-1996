@@ -10,13 +10,13 @@ test("solo: open the page, run, pack a snowball and throw it", async ({ page }) 
   await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
   await page.screenshot({ path: "test-results/solo-start.png" });
 
-  const z0 = (await page.evaluate(`${game}.selfPos.z`)) as number;
+  const x0 = (await page.evaluate(`${game}.selfPos.x`)) as number;
   await page.keyboard.down("KeyW");
-  // A short run toward the bank, staying on the unplowed snow.
+  // A short run east, staying on the unplowed snow.
   await page.waitForTimeout(400);
   await page.screenshot({ path: "test-results/solo-running.png" });
   await page.keyboard.up("KeyW");
-  expect((await page.evaluate(`${game}.selfPos.z`)) as number).toBeLessThan(z0 - 0.8);
+  expect((await page.evaluate(`${game}.selfPos.x`)) as number).toBeGreaterThan(x0 + 0.8);
 
   await expect(page.getByTestId("prompt")).toContainText("to pack a snowball");
   await page.keyboard.press("KeyE");

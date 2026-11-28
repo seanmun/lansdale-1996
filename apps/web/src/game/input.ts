@@ -5,6 +5,8 @@ const MOUSE_SENSITIVITY = 0.005;
 const TOUCH_SENSITIVITY = 0.007;
 const KEY_TURN_SPEED = 2.4; // rad/s
 const KEY_TILT_SPEED = 1.2; // rad/s
+const MIN_DISTANCE = 2.5;
+const MAX_DISTANCE = 12;
 const MIN_PITCH = -1.0;
 const MAX_PITCH = 1.0;
 
@@ -26,6 +28,8 @@ export class InputController {
 
   private keys = new Set<string>();
   private lookTouch: { id: number; x: number; y: number } | null = null;
+  /** Distance between two fingers during a pinch, or null. */
+  private pinch: number | null = null;
   private pressed = new Set<Action>();
   private mouseAim = false;
   private dragging = false;
@@ -77,7 +81,7 @@ export class InputController {
 
   /** True while the player is steering the camera by hand (so it should not drift on its own). */
   get steeringCamera(): boolean {
-    return this.dragging || this.lookTouch !== null || this.arrow("Left") || this.arrow("Right");
+    return this.dragging || this.lookTouch !== null || this.pinch !== null || this.arrow("Left") || this.arrow("Right");
   }
 
   /** Movement axes relative to the camera: mx right, mz away from the camera. */
@@ -185,18 +189,35 @@ export class InputController {
 
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    this.distance = Math.max(2.5, Math.min(12, this.distance * Math.exp(e.deltaY * 0.0012)));
+    this.distance = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, this.distance * Math.exp(e.deltaY * 0.0012)));
   };
 
   // Touch: dragging a finger on the scene (anywhere off the on-screen controls) turns the camera.
   private onTouchStart = (e: TouchEvent) => {
     e.preventDefault(); // also stops the browser synthesizing mouse events, scrolling and zooming
-    const t = e.changedTouches[0];
-    if (!this.lookTouch && t) this.lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY };
+    // Two fingers on the scene pinch to zoom; one finger looks around.
+    // (A thumb on the stick or a button is not on the scene, so it does not count.)
+    const [a, b] = Array.from(e.targetTouches);
+    if (a && b) {
+      this.pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      this.lookTouch = null;
+    } else if (a) {
+      this.lookTouch = { id: a.identifier, x: a.clientX, y: a.clientY };
+    }
   };
 
   private onTouchMove = (e: TouchEvent) => {
     e.preventDefault();
+    const [a, b] = Array.from(e.targetTouches);
+    if (this.pinch !== null && a && b) {
+      const spread = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (spread > 1) {
+        // Spreading the fingers moves the camera in, as on a map.
+        this.distance = Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, (this.distance * this.pinch) / spread));
+        this.pinch = spread;
+      }
+      return;
+    }
     const look = this.lookTouch;
     if (!look) return;
     for (const t of Array.from(e.changedTouches)) {
@@ -209,9 +230,11 @@ export class InputController {
   };
 
   private onTouchEnd = (e: TouchEvent) => {
-    for (const t of Array.from(e.changedTouches)) {
-      if (t.identifier === this.lookTouch?.id) this.lookTouch = null;
-    }
+    const [a, b] = Array.from(e.targetTouches);
+    if (a && b) return;
+    this.pinch = null;
+    // The finger left over after a pinch carries on as the look finger.
+    this.lookTouch = a ? { id: a.identifier, x: a.clientX, y: a.clientY } : null;
   };
 
   private onLock = () => {

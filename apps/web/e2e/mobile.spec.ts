@@ -16,12 +16,12 @@ test("phone: stick moves, Pack and Throw buttons work", async ({ browser }) => {
   const box = (await stick.boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
-  const z0 = (await page.evaluate(`${game}.selfPos.z`)) as number;
-  // Push the stick up: run toward the bank, staying on the unplowed snow.
+  const x0 = (await page.evaluate(`${game}.selfPos.x`)) as number;
+  // Push the stick up: run east across the lot, staying on the unplowed snow.
   await stick.dispatchEvent("pointerdown", { pointerId: 7, clientX: cx, clientY: cy - 30, bubbles: true });
-  await page.waitForFunction(`${game}.selfPos.z < ${z0} - 1.2`);
+  await page.waitForFunction(`${game}.selfPos.x > ${x0} + 1`);
   await stick.dispatchEvent("pointerup", { pointerId: 7, clientX: cx, clientY: cy - 30, bubbles: true });
-  expect((await page.evaluate(`${game}.selfPos.z`)) as number).toBeLessThan(z0 - 1);
+  expect((await page.evaluate(`${game}.selfPos.x`)) as number).toBeGreaterThan(x0 + 1);
 
   const press = async (name: string, holdMs: number) => {
     const b = page.getByRole("button", { name });
@@ -34,6 +34,19 @@ test("phone: stick moves, Pack and Throw buttons work", async ({ browser }) => {
   await page.screenshot({ path: "test-results/mobile-holding.png" });
   await press("Throw", 300);
   await page.waitForFunction(`${game}.impactCount === 1`);
+
+  // Two fingers spreading apart on the scene bring the camera closer.
+  const before = (await page.evaluate(`${game}.input.distance`)) as number;
+  const cdp = await context.newCDPSession(page);
+  const pts = (gap: number) => [
+    { x: 420 - gap, y: 150, id: 1 },
+    { x: 420 + gap, y: 150, id: 2 },
+  ];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(30) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(60) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(90) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  expect((await page.evaluate(`${game}.input.distance`)) as number).toBeLessThan(before * 0.6);
   expect(errors).toEqual([]);
   await context.close();
 });

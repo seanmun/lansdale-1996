@@ -45,6 +45,10 @@ const LAMP_HEIGHT = 6.5;
 const lamp = (id: string, x: number, z: number, variant: string): WorldBox =>
   box(id, "prop", [x - 0.11, x + 0.11, z - 0.11, z + 0.11], LAMP_HEIGHT, { variant });
 
+/** A street hockey goal, 6 ft wide. The variant says which way its mouth faces. */
+const net = (id: string, x: number, z: number, variant: string): WorldBox =>
+  box(id, "prop", [x - 0.92, x + 0.92, z - 0.35, z + 0.35], 1.22, { variant });
+
 const W = -44;
 const E = 44;
 const N = -38;
@@ -85,6 +89,11 @@ function bankDecor(): WorldBox[] {
     pane(`bank-win-n-lo-${i}`, x - 1, x + 1, 1.1, 2.7, north);
     pane(`bank-win-n-hi-${i}`, x - 1, x + 1, 4.5, 6.1, north);
   }
+  // Low shrubs along the lot-side wall, snow on top.
+  for (const [i, [x0, x1]] of ([[13.8, 17.4], [29.6, 38.2]] as const).entries()) {
+    out.push(box(`bank-shrub-${i}`, "prop", [x0, x1, south + 0.05, south + 0.75], 0.55, { color: "#3d5a3a" }));
+    out.push(box(`bank-shrub-snow-${i}`, "prop", [x0, x1, south + 0.05, south + 0.75], 0.12, { base: 0.55, color: "#f7fafd" }));
+  }
   return out;
 }
 
@@ -101,20 +110,27 @@ const boxes: WorldBox[] = [
 
   // Parking lot edges
   box("lot-hedge", "prop", [6.6, 7.3, 3, 20], 0.8, { color: "#3d5a3a" }),
-  // What the plow left behind after clearing the aisles.
-  pile("lot-pile-aisle-w", [8, 10.3, 9.3, 13.7], 1.5),
-  pile("lot-pile-aisle-e", [35.7, 38.3, 9.2, 13.8], 2.1),
-  pile("lot-pile-se", [35.6, 38.3, 16.2, 20.3], 1.3),
-  pile("lot-pile-sw", [8, 10.6, 18.2, 20.3], 1),
-  pile("lot-pile-exit", [11.4, 13.8, 20.6, 22.7], 1.4),
-  pile("lot-pile-mid", [24.6, 27, 13.8, 15.8], 1.1),
-  pile("lot-pile-n", [26.5, 29.5, 7.4, 9.2], 0.8),
+  // The plow cleared the middle of the lot and shoved the snow to both sides,
+  // burying the outer rows of stalls. Gaps between the heaps let you walk through.
+  pile("lot-pile-w-1", [11.8, 13.6, 3.2, 6.2], 1.2),
+  pile("lot-pile-w-2", [12, 13.6, 9.6, 12.4], 1.7),
+  pile("lot-pile-w-3", [11.7, 13.6, 15.8, 19.4], 1.3),
+  pile("lot-pile-e-1", [32.6, 34.5, 3.4, 7], 1.5),
+  pile("lot-pile-e-2", [32.6, 34.2, 10, 12.6], 1),
+  pile("lot-pile-e-3", [32.6, 34.8, 15, 19.6], 2.1),
+  pile("lot-pile-ne", [35.6, 38.3, 2.9, 5.6], 2.3),
+  pile("lot-pile-sw", [7.9, 10, 18.4, 20.3], 1),
 
-  // Street lamps: four in the lot, the rest along the sidewalks with the arm over the road.
-  lamp("lamp-lot-nw", 10, 5, "lamp-post"),
-  lamp("lamp-lot-ne", 33, 5, "lamp-post"),
-  lamp("lamp-lot-sw", 17, 16.5, "lamp-post"),
-  lamp("lamp-lot-se", 30.5, 17, "lamp-post"),
+  // Street hockey in the cleared west aisle, as the reference map notes.
+  net("hockey-net-n", 16.8, 5.2, "hockey-net-s"),
+  net("hockey-net-s", 16.8, 18, "hockey-net-n"),
+
+  // Street lamps: two on the centre island of the lot and one at each side,
+  // the rest along the sidewalks with the arm over the road.
+  lamp("lamp-lot-mid-n", 23.05, 7.2, "lamp-post"),
+  lamp("lamp-lot-mid-s", 23.05, 15.1, "lamp-post"),
+  lamp("lamp-lot-w", 8.2, 11.5, "lamp-post"),
+  lamp("lamp-lot-e", 37.9, 11.5, "lamp-post"),
   lamp("lamp-broad-e-1", 4.4, -30, "lamp-w"),
   lamp("lamp-broad-e-2", 4.4, -5, "lamp-w"),
   lamp("lamp-broad-e-3", 4.4, 12, "lamp-w"),
@@ -173,22 +189,24 @@ const alongStreet = (minZ: number, maxZ: number): Rect[] => [rect(W, -3.75, minZ
 const alongBroad = (minZ: number, maxZ: number): Rect[] => [rect(-5.75, -3.75, minZ, maxZ), rect(3.75, 5.75, minZ, maxZ)];
 
 const ASPHALT = "#4b4f55";
+// Layout from the reference map: three columns of stalls (west edge, centre
+// island, east edge) with a driving aisle either side of the centre and the
+// exit in the middle of the W 4th side.
+const PLOWED = rect(13.7, 32.5, 2.5, 20.5);
 const paved: PavedRect[] = [
-  // The lot is deep in snow except for what the plow cleared: one aisle across
-  // and a lane down to the W 4th exit. Players spawn on the unplowed part.
-  { ...rect(10.3, 35.7, 9.6, 13.4), color: ASPHALT }, // plowed aisle
-  { ...rect(20, 24, 13.4, 20.5), color: ASPHALT }, // plowed lane to the exit
+  { ...PLOWED, color: ASPHALT }, // both aisles and the centre stalls
   { ...rect(14, 30, 20.5, 23), color: ASPHALT }, // lot exit onto W 4th
   { ...rect(-34, -30, -14, 23), color: "#8b8378" }, // gravel alley
 ];
 
-// Stall lines are under the snow.
+// Stall lines of the centre column; the outer columns are under the snow.
 const lines: [number, number, number, number][] = [];
+for (let z = 3.2; z < 19; z += 2.65) lines.push([19.9, z, 26.2, z]);
 
 export const pncBlock: WorldManifest = {
   id: "pnc-block",
   name: "The bank",
-  version: 2,
+  version: 3,
   bounds: rect(W, E, N, S),
   roads: [
     rect(-3.75, 3.75, N, S), // S Broad St
@@ -211,11 +229,12 @@ export const pncBlock: WorldManifest = {
   boxes,
   decor: bankDecor(),
   // In the parking lot, facing the bank.
+  // On the snowed-in west stalls, looking east across the lot.
   spawns: [
-    { x: 14, z: 7, yaw: 0 },
-    { x: 16.5, z: 7, yaw: 0 },
-    { x: 19, z: 7, yaw: 0 },
-    { x: 21.5, z: 7, yaw: 0 },
+    { x: 10.3, z: 7.6, yaw: -Math.PI / 2 },
+    { x: 9, z: 8.7, yaw: -Math.PI / 2 },
+    { x: 10.3, z: 13.6, yaw: -Math.PI / 2 },
+    { x: 9, z: 14.7, yaw: -Math.PI / 2 },
   ],
   // East on 3rd, south on Broad, west on 4th, U-turn, then back the other way round.
   carRoute: [

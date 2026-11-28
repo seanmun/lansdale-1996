@@ -17,8 +17,8 @@ for (const [time, label, file] of [
     await expect(page.locator(".tag").nth(1)).toHaveText(label);
     await page.waitForTimeout(2500);
     await page.screenshot({ path: `test-results/sky-${file}-bank.png` });
-    // Look back across the lot toward W 4th and Broad.
-    await page.evaluate(`(${game}.input.yaw = 2.5, ${game}.input.pitch = -0.2)`);
+    // Look south-east down the hockey aisle.
+    await page.evaluate(`(${game}.input.yaw = -2.2, ${game}.input.pitch = -0.25, ${game}.input.distance = 7)`);
     await page.waitForTimeout(700);
     await page.screenshot({ path: `test-results/sky-${file}-lot.png` });
     expect(errors).toEqual([]);

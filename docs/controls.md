@@ -19,7 +19,7 @@ Every key in the table except the camera keys can be changed in the in-game Cont
 
 ## Phones and tablets
 
-A stick appears at the bottom left: push it to move, all the way to run. Drag a finger anywhere else on the scene to turn the camera. Buttons at the bottom right jump, pack a snowball (when standing on snow) and throw (hold to see the arc, let go to throw). Landscape gives the most room.
+A stick appears at the bottom left: push it to move, all the way to run. Drag a finger anywhere else on the scene to turn the camera, and pinch with two fingers to zoom. Buttons at the bottom right jump, pack a snowball (when standing on snow) and throw (hold to see the arc, let go to throw). Landscape gives the most room.
 
 ## How the snowball loop plays
 
