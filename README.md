@@ -45,7 +45,8 @@ Browsers pause tabs that are not visible, so put the windows side by side to wat
 The default world is the part of Lansdale bounded by Broad St, Main St, Lansdale Ave and 7th St, generated from open map data with the bank where it really stands. Buildings are plain boxes for now, and the layout is today's, not yet 1996's.
 
 - `docs/neighborhood-map.svg` is a numbered map of every building.
-- In the game, the top-right corner shows the street you are on and the number of the nearest building.
+- In the game, every corner has street-name signs and every building carries its map number over the front door.
+- The top-right corner shows the street you are on, the number of the nearest building, and a small map. Press M or click the map for a big one.
 - Add `?at=fairview` (the start of any street name) to the address to start there instead of at the bank.
 - Corrections toward 1996 go in `tools/neighborhood/edits.json`; see `tools/neighborhood/README.md`.
 

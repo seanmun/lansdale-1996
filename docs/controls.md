@@ -12,6 +12,7 @@ Keyboard and mouse on a computer; on-screen controls on a phone or tablet.
 | Pack a snowball | E, while standing on snow |
 | Aim and throw | Hold left mouse or F to see the arc, release to throw |
 | Show controls | H |
+| Big map with street names and building numbers | M, or click the small map (tap it on a phone) |
 
 The camera orbits Sean freely, so run toward it (Down or S) or swing it round with the mouse to see him from the front. While you are not dragging, the camera drifts round behind you when you run sideways, so the keyboard alone can steer. While you hold the throw button he squares up to where the camera is looking and Left/Right sidestep.
 

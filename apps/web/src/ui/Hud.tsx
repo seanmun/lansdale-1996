@@ -3,6 +3,7 @@ import { MAX_PLAYERS, SnowState, boxesIn } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
+import { MiniMap } from "./MiniMap";
 import { TouchControls, isTouch } from "./Touch";
 import { clockLabel } from "../game/sun";
 import { currentSkyDate } from "../scene/Sky";
@@ -213,13 +214,14 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
       )}
 
       <Where game={game} />
+      <MiniMap game={game} />
       <div className="crosshair" />
       {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
       {toast && <div className="toast" data-testid="toast">{toast}</div>}
       {!showHelp && isTouch && <div className="click-hint">Left stick moves. Drag anywhere else to look around.</div>}
       {!showHelp && !isTouch && (
         <div className="click-hint">
-          <Key>Arrow keys</Key> move &nbsp;&middot;&nbsp; drag the mouse to turn the camera
+          <Key>Arrow keys</Key> move &nbsp;&middot;&nbsp; drag the mouse to turn the camera &nbsp;&middot;&nbsp; <Key>M</Key> map
         </div>
       )}
       <div className="prompt" data-testid="prompt">

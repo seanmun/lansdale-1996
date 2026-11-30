@@ -74,6 +74,121 @@ class Mesher {
   }
 }
 
+// --------------------------------------------------------------------- text
+
+const GLYPHS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#.'&-";
+const ATLAS_COLS = 8;
+const ATLAS_ROWS = Math.ceil(GLYPHS.length / ATLAS_COLS);
+const GLYPH_W = 64;
+const GLYPH_H = 96;
+/** Glyph width as a fraction of its height. */
+const ADVANCE = 0.62;
+
+/** One texture holding every character used on signs and number plates. */
+function makeGlyphAtlas(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = ATLAS_COLS * GLYPH_W;
+  canvas.height = ATLAS_ROWS * GLYPH_H;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 84px ui-monospace, Menlo, Consolas, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i < GLYPHS.length; i++) {
+    ctx.fillText(GLYPHS[i]!, ((i % ATLAS_COLS) + 0.5) * GLYPH_W, (Math.floor(i / ATLAS_COLS) + 0.5) * GLYPH_H + 4, GLYPH_W - 4);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Lettering as flat quads, all in one mesh per section. */
+class Lettering {
+  private positions: number[] = [];
+  private uvs: number[] = [];
+  private indices: number[] = [];
+
+  /** Write `text` centred on a point, on a surface whose outward side is `face`. */
+  write(text: string, x: number, y: number, z: number, height: number, face: Facing): void {
+    // "Right" as seen by someone reading the surface from outside.
+    const [rx, rz] = face === "s" ? [1, 0] : face === "n" ? [-1, 0] : face === "e" ? [0, -1] : [0, 1];
+    const step = height * ADVANCE;
+    const chars = text.toUpperCase();
+    let at = (-chars.length * step) / 2;
+    for (const ch of chars) {
+      const g = GLYPHS.indexOf(ch);
+      if (g > 0) {
+        const u0 = (g % ATLAS_COLS) / ATLAS_COLS;
+        const v1 = 1 - Math.floor(g / ATLAS_COLS) / ATLAS_ROWS;
+        const u1 = u0 + 1 / ATLAS_COLS;
+        const v0 = v1 - 1 / ATLAS_ROWS;
+        const base = this.positions.length / 3;
+        const a = at;
+        const b = at + step;
+        this.positions.push(
+          x + rx * a, y - height / 2, z + rz * a,
+          x + rx * b, y - height / 2, z + rz * b,
+          x + rx * b, y + height / 2, z + rz * b,
+          x + rx * a, y + height / 2, z + rz * a,
+        );
+        this.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+        this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      at += step;
+    }
+  }
+
+  build(): THREE.BufferGeometry | null {
+    if (!this.indices.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.positions, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uvs, 2));
+    g.setIndex(this.indices);
+    return g;
+  }
+}
+
+const OUT: Record<Facing, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+const SIGN_GREEN = "#1f6b45";
+const PLATE = "#1d2530";
+
+/** The building's number from the review map, on a plate over its front door. */
+function numberPlate(solid: Mesher, text: Lettering, box: WorldBox, face: Facing): void {
+  const m = /^b0*(\d+)$/.exec(box.id);
+  if (!m) return;
+  const label = m[1]!;
+  const height = 0.62;
+  const y = Math.min(box.hy * 2 - 0.45, box.variant?.startsWith("garage") ? 2.55 : 2.95);
+  const [ox, oz] = OUT[face];
+  const cx = box.x + ox * (box.hx + 0.06);
+  const cz = box.z + oz * (box.hz + 0.06);
+  const w = label.length * height * ADVANCE + 0.3;
+  solid.box(PLATE, cx, y, cz, ox ? 0.08 : w, height + 0.2, oz ? 0.08 : w);
+  text.write(label, cx + ox * 0.05, y, cz + oz * 0.05, height, face);
+}
+
+/** A street-name sign on a corner: one blade for each street, readable from both sides. */
+function streetSign(solid: Mesher, text: Lettering, s: StreetSign): void {
+  const height = 0.4;
+  // Thinner than the blades, so it never cuts through the lettering.
+  solid.box("#6c7178", s.x, 2.1, s.z, 0.05, 4.2, 0.05);
+  const blade = (name: string, y: number, alongX: boolean) => {
+    const w = name.length * height * ADVANCE + 0.35;
+    solid.box(SIGN_GREEN, s.x, y, s.z, alongX ? w : 0.06, height + 0.2, alongX ? 0.06 : w);
+    if (alongX) {
+      text.write(name, s.x, y, s.z + 0.04, height, "s");
+      text.write(name, s.x, y, s.z - 0.04, height, "n");
+    } else {
+      text.write(name, s.x + 0.04, y, s.z, height, "e");
+      text.write(name, s.x - 0.04, y, s.z, height, "w");
+    }
+  };
+  // Each blade runs parallel to the street it names.
+  blade(s.alongX, 3.45, true);
+  blade(s.alongZ, 4.1, false);
+}
+
 /** Deterministic 0..1 values from a box id, so a building looks the same every visit. */
 function seeded(id: string): () => number {
   let h = 2166136261;
@@ -107,7 +222,7 @@ function panel(out: Mesher, box: WorldBox, face: Facing, color: string, along: n
   }
 }
 
-function house(solid: Mesher, glow: Mesher, box: WorldBox): void {
+function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
   const h = box.hy * 2;
   const face = facingOf(box);
   const garage = box.variant?.startsWith("garage") ?? false;
@@ -116,6 +231,7 @@ function house(solid: Mesher, glow: Mesher, box: WorldBox): void {
   solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
   if (!face) return;
   const width = face === "n" || face === "s" ? box.hx : box.hz;
+  numberPlate(solid, text, box, face);
   if (garage) {
     panel(solid, box, face, "#d9d9d4", 0, 1.05, Math.min(2.6, width * 1.5), 2.1);
     return;
@@ -130,7 +246,7 @@ function house(solid: Mesher, glow: Mesher, box: WorldBox): void {
   }
 }
 
-function building(solid: Mesher, glow: Mesher, box: WorldBox): void {
+function building(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
   const h = box.hy * 2;
   solid.box(box.color ?? "#7b3f33", box.x, box.y, box.z, box.hx * 2, h, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.12, box.z, box.hx * 2 - 0.5, 0.24, box.hz * 2 - 0.5);
@@ -138,6 +254,7 @@ function building(solid: Mesher, glow: Mesher, box: WorldBox): void {
   const m = /^front-(n|s|e|w)$/.exec(box.variant ?? "");
   if (!m) return;
   const face = m[1] as Facing;
+  numberPlate(solid, text, box, face);
   const width = (face === "n" || face === "s" ? box.hx : box.hz) * 2;
   const columns = Math.max(1, Math.floor((width - 1.5) / 3.2));
   const storeys = Math.max(1, Math.floor(h / 3.3));
@@ -195,7 +312,16 @@ interface Flat {
   color: string;
 }
 
+interface StreetSign {
+  x: number;
+  z: number;
+  /** Name of the street that runs along X here, and of the one along Z. */
+  alongX: string;
+  alongZ: string;
+}
+
 interface SectionData extends Rect {
+  signs: StreetSign[];
   key: string;
   flats: Flat[];
   /** Centre-line dashes: x, z, and whether the road runs along X. */
@@ -216,7 +342,7 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     const key = `${ix},${iz}`;
     let s = map.get(key);
     if (!s) {
-      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], dashes: [], lines: [], boxes: [], decor: [] };
+      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], dashes: [], lines: [], boxes: [], decor: [], signs: [] };
       map.set(key, s);
     }
     return s;
@@ -252,6 +378,25 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
       at(x, z).dashes.push([x, z, alongX]);
     }
   }
+  // Street-name signs on two opposite corners of every crossing of named streets.
+  const axis = (r: Rect) => (r.maxX - r.minX >= (r.maxZ - r.minZ) * 2 ? "x" : r.maxZ - r.minZ >= (r.maxX - r.minX) * 2 ? "z" : null);
+  const named = world.roads.filter((r) => r.name && axis(r));
+  const placed: { x: number; z: number }[] = [];
+  for (const a of named) {
+    if (axis(a) !== "x") continue;
+    for (const c of named) {
+      if (axis(c) !== "z" || c.name === a.name) continue;
+      if (c.minX > a.maxX + 0.5 || c.maxX < a.minX - 0.5 || a.minZ > c.maxZ + 0.5 || a.maxZ < c.minZ - 0.5) continue;
+      // Streets come in several pieces; one crossing must not get two sets of signs.
+      const cx = (c.minX + c.maxX) / 2;
+      const cz = (a.minZ + a.maxZ) / 2;
+      if (placed.some((p) => Math.hypot(p.x - cx, p.z - cz) < 14)) continue;
+      placed.push({ x: cx, z: cz });
+      for (const [x, z] of [[c.maxX + 0.9, a.minZ - 0.9], [c.minX - 0.9, a.maxZ + 0.9]] as const) {
+        at(x, z).signs.push({ x, z, alongX: a.name!, alongZ: c.name! });
+      }
+    }
+  }
   for (const line of world.lines ?? []) at((line[0] + line[2]) / 2, (line[1] + line[3]) / 2).lines.push(line);
   for (const b of world.decor ?? []) at(b.x, b.z).decor.push(b);
   for (const b of world.boxes) if (!isLamp(b)) at(b.x, b.z).boxes.push(b);
@@ -262,12 +407,15 @@ interface Built {
   flats: THREE.BufferGeometry | null;
   solid: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
+  text: THREE.BufferGeometry | null;
 }
 
 function buildSection(data: SectionData): Built {
   const flats = new Mesher();
   const solid = new Mesher();
   const glow = new Mesher();
+  const text = new Lettering();
+  for (const s of data.signs) streetSign(solid, text, s);
   for (const f of data.flats) flats.flat(f.color, f.rect, f.y);
   for (const [x, z, alongX] of data.dashes) flats.add(UNIT_PLANE, "#d8c46a", x, 0.04, z, alongX ? 3 : 0.18, 1, alongX ? 0.18 : 3);
   for (const [x1, z1, x2, z2] of data.lines) {
@@ -276,19 +424,20 @@ function buildSection(data: SectionData): Built {
   for (const b of data.decor) if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   for (const b of data.boxes) {
     if (isSpecial(b)) continue;
-    if (b.kind === "house") house(solid, glow, b);
-    else if (b.kind === "building") building(solid, glow, b);
+    if (b.kind === "house") house(solid, glow, text, b);
+    else if (b.kind === "building") building(solid, glow, text, b);
     else if (b.kind === "fence") fence(solid, b);
     else if (b.kind === "tree") tree(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
-  return { flats: flats.build(), solid: solid.build(), glow: glow.build() };
+  return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build() };
 }
 
 interface Materials {
   flat: THREE.Material;
   solid: THREE.Material;
   glow: THREE.MeshStandardMaterial;
+  text: THREE.MeshBasicMaterial;
 }
 
 function Section({ data, materials }: { data: SectionData; materials: Materials }) {
@@ -298,6 +447,7 @@ function Section({ data, materials }: { data: SectionData; materials: Materials 
       built.flats?.dispose();
       built.solid?.dispose();
       built.glow?.dispose();
+      built.text?.dispose();
     },
     [built],
   );
@@ -306,6 +456,7 @@ function Section({ data, materials }: { data: SectionData; materials: Materials 
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
+      {built.text && <mesh geometry={built.text} material={materials.text} />}
       {[...data.boxes, ...data.decor].filter(isSpecial).map((box) => {
         if (box.variant === "snowpile") return <SnowPile key={box.id} box={box} />;
         if (box.variant?.startsWith("hockey-net")) return <HockeyNet key={box.id} box={box} />;
@@ -335,10 +486,17 @@ export function World({ game }: { game: Game }) {
       flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
       solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
       glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 }),
+      text: new THREE.MeshBasicMaterial({ map: makeGlyphAtlas(), transparent: true, alphaTest: 0.35 }),
     }),
     [],
   );
-  useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
+  useEffect(
+    () => () => {
+      materials.text.map?.dispose();
+      Object.values(materials).forEach((m) => m.dispose());
+    },
+    [materials],
+  );
 
   useFrame(({ clock }) => {
     // Lit windows: a soft glow by day, bright after dark.
