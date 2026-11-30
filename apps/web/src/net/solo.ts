@@ -1,4 +1,4 @@
-import { DT, GameSim, Msg, parseInput, parseThrow, type ActionRejected, type SimPlayer } from "@lansdale/shared";
+import { DT, GameSim, Msg, parseInput, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
 
