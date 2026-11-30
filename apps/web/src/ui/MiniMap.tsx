@@ -36,12 +36,19 @@ export function MiniMap({ game }: { game: Game }) {
       const k = (size * dpr) / span;
       const { x: px, z: pz } = game.selfPos;
       const view = { minX: px - span / 2, maxX: px + span / 2, minZ: pz - span / 2, maxZ: pz + span / 2 };
-      const X = (x: number) => (x - view.minX) * k;
-      const Z = (z: number) => (z - view.minZ) * k;
-      const seen = (r: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
-        r.maxX > view.minX && r.minX < view.maxX && r.maxZ > view.minZ && r.minZ < view.maxZ;
-      const fill = (r: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
-        ctx.fillRect(X(r.minX), Z(r.minZ), (r.maxX - r.minX) * k, (r.maxZ - r.minZ) * k);
+      // Screen position of a world point. Some worlds are drawn with +X at the top.
+      const turned = world.mapUpX === true;
+      const sx = (x: number, z: number) => (turned ? z - view.minZ : x - view.minX) * k;
+      const sy = (x: number, z: number) => (turned ? view.maxX - x : z - view.minZ) * k;
+      type R = { minX: number; maxX: number; minZ: number; maxZ: number };
+      const seen = (r: R) => r.maxX > view.minX && r.minX < view.maxX && r.maxZ > view.minZ && r.minZ < view.maxZ;
+      const fill = (r: R) => {
+        const x0 = sx(r.minX, r.minZ);
+        const x1 = sx(r.maxX, r.maxZ);
+        const y0 = sy(r.minX, r.minZ);
+        const y1 = sy(r.maxX, r.maxZ);
+        ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      };
 
       ctx.fillStyle = "#eef2f6";
       ctx.fillRect(0, 0, el.width, el.height);
@@ -56,10 +63,10 @@ export function MiniMap({ game }: { game: Game }) {
       for (const b of boxesIn(world, view.minX, view.maxX, view.minZ, view.maxZ)) {
         if (b.kind !== "house" && b.kind !== "building") continue;
         ctx.fillStyle = b.color ?? "#9a8f85";
-        ctx.fillRect(X(b.x - b.hx), Z(b.z - b.hz), b.hx * 2 * k, b.hz * 2 * k);
+        fill({ minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz });
         const m = /^b0*(\d+)$/.exec(b.id);
-        if (m) numbers.push([m[1]!, X(b.x), Z(b.z)]);
-        else if (b.id === "bank") numbers.push(["BANK", X(b.x), Z(b.z)]);
+        if (m) numbers.push([m[1]!, sx(b.x, b.z), sy(b.x, b.z)]);
+        else if (b.id === "bank") numbers.push(["BANK", sx(b.x, b.z), sy(b.x, b.z)]);
       }
       if (big) {
         ctx.font = `600 ${9 * dpr}px system-ui, sans-serif`;
@@ -95,8 +102,8 @@ export function MiniMap({ game }: { game: Game }) {
         if (visible < span * 0.3) continue;
         done.add(r.name);
         ctx.save();
-        ctx.translate(X(cx), Z(cz));
-        if (!alongX) ctx.rotate(-Math.PI / 2);
+        ctx.translate(sx(cx, cz), sy(cx, cz));
+        if (alongX === turned) ctx.rotate(-Math.PI / 2);
         ctx.strokeText(r.name, 0, 0);
         ctx.fillText(r.name, 0, 0);
         ctx.restore();
@@ -104,8 +111,8 @@ export function MiniMap({ game }: { game: Game }) {
 
       // The player: an arrow pointing where the camera looks.
       ctx.save();
-      ctx.translate(X(px), Z(pz));
-      ctx.rotate(-game.input.yaw);
+      ctx.translate(sx(px, pz), sy(px, pz));
+      ctx.rotate(turned ? -game.input.yaw - Math.PI / 2 : -game.input.yaw);
       const a = 7 * dpr;
       ctx.beginPath();
       ctx.moveTo(0, -a * 1.3);

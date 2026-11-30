@@ -40,7 +40,7 @@ test("the bank block loads with the character model", async ({ browser }) => {
   await look(p2, Math.PI / 2, -0.05, "character-front");
 
   // Running toward the camera shows the local player from the front.
-  await p1.locator("canvas").click({ position: { x: 600, y: 300 } });
+  await p1.locator("canvas").first().click({ position: { x: 600, y: 300 } });
   await p1.keyboard.down("KeyS");
   await p1.waitForTimeout(700);
   await p1.screenshot({ path: "test-results/self-front-running.png" });
@@ -55,7 +55,7 @@ test("the bank block loads with the character model", async ({ browser }) => {
 
   // Walk out of the lot toward Broad St and check the walk animation from behind.
   await p1.evaluate(`${game}.input.yaw = ${Math.PI / 2}`);
-  await p1.locator("canvas").click({ position: { x: 600, y: 300 } });
+  await p1.locator("canvas").first().click({ position: { x: 600, y: 300 } });
   await p1.keyboard.down("KeyW");
   await p1.waitForTimeout(900);
   await p1.screenshot({ path: "test-results/character-walking.png" });

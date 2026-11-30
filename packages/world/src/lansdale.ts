@@ -12,8 +12,11 @@ import { pncBlock } from "./pncBlock";
  * the lot are the hand-built pieces from the `pnc-block` world, in the same
  * coordinates.
  *
- * -Z runs up Broad St (compass bearing 37 degrees) and +X runs out toward
- * Lansdale Ave, so the town's grid lines up with the game's axes.
+ * The bank is on the corner of N Broad St and E 5th St, side-on to Broad. In
+ * the game's axes that puts Broad St along X just north of the bank (where the
+ * sketch wrote "W 3rd St") and E 5th St along Z at its west end (where the
+ * sketch wrote "S Broad St"). +X runs up Broad (compass bearing 37 degrees)
+ * and +Z runs out toward Lansdale Ave.
  */
 
 const rect = ([minX, maxX, minZ, maxZ]: readonly [number, number, number, number]): Rect => ({ minX, maxX, minZ, maxZ });
@@ -34,10 +37,7 @@ function box(id: string, kind: WorldBox["kind"], r: Rect, height: number, extra:
 
 // Hand-built: the bank, the lot's snow heaps, hockey nets, hedge and lamps.
 const HAND_BUILT = /^(bank|lot-|hockey-net|lamp-lot)/;
-const bankBoxes = pncBlock.boxes
-  .filter((b) => HAND_BUILT.test(b.id))
-  // The sign stood behind the bank in the sketch; here it faces Broad St by the lot.
-  .map((b) => (b.id.startsWith("bank-sign") ? { ...b, x: b.x - 30, z: b.z + 21.6 } : b));
+const bankBoxes = pncBlock.boxes.filter((b) => HAND_BUILT.test(b.id));
 
 const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label]) =>
   box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, variant, ...(label ? { label } : {}) }),
@@ -58,6 +58,8 @@ export const lansdale: WorldManifest = {
   version: 1,
   bounds: town.bounds,
   gridBearing: town.gridBearing,
+  // Maps are drawn with Broad St running up the left side, like docs/neighborhood-map.svg.
+  mapUpX: true,
   roads,
   sidewalks: [
     ...town.sidewalks.map(rect),

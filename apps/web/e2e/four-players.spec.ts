@@ -52,7 +52,7 @@ test("four browsers share a room, see each other move, and see the same snowball
   await expect(p1.getByTestId("prompt")).toContainText("Find some snow");
 
   // Back up onto the lawn with the keyboard.
-  await p1.locator("canvas").click({ position: { x: 600, y: 300 } });
+  await p1.locator("canvas").first().click({ position: { x: 600, y: 300 } });
   await p1.keyboard.down("KeyS");
   await p1.waitForFunction(`${game}.selfPos.z > ${startZ + 2.5}`);
   await p1.keyboard.up("KeyS");

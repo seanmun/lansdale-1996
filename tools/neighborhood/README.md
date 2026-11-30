@@ -31,7 +31,9 @@ Buildings are numbered on `docs/neighborhood-map.svg`, and the game shows the nu
 
 ## How the town is fitted to the game
 
-The game collides with axis-aligned boxes, so the town's grid is turned to match the game's axes: -Z runs up Broad St (compass bearing 37 degrees) and +X runs toward Lansdale Ave. The numbered streets are about a degree off square to Broad, so a slight shear (under 2%) straightens them. The origin is placed so the hand-built bank sits on the matching real footprint on N Broad St between E 3rd and E 4th.
+The game collides with axis-aligned boxes, so the town's grid is turned to match the game's axes. The numbered streets are about a degree off square to Broad, so a slight shear (under 2%) straightens them.
+
+The bank stood on the corner of N Broad St and E 5th St. The hand-built bank keeps its own coordinates, and the town is turned and shifted so the long building on the north-east corner of that crossing lies under it: +X runs up Broad St (compass bearing 37 degrees), +Z runs toward Lansdale Ave, Broad St passes just north of the bank and E 5th St passes its west end. The map and the in-game minimap are drawn with Broad St running up the left side.
 
 Streets that follow the grid become long rectangles; the few that do not become a staircase of small squares. An L-shaped building becomes up to five boxes.
 

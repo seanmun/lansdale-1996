@@ -50,9 +50,10 @@ function fitSlope(name) {
 }
 const SHEAR = -(fitSlope("East 4th Street") + fitSlope("East 3rd Street") + fitSlope("East 7th Street")) / 3;
 
-// The hand-built bank keeps its own coordinates (bank wall facing the lot at
-// z = 0.5, bank centred on x = 23), so the whole town is shifted to fit it.
-const BANK_GRID = { x: 22.3, z: -210 }; // rough position, used only to pick the footprint
+// Everything below is worked out in the "town frame" (Broad St along Z). Its
+// origin is a building on Broad between 3rd and 4th; that is arbitrary, but
+// building numbers depend on it, so it must not move.
+const BANK_GRID = { x: 22.3, z: -210 }; // picks the origin building
 let OFF = { x: 0, z: 0 };
 const pre = (lat, lon) => {
   const g = toGrid(lat, lon);
@@ -75,8 +76,28 @@ const toGame = (lat, lon) => {
   OFF = { x: 23 - best.cx, z: 0.5 - best.bb.maxZ };
 }
 
+/** Footprints here were left out of the first numbering; they are numbered last so no number moves. */
+const OLD_ZONE = { minX: 5.6, maxX: 41, minZ: -12.5, maxZ: 21 };
+
+// The bank stood on the corner of N Broad St and E 5th St: the long building
+// on the north-east corner, side-on to Broad, with its lot behind it.
+const BANK_AT = { x: 18.1, z: -234.6 }; // town frame, used only to pick the footprint
+const bankBB = buildingData.buildings
+  .map((b) => bbox(b.ring.map(([la, lo]) => toGame(la, lo))))
+  .sort((p, q) => Math.hypot((p.minX + p.maxX) / 2 - BANK_AT.x, (p.minZ + p.maxZ) / 2 - BANK_AT.z) - Math.hypot((q.minX + q.maxX) / 2 - BANK_AT.x, (q.minZ + q.maxZ) / 2 - BANK_AT.z))[0];
+
+// The game frame is the town frame turned a quarter turn and shifted so that
+// the hand-built bank (long axis along X from 7.5 to 38.5, lot-side wall at
+// z = 0.5) lands on that footprint: +X runs up Broad St, +Z toward Lansdale Ave.
+const TURN = { x: 23 + (bankBB.minZ + bankBB.maxZ) / 2, z: 0.5 - bankBB.maxX };
+const turnPoint = (p) => ({ x: -p.z + TURN.x, z: p.x + TURN.z });
+const turnRect = (r) => ({ minX: -r.maxZ + TURN.x, maxX: -r.minZ + TURN.x, minZ: r.minX + TURN.z, maxZ: r.maxX + TURN.z });
+const TURN_DIR = { n: "e", s: "w", e: "s", w: "n" };
+const turnVariant = (v) => v.replace(/-(n|s|e|w)$/, (_, d) => `-${TURN_DIR[d]}`);
+
 // The bank, its lot and the walk between them are hand-built; nothing generated goes here.
-const BANK_ZONE = { minX: 5.6, maxX: 41, minZ: -12.5, maxZ: 21 };
+// (Game-frame x 5.6..41, z -12.5..23, expressed in the town frame.)
+const BANK_ZONE = { minX: -12.5 - TURN.z, maxX: 23 - TURN.z, minZ: TURN.x - 41, maxZ: TURN.x - 5.6 };
 
 // -------------------------------------------------------------------- helpers
 function bbox(pts) {
@@ -343,13 +364,12 @@ for (const b of buildingData.buildings) {
   const pts = b.ring.map(([la, lo]) => toGame(la, lo));
   const bb = bbox(pts);
   if (bb.minX < bounds.minX + 1 || bb.maxX > bounds.maxX - 1 || bb.minZ < bounds.minZ + 1 || bb.maxZ > bounds.maxZ - 1) continue;
-  if (overlap(bb, BANK_ZONE)) continue;
   const a = area(pts);
   if (a < 7) continue;
-  footprints.push({ pts, bb, a, h: b.h, cx: (bb.minX + bb.maxX) / 2, cz: (bb.minZ + bb.maxZ) / 2 });
+  footprints.push({ pts, bb, a, h: b.h, late: overlap(bb, OLD_ZONE), skip: overlap(bb, BANK_ZONE), cx: (bb.minX + bb.maxX) / 2, cz: (bb.minZ + bb.maxZ) / 2 });
 }
 // Numbered in reading order of 100 m rows, so neighbours have nearby numbers and the numbers stay put.
-footprints.sort((p, q) => Math.floor(p.cz / 100) - Math.floor(q.cz / 100) || p.cx - q.cx || p.cz - q.cz);
+footprints.sort((p, q) => p.late - q.late || Math.floor(p.cz / 100) - Math.floor(q.cz / 100) || p.cx - q.cx || p.cz - q.cz);
 
 function frontOf(rect) {
   const cx = (rect.minX + rect.maxX) / 2;
@@ -371,7 +391,7 @@ const removed = new Set(edits.remove ?? []);
 footprints.forEach((f, index) => {
   const n = index + 1;
   const id = `b${String(n).padStart(4, "0")}`;
-  if (removed.has(id)) return;
+  if (removed.has(id) || f.skip) return;
   const set = (edits.set ?? {})[id] ?? {};
   const rnd = rng(n * 7919);
   const bbArea = (f.bb.maxX - f.bb.minX) * (f.bb.maxZ - f.bb.minZ);
@@ -468,7 +488,7 @@ roads.forEach((r, ri) => {
 });
 
 // ------------------------------------------------------------------ car route
-// Round the bank's block, keeping right: up Broad, along 4th, down Chestnut, back along 3rd.
+// Round the bank's block, keeping right: up Broad, along 6th, down Chestnut, back along 5th.
 function line(name, axis, near) {
   const c = roads
     .filter((r) => r.name === name && r.axis === axis)
@@ -478,9 +498,9 @@ function line(name, axis, near) {
 }
 const LANE = 1.6;
 const xBroad = line("N Broad St", "z", { x: 0, z: 0 }) + LANE;
-const z3rd = line("E 3rd St", "x", { x: 100, z: 26 }) - LANE;
-const z4th = line("E 4th St", "x", { x: 100, z: -70 }) + LANE;
-const xChestnut = line("N Chestnut St", "z", { x: 200, z: -20 }) - LANE;
+const z3rd = line("E 5th St", "x", { x: 100, z: -210 }) - LANE;
+const z4th = line("E 6th St", "x", { x: 100, z: -373 }) + LANE;
+const xChestnut = line("N Chestnut St", "z", { x: 200, z: -290 }) - LANE;
 const CH = 3.2;
 const carRoute = [
   { x: xBroad, z: z3rd - CH }, { x: xBroad, z: z4th + CH },
@@ -490,17 +510,26 @@ const carRoute = [
 ].map((p) => ({ x: r1(p.x), z: r1(p.z) }));
 
 // --------------------------------------------------------------------- output
-const rr = (r) => [r1(r.minX), r1(r.maxX), r1(r.minZ), r1(r.maxZ)];
+// Everything is turned into the game frame on the way out.
+const rr = (r) => {
+  const t = turnRect(r);
+  return [r1(t.minX), r1(t.maxX), r1(t.minZ), r1(t.maxZ)];
+};
+const pp = (p) => {
+  const t = turnPoint(p);
+  return { x: r1(t.x), z: r1(t.z) };
+};
 const out = {
-  bounds,
-  gridBearing: BEARING,
+  bounds: (([minX, maxX, minZ, maxZ]) => ({ minX: Math.floor(minX), maxX: Math.ceil(maxX), minZ: Math.floor(minZ), maxZ: Math.ceil(maxZ) }))(rr(bounds)),
+  // -Z in the game frame points across Broad St, a quarter turn left of "up Broad".
+  gridBearing: (BEARING + 270) % 360,
   roads: roads.map((r) => [...rr(r), r.name ?? ""]),
   alleys: alleys.map((r) => [...rr(r), r.name ?? ""]),
   sidewalks: sidewalks.map(rr),
-  buildings: buildings.map((b) => [b.id, b.kind, ...rr(b.rect), r1(b.h), b.color, b.variant, b.label ?? ""]),
-  lamps: lamps.map((l) => [l.x, l.z, l.variant]),
-  trees: trees.map((t) => [t.x, t.z, t.h]),
-  carRoute,
+  buildings: buildings.map((b) => [b.id, b.kind, ...rr(b.rect), r1(b.h), b.color, turnVariant(b.variant), b.label ?? ""]),
+  lamps: lamps.map((l) => [pp(l).x, pp(l).z, turnVariant(l.variant)]),
+  trees: trees.map((t) => [pp(t).x, pp(t).z, t.h]),
+  carRoute: carRoute.map(pp),
 };
 const ts = `// GENERATED by tools/neighborhood/build.mjs. Do not edit by hand: change
 // tools/neighborhood/edits.json and run the script again.
@@ -539,9 +568,9 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
   for (const r of roads) parts.push(R(r, "#6b7078"));
   for (const t of trees) parts.push(`<circle cx="${X(t.x)}" cy="${Z(t.z)}" r="1.2" fill="#8aa08a"/>`);
   for (const b of buildings) parts.push(R(b.rect, b.color, ' stroke="#333" stroke-width="0.25"'));
-  parts.push(R({ minX: 7.5, maxX: 38.5, minZ: -11, maxZ: 0.5 }, "#7b3f33", ' stroke="#d22" stroke-width="0.8"'));
-  parts.push(R({ minX: 7.5, maxX: 38.5, minZ: 2.5, maxZ: 20.5 }, "#4b4f55"));
-  parts.push(`<text x="${X(23)}" y="${Z(-4)}" font-size="4" text-anchor="middle" fill="#fff" font-weight="700">BANK</text>`);
+  parts.push(R({ ...bankBB, minX: bankBB.maxX - 11.5 }, "#7b3f33", ' stroke="#d22" stroke-width="0.8"'));
+  parts.push(R({ ...bankBB, minX: bankBB.maxX + 2, maxX: bankBB.maxX + 20 }, "#4b4f55"));
+  parts.push(`<text x="${X(bankBB.maxX - 5.7)}" y="${Z((bankBB.minZ + bankBB.maxZ) / 2)}" font-size="4" text-anchor="middle" fill="#fff" font-weight="700" transform="rotate(-90 ${X(bankBB.maxX - 5.7)} ${Z((bankBB.minZ + bankBB.maxZ) / 2)})">BANK</text>`);
   for (const b of buildings) {
     if (!b.n || b.id.includes(".")) continue;
     const cx = (b.rect.minX + b.rect.maxX) / 2;

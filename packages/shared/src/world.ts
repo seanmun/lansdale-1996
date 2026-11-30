@@ -52,6 +52,8 @@ export interface WorldManifest {
   bounds: Rect;
   /** Compass bearing, in degrees, that -Z points along. 0 (the default) means -Z is north. */
   gridBearing?: number;
+  /** Draw maps with +X at the top (and +Z to the right) instead of -Z at the top. */
+  mapUpX?: boolean;
   /** Cleared road surface: no snow to collect. */
   roads: RoadRect[];
   /** Shovelled sidewalks: no snow to collect. */
