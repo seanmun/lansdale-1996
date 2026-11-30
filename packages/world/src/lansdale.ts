@@ -50,8 +50,8 @@ const trees = town.trees.map(([x, z, height], i) =>
 );
 
 // Hand-placed props (fences, hoops) from tools/neighborhood/edits.json.
-const props = town.props.map(([id, kind, minX, maxX, minZ, maxZ, base, height, color]) => ({
-  ...box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color }),
+const props = town.props.map(([id, kind, minX, maxX, minZ, maxZ, base, height, color, variant]) => ({
+  ...box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, ...(variant ? { variant } : {}) }),
   y: base + height / 2,
 }));
 

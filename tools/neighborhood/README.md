@@ -37,7 +37,7 @@ Other keys, used for the pool and park at E 4th St and Edgewood Ave:
 | `clear` | Rectangles in which generated buildings and alleys are dropped |
 | `paved` | Flat coloured ground with no snow: lots, courts, a pool. Later entries lie on top of earlier ones |
 | `lines` | Painted ground lines, `[x1, z1, x2, z2]` |
-| `props` | Solid boxes: `kind` is `fence` or `prop`, `base` lifts one off the ground (a backboard) |
+| `props` | Solid boxes: `kind` is `fence` or `prop`, `base` lifts one off the ground (a backboard), `"variant": "chainlink"` makes a fence see-through |
 
 ## How the town is fitted to the game
 

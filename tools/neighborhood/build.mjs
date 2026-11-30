@@ -563,7 +563,7 @@ const out = {
   // Props keep centimeters: a fence is only a hand's width thick.
   props: extraProps.map((p) => {
     const t = turnRect(p.rect);
-    return [p.id, p.kind ?? "prop", ...[t.minX, t.maxX, t.minZ, t.maxZ].map((v) => Math.round(v * 100) / 100), p.base ?? 0, p.height, p.color ?? "#888888"];
+    return [p.id, p.kind ?? "prop", ...[t.minX, t.maxX, t.minZ, t.maxZ].map((v) => Math.round(v * 100) / 100), p.base ?? 0, p.height, p.color ?? "#888888", p.variant ?? ""];
   }),
   carRoute: carRoute.map(pp),
 };
@@ -585,7 +585,7 @@ export interface GeneratedTown {
   trees: [x: number, z: number, height: number][];
   paved: [...R, color: string][];
   lines: [x1: number, z1: number, x2: number, z2: number][];
-  props: [id: string, kind: string, ...R, base: number, height: number, color: string][];
+  props: [id: string, kind: string, ...R, base: number, height: number, color: string, variant: string][];
   carRoute: { x: number; z: number }[];
 }
 

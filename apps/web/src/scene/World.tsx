@@ -299,6 +299,76 @@ function tree(solid: Mesher, box: WorldBox): void {
   }
 }
 
+/** Wire mesh: a diamond pattern that tiles, mostly see-through. */
+function makeChainLinkTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.strokeStyle = "#c3c9d0";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  // Two diagonals, drawn past the edges so the pattern joins up when repeated.
+  for (const o of [-size, 0, size]) {
+    ctx.moveTo(o, 0);
+    ctx.lineTo(o + size, size);
+    ctx.moveTo(o + size, 0);
+    ctx.lineTo(o, size);
+  }
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Meters covered by one repeat of the wire pattern. */
+const LINK_TILE = 0.22;
+
+/** Chain-link panels for a section: one flat sheet per fence, in a single mesh. */
+class Wire {
+  private positions: number[] = [];
+  private uvs: number[] = [];
+  private indices: number[] = [];
+
+  sheet(x1: number, z1: number, x2: number, z2: number, y0: number, y1: number): void {
+    const base = this.positions.length / 3;
+    const u = Math.hypot(x2 - x1, z2 - z1) / LINK_TILE;
+    const v = (y1 - y0) / LINK_TILE;
+    this.positions.push(x1, y0, z1, x2, y0, z2, x2, y1, z2, x1, y1, z1);
+    this.uvs.push(0, 0, u, 0, u, v, 0, v);
+    this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  build(): THREE.BufferGeometry | null {
+    if (!this.indices.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.positions, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uvs, 2));
+    g.setIndex(this.indices);
+    return g;
+  }
+}
+
+const STEEL = "#8b9199";
+
+/** Chain-link fence: steel posts and a top rail, with wire mesh between. */
+function chainLink(solid: Mesher, wire: Wire, box: WorldBox): void {
+  const alongX = box.hx >= box.hz;
+  const half = alongX ? box.hx : box.hz;
+  const y0 = box.y - box.hy;
+  const top = box.y + box.hy;
+  const posts = Math.max(1, Math.round((half * 2) / 3));
+  for (let i = 0; i <= posts; i++) {
+    const t = -half + (i / posts) * half * 2;
+    solid.box(STEEL, box.x + (alongX ? t : 0), box.y, box.z + (alongX ? 0 : t), 0.07, box.hy * 2, 0.07);
+  }
+  solid.box(STEEL, box.x, top - 0.03, box.z, alongX ? half * 2 : 0.05, 0.05, alongX ? 0.05 : half * 2);
+  if (alongX) wire.sheet(box.x - half, box.z, box.x + half, box.z, y0, top);
+  else wire.sheet(box.x, box.z - half, box.x, box.z + half, y0, top);
+}
+
 function fence(solid: Mesher, box: WorldBox): void {
   solid.box(box.color ?? "#8a6a4a", box.x, box.y, box.z, box.hx * 2, box.hy * 2, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.04, box.z, box.hx * 2 + 0.06, 0.08, box.hz * 2 + 0.06);
@@ -409,6 +479,7 @@ interface Built {
   solid: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
   text: THREE.BufferGeometry | null;
+  wire: THREE.BufferGeometry | null;
 }
 
 function buildSection(data: SectionData): Built {
@@ -416,6 +487,7 @@ function buildSection(data: SectionData): Built {
   const solid = new Mesher();
   const glow = new Mesher();
   const text = new Lettering();
+  const wire = new Wire();
   for (const s of data.signs) streetSign(solid, text, s);
   for (const f of data.flats) flats.flat(f.color, f.rect, f.y);
   for (const [x, z, alongX] of data.dashes) flats.add(UNIT_PLANE, "#d8c46a", x, 0.04, z, alongX ? 3 : 0.18, 1, alongX ? 0.18 : 3);
@@ -427,11 +499,12 @@ function buildSection(data: SectionData): Built {
     if (isSpecial(b)) continue;
     if (b.kind === "house") house(solid, glow, text, b);
     else if (b.kind === "building") building(solid, glow, text, b);
+    else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
     else if (b.kind === "fence") fence(solid, b);
     else if (b.kind === "tree") tree(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
-  return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build() };
+  return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -439,6 +512,7 @@ interface Materials {
   solid: THREE.Material;
   glow: THREE.MeshStandardMaterial;
   text: THREE.MeshBasicMaterial;
+  wire: THREE.MeshStandardMaterial;
 }
 
 function Section({ data, materials }: { data: SectionData; materials: Materials }) {
@@ -449,6 +523,7 @@ function Section({ data, materials }: { data: SectionData; materials: Materials 
       built.solid?.dispose();
       built.glow?.dispose();
       built.text?.dispose();
+      built.wire?.dispose();
     },
     [built],
   );
@@ -458,6 +533,7 @@ function Section({ data, materials }: { data: SectionData; materials: Materials 
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
       {built.text && <mesh geometry={built.text} material={materials.text} />}
+      {built.wire && <mesh geometry={built.wire} material={materials.wire} renderOrder={2} />}
       {[...data.boxes, ...data.decor].filter(isSpecial).map((box) => {
         if (box.variant === "snowpile") return <SnowPile key={box.id} box={box} />;
         if (box.variant?.startsWith("hockey-net")) return <HockeyNet key={box.id} box={box} />;
@@ -487,6 +563,7 @@ export function World({ game }: { game: Game }) {
       flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
       solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
       glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 }),
+      wire: new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }),
       text: new THREE.MeshBasicMaterial({ map: makeGlyphAtlas(), transparent: true, alphaTest: 0.35 }),
     }),
     [],
@@ -494,6 +571,7 @@ export function World({ game }: { game: Game }) {
   useEffect(
     () => () => {
       materials.text.map?.dispose();
+      materials.wire.map?.dispose();
       Object.values(materials).forEach((m) => m.dispose());
     },
     [materials],

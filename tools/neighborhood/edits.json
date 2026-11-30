@@ -509,7 +509,8 @@
    "height": 2.1,
    "kind": "fence",
    "color": "#8f969e",
-   "base": 0
+   "base": 0,
+   "variant": "chainlink"
   },
   {
    "id": "pool-fence-s",
@@ -522,7 +523,8 @@
    "height": 2.1,
    "kind": "fence",
    "color": "#8f969e",
-   "base": 0
+   "base": 0,
+   "variant": "chainlink"
   },
   {
    "id": "pool-fence-e",
@@ -535,7 +537,8 @@
    "height": 2.1,
    "kind": "fence",
    "color": "#8f969e",
-   "base": 0
+   "base": 0,
+   "variant": "chainlink"
   },
   {
    "id": "pool-fence-w-1",
@@ -548,7 +551,8 @@
    "height": 2.1,
    "kind": "fence",
    "color": "#8f969e",
-   "base": 0
+   "base": 0,
+   "variant": "chainlink"
   },
   {
    "id": "pool-fence-w-2",
@@ -561,7 +565,8 @@
    "height": 2.1,
    "kind": "fence",
    "color": "#8f969e",
-   "base": 0
+   "base": 0,
+   "variant": "chainlink"
   },
   {
    "id": "hoop-n-pole",
@@ -652,7 +657,8 @@
    "height": 4.2,
    "kind": "fence",
    "color": "#8f969e",
-   "base": 0
+   "base": 0,
+   "variant": "chainlink"
   },
   {
    "id": "backstop-side",
@@ -665,7 +671,8 @@
    "height": 4.2,
    "kind": "fence",
    "color": "#8f969e",
-   "base": 0
+   "base": 0,
+   "variant": "chainlink"
   },
   {
    "id": "base-0",
