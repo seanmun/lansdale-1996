@@ -359,7 +359,8 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
   };
   for (const r of world.roads) flat(r, 0.015, "#565b62");
   for (const r of world.sidewalks) flat(r, 0.025, "#b4bac1");
-  for (const r of world.paved ?? []) flat(r, 0.03, r.color ?? "#4b4f55");
+  // Later paved areas sit a hair higher, so a pool can lie on its deck.
+  for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55");
 
   for (const road of world.roads) {
     const w = road.maxX - road.minX;

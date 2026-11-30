@@ -52,8 +52,11 @@ export function MiniMap({ game }: { game: Game }) {
 
       ctx.fillStyle = "#eef2f6";
       ctx.fillRect(0, 0, el.width, el.height);
-      ctx.fillStyle = "#a9a39a";
-      for (const r of world.paved ?? []) if (seen(r)) fill(r);
+      for (const r of world.paved ?? []) {
+        if (!seen(r)) continue;
+        ctx.fillStyle = r.color === "#77736c" ? "#a9a39a" : (r.color ?? "#a9a39a");
+        fill(r);
+      }
       ctx.fillStyle = "#6b7078";
       for (const r of world.roads) if (seen(r)) fill(r);
 

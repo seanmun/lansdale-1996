@@ -28,7 +28,16 @@ The map and the game show each building's real house number where the address da
 }
 ```
 
-`footprint` is `[minX, maxX, minZ, maxZ]` in game meters. `kind` is `house` (pitched roof) or `building` (flat roof). Numbers do not change when a building is removed.
+`footprint` and every other position in this file is `[minX, maxX, minZ, maxZ]` in **map coordinates**: meters, x to the right and z downward as on `docs/neighborhood-map.svg`. `node tools/neighborhood/build.mjs --near minX maxX minZ maxZ` lists the buildings, streets and alleys in a rectangle with their map coordinates. `kind` is `house` (pitched roof) or `building` (flat roof). Numbers do not change when a building is removed.
+
+Other keys, used for the pool and park at E 4th St and Edgewood Ave:
+
+| Key | What it does |
+|---|---|
+| `clear` | Rectangles in which generated buildings and alleys are dropped |
+| `paved` | Flat coloured ground with no snow: lots, courts, a pool. Later entries lie on top of earlier ones |
+| `lines` | Painted ground lines, `[x1, z1, x2, z2]` |
+| `props` | Solid boxes: `kind` is `fence` or `prop`, `base` lifts one off the ground (a backboard) |
 
 ## How the town is fitted to the game
 

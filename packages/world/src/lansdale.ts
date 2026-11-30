@@ -49,6 +49,12 @@ const trees = town.trees.map(([x, z, height], i) =>
   box(`tree-${i + 1}`, "tree", { minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 }, height, { variant: "bare" }),
 );
 
+// Hand-placed props (fences, hoops) from tools/neighborhood/edits.json.
+const props = town.props.map(([id, kind, minX, maxX, minZ, maxZ, base, height, color]) => ({
+  ...box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color }),
+  y: base + height / 2,
+}));
+
 const roads: RoadRect[] = town.roads.map(([minX, maxX, minZ, maxZ, name]) => ({ minX, maxX, minZ, maxZ, ...(name ? { name } : {}) }));
 const alleys: PavedRect[] = town.alleys.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ, color: "#77736c" }));
 
@@ -66,9 +72,9 @@ export const lansdale: WorldManifest = {
     rect([7.5, 38.5, 0.5, 2.5]), // walk along the bank's lot-side wall
   ],
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
-  paved: [...alleys, ...(pncBlock.paved ?? []).slice(0, 2)],
-  lines: pncBlock.lines ?? [],
-  boxes: [...bankBoxes, ...buildings, ...lamps, ...trees],
+  paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
+  lines: [...(pncBlock.lines ?? []), ...town.lines],
+  boxes: [...bankBoxes, ...buildings, ...props, ...lamps, ...trees],
   decor: pncBlock.decor ?? [],
   spawns: pncBlock.spawns,
   carRoute: town.carRoute,
