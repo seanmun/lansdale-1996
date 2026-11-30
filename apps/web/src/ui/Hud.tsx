@@ -88,10 +88,14 @@ function Controls({ game, onClose }: { game: Game; onClose: () => void }) {
       <table>
         <tbody>
           <tr>
-            <td>Camera</td>
+            <td>Move</td>
             <td>
-              Drag the mouse, or <Key>Arrow keys</Key>
+              <Key>Arrow keys</Key> (always), or the letter keys below
             </td>
+          </tr>
+          <tr>
+            <td>Camera</td>
+            <td>Hold a mouse button and drag. Wheel zooms</td>
           </tr>
           {ACTIONS.map(({ action, label }) => (
             <tr key={action}>
@@ -178,8 +182,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
       {!showHelp && isTouch && <div className="click-hint">Left stick moves. Drag anywhere else to look around.</div>}
       {!showHelp && !isTouch && (
         <div className="click-hint">
-          <Key>W</Key> <Key>A</Key> <Key>S</Key> <Key>D</Key> move &nbsp;&middot;&nbsp; drag the mouse or use the{" "}
-          <Key>Arrow keys</Key> to turn the camera
+          <Key>Arrow keys</Key> move &nbsp;&middot;&nbsp; drag the mouse to turn the camera
         </div>
       )}
       <div className="prompt" data-testid="prompt">

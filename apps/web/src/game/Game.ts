@@ -167,7 +167,6 @@ export class Game {
   /** Advance the local simulation. Called once per rendered frame. */
   frame(dt: number): void {
     const input = this.input;
-    input.update(dt);
     const p = this.predictor;
     const self = this.self;
     if (!p || !self) return;

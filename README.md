@@ -44,8 +44,8 @@ Browsers pause tabs that are not visible, so put the windows side by side to wat
 
 | Action | Default |
 |---|---|
-| Move | W A S D, relative to the camera |
-| Camera | Hold a mouse button and drag, or arrow keys |
+| Move | Arrow keys or W A S D, relative to the camera |
+| Camera | Hold a mouse button and drag |
 | Sprint / Jump | Left Shift / Space |
 | Pack a snowball | E, while standing on snow (lawns, not the road or sidewalk) |
 | Aim and throw | Hold left mouse or F to see the arc, release to throw |

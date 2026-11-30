@@ -3,8 +3,6 @@ import { loadBindings, type Action } from "./controls";
 
 const MOUSE_SENSITIVITY = 0.005;
 const TOUCH_SENSITIVITY = 0.007;
-const KEY_TURN_SPEED = 2.4; // rad/s
-const KEY_TILT_SPEED = 1.2; // rad/s
 const MIN_DISTANCE = 2.5;
 const MAX_DISTANCE = 12;
 const MIN_PITCH = -1.0;
@@ -81,7 +79,7 @@ export class InputController {
 
   /** True while the player is steering the camera by hand (so it should not drift on its own). */
   get steeringCamera(): boolean {
-    return this.dragging || this.lookTouch !== null || this.pinch !== null || this.arrow("Left") || this.arrow("Right");
+    return this.dragging || this.lookTouch !== null || this.pinch !== null;
   }
 
   /** Movement axes relative to the camera: mx right, mz away from the camera. */
@@ -92,8 +90,9 @@ export class InputController {
       return { mx: this.touch.mx / stick, mz: this.touch.mz / stick, jump: this.down("jump"), sprint: stick > 0.92 };
     }
     return {
-      mx: (this.down("right") ? 1 : 0) - (this.down("left") ? 1 : 0),
-      mz: (this.down("forward") ? 1 : 0) - (this.down("back") ? 1 : 0),
+      // The arrow keys always move, whatever the letter keys are bound to.
+      mx: (this.down("right") || this.arrow("Right") ? 1 : 0) - (this.down("left") || this.arrow("Left") ? 1 : 0),
+      mz: (this.down("forward") || this.arrow("Up") ? 1 : 0) - (this.down("back") || this.arrow("Down") ? 1 : 0),
       jump: this.down("jump"),
       sprint: this.down("sprint"),
     };
@@ -127,15 +126,6 @@ export class InputController {
     const r = this.throwReleased;
     this.throwReleased = false;
     return r;
-  }
-
-  /** Arrow keys swing the camera around the player, for trackpads and keyboard-only play. */
-  update(dt: number): void {
-    if (this.suspended) return;
-    const turn = (this.arrow("Left") ? 1 : 0) - (this.arrow("Right") ? 1 : 0);
-    const tilt = (this.arrow("Up") ? 1 : 0) - (this.arrow("Down") ? 1 : 0);
-    this.yaw += turn * KEY_TURN_SPEED * dt;
-    this.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, this.pitch + tilt * KEY_TILT_SPEED * dt));
   }
 
   /** Pitch a throw leaves the hand at: a little above the line of sight. */
