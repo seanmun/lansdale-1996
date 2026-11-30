@@ -25,6 +25,8 @@ export interface WorldBox {
   color?: string;
   /** Renderer style, e.g. "bare" for a leafless tree. */
   variant?: string;
+  /** Street address, e.g. "27 Fairview Ave". Shown to the player; never used by the simulation. */
+  address?: string;
   /** Text painted on the two faces that look along Z (signs). */
   label?: string;
 }

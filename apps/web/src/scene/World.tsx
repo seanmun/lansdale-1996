@@ -153,11 +153,11 @@ const OUT: Record<Facing, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0]
 const SIGN_GREEN = "#1f6b45";
 const PLATE = "#1d2530";
 
-/** The building's number from the review map, on a plate over its front door. */
+/** The house number over the front door. A building with no known address shows its map number with a #. */
 function numberPlate(solid: Mesher, text: Lettering, box: WorldBox, face: Facing): void {
   const m = /^b0*(\d+)$/.exec(box.id);
   if (!m) return;
-  const label = m[1]!;
+  const label = box.address ? box.address.split(" ")[0]! : `#${m[1]}`;
   const height = 0.62;
   const y = Math.min(box.hy * 2 - 0.45, box.variant?.startsWith("garage") ? 2.55 : 2.95);
   const [ox, oz] = OUT[face];

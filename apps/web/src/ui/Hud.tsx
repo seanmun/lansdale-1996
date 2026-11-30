@@ -49,9 +49,10 @@ function Where({ game }: { game: Game }) {
         const m = /^b0*(\d+)/.exec(b.id);
         if (!m) continue;
         const d = gap({ minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz });
-        if (d < best) [best, building] = [d, `#${m[1]}`];
+        if (d < best) [best, building] = [d, b.address ?? `#${m[1]}`];
       }
-      setLabel([street, building].filter(Boolean).join(" \u00b7 "));
+      // An address already names its street.
+      setLabel(/^\d/.test(building) ? building : [street, building].filter(Boolean).join(" \u00b7 "));
     };
     update();
     const id = setInterval(update, 400);

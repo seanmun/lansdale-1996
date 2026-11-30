@@ -65,7 +65,7 @@ export function MiniMap({ game }: { game: Game }) {
         ctx.fillStyle = b.color ?? "#9a8f85";
         fill({ minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz });
         const m = /^b0*(\d+)$/.exec(b.id);
-        if (m) numbers.push([m[1]!, sx(b.x, b.z), sy(b.x, b.z)]);
+        if (m) numbers.push([b.address ? b.address.split(" ")[0]! : `#${m[1]}`, sx(b.x, b.z), sy(b.x, b.z)]);
         else if (b.id === "bank") numbers.push(["BANK", sx(b.x, b.z), sy(b.x, b.z)]);
       }
       if (big) {

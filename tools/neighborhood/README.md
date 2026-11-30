@@ -10,6 +10,7 @@ node tools/neighborhood/build.mjs
 |---|---|
 | `data/streets.json` | Streets from OpenStreetMap (Overpass API), fetched 2026-11-29 |
 | `data/buildings.json` | Building outlines and heights from Overture Maps, fetched 2026-11-29 |
+| `data/addresses.json` | Street addresses from the National Address Database (public domain) via Overture Maps, fetched 2026-11-29 |
 | `edits.json` | Hand corrections toward 1996, applied on every build |
 | `build.mjs` | Turns the above into `packages/world/src/lansdaleGenerated.ts` and `docs/neighborhood-map.svg` |
 
@@ -17,7 +18,7 @@ The data shows the town as it is today. Everything that should differ in 1996 go
 
 ## edits.json
 
-Buildings are numbered on `docs/neighborhood-map.svg`, and the game shows the number of the nearest one in the top-right corner. Building 412 has the id `b0412`.
+The map and the game show each building's real house number where the address data has one (847 of 1,027 buildings). The rest, mostly garages and sheds, show the importer's own number in grey with a `#`. Edits use the importer's id (`#412` is `b0412`); to find the id for an address, search `lansdaleGenerated.ts` for it, e.g. `27 Fairview Ave`. `set` also accepts `"address"`.
 
 ```json
 {

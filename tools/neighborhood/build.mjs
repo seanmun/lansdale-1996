@@ -21,6 +21,7 @@ const read = (p) => JSON.parse(readFileSync(join(here, p), "utf8"));
 const streets = read("data/streets.json");
 const buildingData = read("data/buildings.json");
 const edits = read("edits.json");
+const addressData = read("data/addresses.json");
 
 // ---------------------------------------------------------------- projection
 const LAT0 = 40.2415; // Broad and Main
@@ -125,6 +126,7 @@ const shortName = (n) =>
   n
     .replace(/^North /, "N ").replace(/^South /, "S ").replace(/^East /, "E ").replace(/^West /, "W ")
     .replace(/ Street$/, " St").replace(/ Avenue$/, " Ave").replace(/ Drive$/, " Dr").replace(/ Road$/, " Rd")
+    .replace(/\b(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth)\b/, (w) => ({ First: "1st", Second: "2nd", Third: "3rd", Fourth: "4th", Fifth: "5th", Sixth: "6th", Seventh: "7th", Eighth: "8th", Ninth: "9th" })[w])
     .replace(/ Court$/, " Ct").replace(/ Alley$/, " Aly").replace(/ Boulevard$/, " Blvd").replace(/ Lane$/, " Ln");
 
 // --------------------------------------------------------------------- bounds
@@ -386,6 +388,20 @@ function frontOf(rect) {
   return best ? best.dir : "s";
 }
 
+// Real street addresses (National Address Database). Each point goes to the
+// footprint it falls in, or failing that the nearest one within a few meters.
+const gapTo = (bb, p) => Math.hypot(Math.max(bb.minX - p.x, 0, p.x - bb.maxX), Math.max(bb.minZ - p.z, 0, p.z - bb.maxZ));
+for (const [number, street, lat, lon] of addressData.addresses) {
+  const p = toGame(lat, lon);
+  let best = null;
+  for (const f of footprints) {
+    if (f.a < 48) continue; // not sheds and garages
+    const d = pointInPoly(f.pts, p.x, p.z) ? 0 : gapTo(f.bb, p) + 0.5;
+    if (d < 9 && (!best || d < best.d)) best = { d, f };
+  }
+  if (best) (best.f.addresses ??= []).push({ number, street: shortName(street), d: best.d });
+}
+
 const buildings = []; // { id, n, kind, rect, h, color, variant }
 const removed = new Set(edits.remove ?? []);
 footprints.forEach((f, index) => {
@@ -431,6 +447,10 @@ footprints.forEach((f, index) => {
   const kind = set.kind ?? (!small && (f.a > 300 || h > 10.5) ? "building" : "house");
   const color = set.color ?? (small ? BLOCK : kind === "building" ? BRICK : SIDING)[Math.floor(rnd() * 100) % (small ? BLOCK : kind === "building" ? BRICK : SIDING).length];
   const front = frontOf(rects[0]);
+  // A building with several addresses (flats, a shop row) shows the lowest number.
+  const own = (f.addresses ?? []).sort((p, q) => p.d - q.d || parseInt(p.number) - parseInt(q.number));
+  const first = own.filter((a) => a.street === own[0].street).sort((p, q) => parseInt(p.number) - parseInt(q.number))[0];
+  const address = set.address ?? (first ? `${first.number} ${first.street}` : "");
   rects.forEach((rect, i) => {
     buildings.push({
       id: i === 0 ? id : `${id}.${i + 1}`,
@@ -441,6 +461,7 @@ footprints.forEach((f, index) => {
       color,
       variant: i > 0 ? "wing" : small ? `garage-${front}` : `front-${front}`,
       label: i === 0 ? set.label : undefined,
+      address: i === 0 ? address : "",
     });
   });
 });
@@ -526,7 +547,7 @@ const out = {
   roads: roads.map((r) => [...rr(r), r.name ?? ""]),
   alleys: alleys.map((r) => [...rr(r), r.name ?? ""]),
   sidewalks: sidewalks.map(rr),
-  buildings: buildings.map((b) => [b.id, b.kind, ...rr(b.rect), r1(b.h), b.color, turnVariant(b.variant), b.label ?? ""]),
+  buildings: buildings.map((b) => [b.id, b.kind, ...rr(b.rect), r1(b.h), b.color, turnVariant(b.variant), b.label ?? "", b.address ?? ""]),
   lamps: lamps.map((l) => [pp(l).x, pp(l).z, turnVariant(l.variant)]),
   trees: trees.map((t) => [pp(t).x, pp(t).z, t.h]),
   carRoute: carRoute.map(pp),
@@ -544,7 +565,7 @@ export interface GeneratedTown {
   roads: [...R, name: string][];
   alleys: [...R, name: string][];
   sidewalks: R[];
-  buildings: [id: string, kind: string, ...R, height: number, color: string, variant: string, label: string][];
+  buildings: [id: string, kind: string, ...R, height: number, color: string, variant: string, label: string, address: string][];
   lamps: [x: number, z: number, variant: string][];
   trees: [x: number, z: number, height: number][];
   carRoute: { x: number; z: number }[];
@@ -576,7 +597,9 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
     const cx = (b.rect.minX + b.rect.maxX) / 2;
     const cz = (b.rect.minZ + b.rect.maxZ) / 2;
     const size = Math.max(1.6, Math.min(3.2, (b.rect.maxX - b.rect.minX) / 3.2));
-    parts.push(`<text x="${X(cx)}" y="${Z(cz) + size * 0.35}" font-size="${r1(size)}" text-anchor="middle" fill="#111">${b.n}</text>`);
+    // The house number where there is one; otherwise the map's own number, in grey with a #.
+    const house = b.address ? b.address.split(" ")[0] : "";
+    parts.push(`<text x="${X(cx)}" y="${Z(cz) + size * 0.35}" font-size="${r1(house ? size : size * 0.8)}" text-anchor="middle" fill="${house ? "#111" : "#777"}">${house || "#" + b.n}</text>`);
   }
   const named = new Map();
   for (const r of roads) {

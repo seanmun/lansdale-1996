@@ -39,8 +39,8 @@ function box(id: string, kind: WorldBox["kind"], r: Rect, height: number, extra:
 const HAND_BUILT = /^(bank|lot-|hockey-net|lamp-lot)/;
 const bankBoxes = pncBlock.boxes.filter((b) => HAND_BUILT.test(b.id));
 
-const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label]) =>
-  box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, variant, ...(label ? { label } : {}) }),
+const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label, address]) =>
+  box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, variant, ...(label ? { label } : {}), ...(address ? { address } : {}) }),
 );
 const lamps = town.lamps.map(([x, z, variant], i) =>
   box(`lamp-${i + 1}`, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, 6.5, { variant }),
