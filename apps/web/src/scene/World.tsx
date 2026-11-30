@@ -1,186 +1,80 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Rect, WorldBox, WorldManifest } from "@lansdale/shared";
+import type { Game } from "../game/Game";
 import { isLamp } from "./Lamps";
+import { HockeyNet, Prop, SnowPile } from "./Props";
+import { daylight } from "./Sky";
 
 const SNOW_COLOR = "#f7fafd";
+const TRUNK = "#4f4138";
 
-function Flat({ rect, y, color }: { rect: Rect; y: number; color: string }) {
-  const w = rect.maxX - rect.minX;
-  const d = rect.maxZ - rect.minZ;
-  return (
-    <mesh position={[(rect.minX + rect.maxX) / 2, y, (rect.minZ + rect.maxZ) / 2]} rotation-x={-Math.PI / 2} receiveShadow>
-      <planeGeometry args={[w, d]} />
-      <meshStandardMaterial color={color} roughness={1} />
-    </mesh>
-  );
+/** The world is cut into square sections; only those near the player are built and drawn. */
+const SECTION = 96;
+const LOAD_RADIUS = 200;
+const KEEP_RADIUS = 250;
+
+// ------------------------------------------------------------------ meshing
+
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_PLANE = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const ROOF = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4);
+const LIMB = new THREE.CylinderGeometry(0.07, 0.13, 2.4, 5);
+const SNOW_CLUMP = new THREE.SphereGeometry(0.95, 7, 5);
+const FIR = new THREE.ConeGeometry(1, 1, 8);
+
+const colors = new Map<string, THREE.Color>();
+function colorOf(hex: string): THREE.Color {
+  let c = colors.get(hex);
+  if (!c) colors.set(hex, (c = new THREE.Color(hex)));
+  return c;
 }
 
-/** Four-sided roof, pre-rotated so it can be stretched over a rectangular house. */
-function useRoofGeometry() {
-  return useMemo(() => {
-    const g = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4);
-    g.rotateY(Math.PI / 4);
-    return g;
-  }, []);
+const m4 = new THREE.Matrix4();
+const pos = new THREE.Vector3();
+const quat = new THREE.Quaternion();
+const scl = new THREE.Vector3();
+const euler = new THREE.Euler();
+
+/** Collects many small coloured shapes and merges them into one mesh's geometry. */
+class Mesher {
+  private parts: THREE.BufferGeometry[] = [];
+
+  add(shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0): void {
+    const g = shape.clone();
+    g.applyMatrix4(m4.compose(pos.set(x, y, z), quat.setFromEuler(euler.set(rx, ry, rz)), scl.set(sx, sy, sz)));
+    const c = colorOf(color);
+    const n = g.attributes.position!.count;
+    const data = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      data[i * 3] = c.r;
+      data[i * 3 + 1] = c.g;
+      data[i * 3 + 2] = c.b;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(data, 3));
+    this.parts.push(g);
+  }
+
+  box(color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number): void {
+    this.add(UNIT_BOX, color, x, y, z, sx, sy, sz);
+  }
+
+  flat(color: string, r: Rect, y: number): void {
+    this.add(UNIT_PLANE, color, (r.minX + r.maxX) / 2, y, (r.minZ + r.maxZ) / 2, r.maxX - r.minX, 1, r.maxZ - r.minZ);
+  }
+
+  build(): THREE.BufferGeometry | null {
+    if (!this.parts.length) return null;
+    const merged = mergeGeometries(this.parts, false);
+    for (const p of this.parts) p.dispose();
+    this.parts = [];
+    return merged;
+  }
 }
 
-function House({ box }: { box: WorldBox }) {
-  const roof = useRoofGeometry();
-  // The front door faces the street (z = 0).
-  const front = box.z > 0 ? -1 : 1;
-  const faceZ = front * (box.hz + 0.03);
-  return (
-    <group position={[box.x, 0, box.z]}>
-      <mesh position={[0, box.hy, 0]} castShadow receiveShadow>
-        <boxGeometry args={[box.hx * 2, box.hy * 2, box.hz * 2]} />
-        <meshStandardMaterial color={box.color ?? "#a9744f"} roughness={0.9} />
-      </mesh>
-      <mesh geometry={roof} position={[0, box.hy * 2 + 1.1, 0]} scale={[box.hx * 2 + 1, 2.2, box.hz * 2 + 1]} castShadow>
-        <meshStandardMaterial color={SNOW_COLOR} roughness={1} />
-      </mesh>
-      <mesh position={[box.hx * 0.55, box.hy * 2 + 1.6, 0]} castShadow>
-        <boxGeometry args={[0.8, 2, 0.8]} />
-        <meshStandardMaterial color="#7a4a3a" />
-      </mesh>
-      <mesh position={[0, 1.05, faceZ]}>
-        <boxGeometry args={[1.1, 2.1, 0.08]} />
-        <meshStandardMaterial color="#3d2b22" />
-      </mesh>
-      {[-0.6, 0.6].map((side) => (
-        <mesh key={side} position={[side * box.hx, 1.9, faceZ]}>
-          <boxGeometry args={[1.5, 1.3, 0.08]} />
-          <meshStandardMaterial color="#ffe9a8" emissive="#ffcf66" emissiveIntensity={0.6} />
-        </mesh>
-      ))}
-      {[-0.6, 0.6].map((side) => (
-        <mesh key={side} position={[side * box.hx, 4.4, faceZ]}>
-          <boxGeometry args={[1.3, 1.2, 0.08]} />
-          <meshStandardMaterial color="#9fb6c9" />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function Fence({ box }: { box: WorldBox }) {
-  return (
-    <group position={[box.x, box.y, box.z]}>
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[box.hx * 2, box.hy * 2, box.hz * 2]} />
-        <meshStandardMaterial color={box.color ?? "#8a6a4a"} roughness={0.9} />
-      </mesh>
-      <mesh position={[0, box.hy + 0.04, 0]}>
-        <boxGeometry args={[box.hx * 2 + 0.06, 0.08, box.hz * 2 + 0.06]} />
-        <meshStandardMaterial color={SNOW_COLOR} />
-      </mesh>
-    </group>
-  );
-}
-
-/** Leafless winter tree: trunk, a few limbs and snow caught in the crown. */
-function BareTree({ box }: { box: WorldBox }) {
-  const top = box.hy * 2;
-  const limbs: [number, number, number][] = [
-    [0.9, 0.5, 0.7],
-    [-0.8, 0.9, -0.5],
-    [0.3, 1.3, -0.9],
-    [-0.5, 0.2, 0.9],
-  ];
-  return (
-    <group position={[box.x, 0, box.z]}>
-      <mesh position={[0, box.hy, 0]} castShadow>
-        <boxGeometry args={[box.hx * 2, top, box.hz * 2]} />
-        <meshStandardMaterial color="#4f4138" roughness={1} />
-      </mesh>
-      {limbs.map(([x, y, z], i) => (
-        <group key={i} position={[x * 0.5, top + y * 0.5, z * 0.5]}>
-          <mesh rotation={[z * 0.6, 0, -x * 0.6]} castShadow>
-            <cylinderGeometry args={[0.07, 0.13, 2.4, 6]} />
-            <meshStandardMaterial color="#4f4138" roughness={1} />
-          </mesh>
-          <mesh position={[x * 0.8, 1.1, z * 0.8]} scale={[1, 0.45, 1]} castShadow>
-            <sphereGeometry args={[0.95, 10, 8]} />
-            <meshStandardMaterial color={SNOW_COLOR} roughness={1} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function makeSignTexture(text: string): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 96px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, 256, 132, 470);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/** Lettering on the two faces of a box that look along Z. */
-function Label({ box }: { box: WorldBox }) {
-  const texture = useMemo(() => makeSignTexture(box.label ?? ""), [box.label]);
-  return (
-    <>
-      {[1, -1].map((side) => (
-        <mesh key={side} position={[0, 0, side * (box.hz + 0.01)]} rotation-y={side === 1 ? 0 : Math.PI}>
-          <planeGeometry args={[box.hx * 2, box.hy * 2]} />
-          <meshBasicMaterial map={texture} transparent />
-        </mesh>
-      ))}
-    </>
-  );
-}
-
-/** Flat-roofed building with snow on top. */
-function Building({ box }: { box: WorldBox }) {
-  return (
-    <group position={[box.x, box.y, box.z]}>
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[box.hx * 2, box.hy * 2, box.hz * 2]} />
-        <meshStandardMaterial color={box.color ?? "#7b3f33"} roughness={0.95} />
-      </mesh>
-      <mesh position={[0, box.hy + 0.12, 0]}>
-        <boxGeometry args={[box.hx * 2 - 0.5, 0.24, box.hz * 2 - 0.5]} />
-        <meshStandardMaterial color={SNOW_COLOR} roughness={1} />
-      </mesh>
-    </group>
-  );
-}
-
-function Tree({ box }: { box: WorldBox }) {
-  const top = box.hy * 2;
-  if (box.variant === "bare") return <BareTree box={box} />;
-  return (
-    <group position={[box.x, 0, box.z]}>
-      <mesh position={[0, box.hy, 0]} castShadow>
-        <boxGeometry args={[box.hx * 2, top, box.hz * 2]} />
-        <meshStandardMaterial color="#5b4636" roughness={1} />
-      </mesh>
-      {[0, 1, 2].map((i) => (
-        <group key={i} position={[0, top - 1.4 + i * 1.25, 0]}>
-          <mesh castShadow>
-            <coneGeometry args={[1.9 - i * 0.45, 1.9, 9]} />
-            <meshStandardMaterial color="#2f5d3a" roughness={1} />
-          </mesh>
-          <mesh position={[0, 0.5, 0]} scale={[0.72, 0.5, 0.72]}>
-            <coneGeometry args={[1.9 - i * 0.45, 1.9, 9]} />
-            <meshStandardMaterial color={SNOW_COLOR} roughness={1} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-/** Deterministic 0..1 values from a box id, so every client draws the same heap. */
+/** Deterministic 0..1 values from a box id, so a building looks the same every visit. */
 function seeded(id: string): () => number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
@@ -191,164 +85,286 @@ function seeded(id: string): () => number {
   };
 }
 
-/** A heap of plowed snow: a broad mound with chunky lumps, a little grey from the road. */
-function SnowPile({ box }: { box: WorldBox }) {
-  const top = box.hy * 2;
-  const lumps = useMemo(() => {
-    const rnd = seeded(box.id);
-    return Array.from({ length: 11 }, () => {
-      // Scatter chunks over the mound's surface so they break up its outline.
-      const u = (rnd() - 0.5) * 1.7;
-      const v = (rnd() - 0.5) * 1.7;
-      const inside = Math.max(0, 1 - (u * u + v * v) / 1.2);
-      return {
-        x: u * box.hx,
-        z: v * box.hz,
-        y: top * Math.sqrt(inside) * 0.92,
-        r: (0.28 + rnd() * 0.34) * Math.min(box.hx, box.hz),
-        squash: 0.6 + rnd() * 0.5,
-        turn: rnd() * 6.28,
-        dirty: rnd() < 0.3,
-      };
-    });
-  }, [box, top]);
-  return (
-    <group position={[box.x, 0, box.z]}>
-      <mesh scale={[box.hx * 1.25, top, box.hz * 1.25]} castShadow receiveShadow>
-        <sphereGeometry args={[1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#f7fafd" roughness={1} />
-      </mesh>
-      {lumps.map((l, i) => (
-        <mesh key={i} position={[l.x, l.y, l.z]} rotation={[l.turn, l.turn * 1.7, 0]} scale={[l.r, l.r * l.squash, l.r]} castShadow>
-          <icosahedronGeometry args={[1, 1]} />
-          <meshStandardMaterial color={l.dirty ? "#dfe4ea" : "#f7fafd"} roughness={1} />
-        </mesh>
-      ))}
-    </group>
-  );
+type Facing = "n" | "s" | "e" | "w";
+
+/** Which wall carries the front door. Hand-built worlds face the street at z = 0. */
+function facingOf(box: WorldBox): Facing | null {
+  const m = /-(n|s|e|w)$/.exec(box.variant ?? "");
+  if (m) return m[1] as Facing;
+  if (box.variant === "wing") return null;
+  return box.z > 0 ? "n" : "s";
 }
 
-/** Street hockey goal: red pipe frame with a white net. */
-function HockeyNet({ box }: { box: WorldBox }) {
-  const w = box.hx * 2;
-  const h = box.hy * 2;
-  const d = box.hz * 2;
-  // The mouth faces +Z for "hockey-net-s", -Z for "hockey-net-n".
-  const face = box.variant === "hockey-net-n" ? -1 : 1;
-  const pipe = <meshStandardMaterial color="#c8322b" roughness={0.5} />;
-  const mesh = <meshStandardMaterial color="#f4f6f8" transparent opacity={0.55} side={THREE.DoubleSide} roughness={1} />;
-  return (
-    <group position={[box.x, 0, box.z]} scale={[1, 1, face]}>
-      {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * (w / 2), h / 2, d / 2]} castShadow>
-          <cylinderGeometry args={[0.035, 0.035, h, 8]} />
-          {pipe}
-        </mesh>
-      ))}
-      <mesh position={[0, h, d / 2]} rotation-z={Math.PI / 2} castShadow>
-        <cylinderGeometry args={[0.035, 0.035, w, 8]} />
-        {pipe}
-      </mesh>
-      <mesh position={[0, 0.035, -d / 2]} rotation-z={Math.PI / 2}>
-        <cylinderGeometry args={[0.035, 0.035, w, 8]} />
-        {pipe}
-      </mesh>
-      {/* Net: a sloped back and two sides. */}
-      <mesh position={[0, h / 2, 0]} rotation-x={Math.atan2(d, h)}>
-        <planeGeometry args={[w, Math.hypot(h, d)]} />
-        {mesh}
-      </mesh>
-      {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * (w / 2), h / 2, 0]} rotation-y={Math.PI / 2} scale={[1, 1, 1]}>
-          <planeGeometry args={[d, h]} />
-          {mesh}
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function Prop({ box }: { box: WorldBox }) {
-  return (
-    <mesh position={[box.x, box.y, box.z]} castShadow receiveShadow>
-      <boxGeometry args={[box.hx * 2, box.hy * 2, box.hz * 2]} />
-      <meshStandardMaterial color={box.color ?? "#888888"} roughness={0.95} />
-      {box.label && <Label box={box} />}
-    </mesh>
-  );
-}
-
-/** Centre-line dashes along a road's long axis, left out where another road crosses. */
-function LaneDashes({ road, others }: { road: Rect; others: Rect[] }) {
-  const alongX = road.maxX - road.minX >= road.maxZ - road.minZ;
-  const from = alongX ? road.minX : road.minZ;
-  const to = alongX ? road.maxX : road.maxZ;
-  const mid = alongX ? (road.minZ + road.maxZ) / 2 : (road.minX + road.maxX) / 2;
-  const dashes: [number, number][] = [];
-  for (let d = from + 5; d < to - 3; d += 7) {
-    const x = alongX ? d : mid;
-    const z = alongX ? mid : d;
-    const crossing = others.some((o) => x > o.minX - 2 && x < o.maxX + 2 && z > o.minZ - 2 && z < o.maxZ + 2);
-    if (!crossing) dashes.push([x, z]);
+/** A thin panel (door, window) on one wall of a box. `along` is metres from the wall's centre. */
+function panel(out: Mesher, box: WorldBox, face: Facing, color: string, along: number, y: number, w: number, h: number): void {
+  const t = 0.08;
+  if (face === "n" || face === "s") {
+    const z = box.z + (face === "s" ? 1 : -1) * (box.hz + 0.03);
+    out.box(color, box.x + along, y, z, w, h, t);
+  } else {
+    const x = box.x + (face === "e" ? 1 : -1) * (box.hx + 0.03);
+    out.box(color, x, y, box.z + along, t, h, w);
   }
-  return (
-    <>
-      {dashes.map(([x, z]) => (
-        <mesh key={`${x},${z}`} position={[x, 0.04, z]} rotation={[-Math.PI / 2, 0, alongX ? 0 : Math.PI / 2]}>
-          <planeGeometry args={[3, 0.18]} />
-          <meshStandardMaterial color="#d8c46a" />
-        </mesh>
-      ))}
-    </>
-  );
 }
 
-function GroundLine({ line }: { line: [number, number, number, number] }) {
-  const [x1, z1, x2, z2] = line;
-  const length = Math.hypot(x2 - x1, z2 - z1);
-  return (
-    <mesh position={[(x1 + x2) / 2, 0.045, (z1 + z2) / 2]} rotation={[-Math.PI / 2, 0, Math.atan2(-(z2 - z1), x2 - x1)]}>
-      <planeGeometry args={[length, 0.12]} />
-      <meshStandardMaterial color="#e8e8e2" />
-    </mesh>
-  );
+function house(solid: Mesher, glow: Mesher, box: WorldBox): void {
+  const h = box.hy * 2;
+  const face = facingOf(box);
+  const garage = box.variant?.startsWith("garage") ?? false;
+  const rise = garage ? 1.1 : 2.2;
+  solid.box(box.color ?? "#a9744f", box.x, box.hy, box.z, box.hx * 2, h, box.hz * 2);
+  solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
+  if (!face) return;
+  const width = face === "n" || face === "s" ? box.hx : box.hz;
+  if (garage) {
+    panel(solid, box, face, "#d9d9d4", 0, 1.05, Math.min(2.6, width * 1.5), 2.1);
+    return;
+  }
+  solid.box("#7a4a3a", box.x + box.hx * 0.55, h + 1.6, box.z, 0.8, 2, 0.8);
+  panel(solid, box, face, "#3d2b22", 0, 1.05, 1.1, 2.1);
+  const rnd = seeded(box.id);
+  for (const side of [-0.6, 0.6]) {
+    // Most families are home on a snow day, but not every window is lit.
+    panel(rnd() < 0.7 ? glow : solid, box, face, "#9fb6c9", side * width, 1.9, Math.min(1.5, width * 0.5), 1.3);
+    if (h >= 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", side * width, Math.min(4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
+  }
 }
 
-/** Static scenery, drawn entirely from the world manifest with placeholder geometry. */
-export function World({ world }: { world: WorldManifest }) {
-  const b = world.bounds;
-  const pad = 80;
+function building(solid: Mesher, glow: Mesher, box: WorldBox): void {
+  const h = box.hy * 2;
+  solid.box(box.color ?? "#7b3f33", box.x, box.y, box.z, box.hx * 2, h, box.hz * 2);
+  solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.12, box.z, box.hx * 2 - 0.5, 0.24, box.hz * 2 - 0.5);
+  // Generated buildings get rows of windows on the street side. Hand-built ones bring their own.
+  const m = /^front-(n|s|e|w)$/.exec(box.variant ?? "");
+  if (!m) return;
+  const face = m[1] as Facing;
+  const width = (face === "n" || face === "s" ? box.hx : box.hz) * 2;
+  const columns = Math.max(1, Math.floor((width - 1.5) / 3.2));
+  const storeys = Math.max(1, Math.floor(h / 3.3));
+  const rnd = seeded(box.id);
+  for (let s = 0; s < storeys; s++) {
+    for (let c = 0; c < columns; c++) {
+      const along = (c - (columns - 1) / 2) * 3.2;
+      if (s === 0 && c === Math.floor(columns / 2)) {
+        panel(solid, box, face, "#2b2f36", along, 1.1, 1.3, 2.2);
+        continue;
+      }
+      panel(rnd() < 0.28 ? glow : solid, box, face, "#93a9b8", along, s * 3.3 + 1.9, 1.7, 1.5);
+    }
+  }
+}
+
+function tree(solid: Mesher, box: WorldBox): void {
+  const top = box.hy * 2;
+  if (box.variant !== "bare") {
+    solid.box("#5b4636", box.x, box.hy, box.z, box.hx * 2, top, box.hz * 2);
+    for (let i = 0; i < 3; i++) {
+      const r = 1.9 - i * 0.45;
+      const y = top - 1.4 + i * 1.25;
+      solid.add(FIR, "#2f5d3a", box.x, y, box.z, r, 1.9, r);
+      solid.add(FIR, SNOW_COLOR, box.x, y + 0.5, box.z, r * 0.72, 0.95, r * 0.72);
+    }
+    return;
+  }
+  solid.box(TRUNK, box.x, box.hy, box.z, box.hx * 2, top, box.hz * 2);
+  const limbs: [number, number, number][] = [
+    [0.9, 0.5, 0.7],
+    [-0.8, 0.9, -0.5],
+    [0.3, 1.3, -0.9],
+    [-0.5, 0.2, 0.9],
+  ];
+  for (const [x, y, z] of limbs) {
+    const lx = box.x + x * 0.5;
+    const ly = top + y * 0.5;
+    const lz = box.z + z * 0.5;
+    solid.add(LIMB, TRUNK, lx, ly, lz, 1, 1, 1, z * 0.6, 0, -x * 0.6);
+    solid.add(SNOW_CLUMP, SNOW_COLOR, lx + x * 0.8, ly + 1.1, lz + z * 0.8, 1, 0.45, 1);
+  }
+}
+
+function fence(solid: Mesher, box: WorldBox): void {
+  solid.box(box.color ?? "#8a6a4a", box.x, box.y, box.z, box.hx * 2, box.hy * 2, box.hz * 2);
+  solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.04, box.z, box.hx * 2 + 0.06, 0.08, box.hz * 2 + 0.06);
+}
+
+// ----------------------------------------------------------------- sections
+
+interface Flat {
+  rect: Rect;
+  y: number;
+  color: string;
+}
+
+interface SectionData extends Rect {
+  key: string;
+  flats: Flat[];
+  /** Centre-line dashes: x, z, and whether the road runs along X. */
+  dashes: [number, number, boolean][];
+  lines: [number, number, number, number][];
+  boxes: WorldBox[];
+  decor: WorldBox[];
+}
+
+const sectionOf = (v: number) => Math.floor(v / SECTION);
+const isSpecial = (b: WorldBox) => b.variant === "snowpile" || (b.variant?.startsWith("hockey-net") ?? false) || Boolean(b.label);
+
+function cutIntoSections(world: WorldManifest): SectionData[] {
+  const map = new Map<string, SectionData>();
+  const at = (x: number, z: number): SectionData => {
+    const ix = sectionOf(x);
+    const iz = sectionOf(z);
+    const key = `${ix},${iz}`;
+    let s = map.get(key);
+    if (!s) {
+      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], dashes: [], lines: [], boxes: [], decor: [] };
+      map.set(key, s);
+    }
+    return s;
+  };
+  // A long street is cut where it crosses from one section into the next.
+  const flat = (r: Rect, y: number, color: string) => {
+    for (let ix = sectionOf(r.minX); ix <= sectionOf(r.maxX - 1e-6); ix++) {
+      for (let iz = sectionOf(r.minZ); iz <= sectionOf(r.maxZ - 1e-6); iz++) {
+        const s = at(ix * SECTION + 1, iz * SECTION + 1);
+        const rect = { minX: Math.max(r.minX, s.minX), maxX: Math.min(r.maxX, s.maxX), minZ: Math.max(r.minZ, s.minZ), maxZ: Math.min(r.maxZ, s.maxZ) };
+        if (rect.maxX > rect.minX && rect.maxZ > rect.minZ) s.flats.push({ rect, y, color });
+      }
+    }
+  };
+  for (const r of world.roads) flat(r, 0.015, "#565b62");
+  for (const r of world.sidewalks) flat(r, 0.025, "#b4bac1");
+  for (const r of world.paved ?? []) flat(r, 0.03, r.color ?? "#4b4f55");
+
+  for (const road of world.roads) {
+    const w = road.maxX - road.minX;
+    const d = road.maxZ - road.minZ;
+    if (Math.max(w, d) < 14 || Math.max(w, d) < Math.min(w, d) * 2) continue; // a corner piece, not a street
+    if (Math.min(w, d) < 7) continue; // side streets have no centre line
+    const alongX = w >= d;
+    const from = alongX ? road.minX : road.minZ;
+    const to = alongX ? road.maxX : road.maxZ;
+    const mid = alongX ? (road.minZ + road.maxZ) / 2 : (road.minX + road.maxX) / 2;
+    const crossing = world.roads.filter((o) => o !== road && o.minX < road.maxX + 2 && o.maxX > road.minX - 2 && o.minZ < road.maxZ + 2 && o.maxZ > road.minZ - 2);
+    for (let t = from + 5; t < to - 3; t += 7) {
+      const x = alongX ? t : mid;
+      const z = alongX ? mid : t;
+      if (crossing.some((o) => x > o.minX - 2 && x < o.maxX + 2 && z > o.minZ - 2 && z < o.maxZ + 2)) continue;
+      at(x, z).dashes.push([x, z, alongX]);
+    }
+  }
+  for (const line of world.lines ?? []) at((line[0] + line[2]) / 2, (line[1] + line[3]) / 2).lines.push(line);
+  for (const b of world.decor ?? []) at(b.x, b.z).decor.push(b);
+  for (const b of world.boxes) if (!isLamp(b)) at(b.x, b.z).boxes.push(b);
+  return [...map.values()];
+}
+
+interface Built {
+  flats: THREE.BufferGeometry | null;
+  solid: THREE.BufferGeometry | null;
+  glow: THREE.BufferGeometry | null;
+}
+
+function buildSection(data: SectionData): Built {
+  const flats = new Mesher();
+  const solid = new Mesher();
+  const glow = new Mesher();
+  for (const f of data.flats) flats.flat(f.color, f.rect, f.y);
+  for (const [x, z, alongX] of data.dashes) flats.add(UNIT_PLANE, "#d8c46a", x, 0.04, z, alongX ? 3 : 0.18, 1, alongX ? 0.18 : 3);
+  for (const [x1, z1, x2, z2] of data.lines) {
+    flats.add(UNIT_PLANE, "#e8e8e2", (x1 + x2) / 2, 0.045, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1), 1, 0.12, 0, Math.atan2(-(z2 - z1), x2 - x1), 0);
+  }
+  for (const b of data.decor) if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
+  for (const b of data.boxes) {
+    if (isSpecial(b)) continue;
+    if (b.kind === "house") house(solid, glow, b);
+    else if (b.kind === "building") building(solid, glow, b);
+    else if (b.kind === "fence") fence(solid, b);
+    else if (b.kind === "tree") tree(solid, b);
+    else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
+  }
+  return { flats: flats.build(), solid: solid.build(), glow: glow.build() };
+}
+
+interface Materials {
+  flat: THREE.Material;
+  solid: THREE.Material;
+  glow: THREE.MeshStandardMaterial;
+}
+
+function Section({ data, materials }: { data: SectionData; materials: Materials }) {
+  const built = useMemo(() => buildSection(data), [data]);
+  useEffect(
+    () => () => {
+      built.flats?.dispose();
+      built.solid?.dispose();
+      built.glow?.dispose();
+    },
+    [built],
+  );
   return (
     <group>
-      <Flat rect={{ minX: b.minX - pad, maxX: b.maxX + pad, minZ: b.minZ - pad, maxZ: b.maxZ + pad }} y={0} color={SNOW_COLOR} />
-      {world.roads.map((r, i) => (
-        <Flat key={i} rect={r} y={0.015 + i * 0.001} color="#565b62" />
-      ))}
-      {world.roads.map((r, i) => (
-        <LaneDashes key={i} road={r} others={world.roads.filter((o) => o !== r)} />
-      ))}
-      {world.sidewalks.map((r, i) => (
-        <Flat key={i} rect={r} y={0.025} color="#b4bac1" />
-      ))}
-      {(world.paved ?? []).map((r, i) => (
-        <Flat key={i} rect={r} y={0.03 + i * 0.001} color={r.color ?? "#4b4f55"} />
-      ))}
-      {(world.lines ?? []).map((line, i) => (
-        <GroundLine key={i} line={line} />
-      ))}
-      {(world.decor ?? []).map((box) => (
-        <Prop key={box.id} box={box} />
-      ))}
-      {world.boxes.map((box) => {
-        if (box.kind === "house") return <House key={box.id} box={box} />;
-        if (box.kind === "building") return <Building key={box.id} box={box} />;
-        if (box.kind === "fence") return <Fence key={box.id} box={box} />;
-        if (box.kind === "tree") return <Tree key={box.id} box={box} />;
+      {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
+      {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
+      {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
+      {[...data.boxes, ...data.decor].filter(isSpecial).map((box) => {
         if (box.variant === "snowpile") return <SnowPile key={box.id} box={box} />;
         if (box.variant?.startsWith("hockey-net")) return <HockeyNet key={box.id} box={box} />;
-        if (isLamp(box)) return null; // drawn by <Lamps>
         return <Prop key={box.id} box={box} />;
       })}
+    </group>
+  );
+}
+
+function distanceTo(r: Rect, x: number, z: number): number {
+  return Math.hypot(Math.max(r.minX - x, 0, x - r.maxX), Math.max(r.minZ - z, 0, z - r.maxZ));
+}
+
+/**
+ * Static scenery, drawn from the world manifest with placeholder geometry.
+ * Sections are built as the player comes near and dropped once they are far behind.
+ */
+export function World({ game }: { game: Game }) {
+  const world = game.world;
+  const sections = useMemo(() => cutIntoSections(world), [world]);
+  const [active, setActive] = useState<SectionData[]>([]);
+  const activeKeys = useRef("");
+  const nextCheck = useRef(0);
+
+  const materials = useMemo<Materials>(
+    () => ({
+      flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
+      solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
+      glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 }),
+    }),
+    [],
+  );
+  useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials]);
+
+  useFrame(({ clock }) => {
+    // Lit windows: a soft glow by day, bright after dark.
+    materials.glow.emissiveIntensity = 0.45 + 1.5 * daylight.night;
+    if (clock.elapsedTime < nextCheck.current) return;
+    nextCheck.current = clock.elapsedTime + 0.3;
+    const p = game.selfPos;
+    const held = new Set(activeKeys.current.split("|"));
+    const next = sections.filter((s) => distanceTo(s, p.x, p.z) < (held.has(s.key) ? KEEP_RADIUS : LOAD_RADIUS));
+    const keys = next.map((s) => s.key).join("|");
+    if (keys === activeKeys.current) return;
+    activeKeys.current = keys;
+    setActive(next);
+  });
+
+  const b = world.bounds;
+  const pad = 120;
+  return (
+    <group>
+      <mesh position={[(b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2]} rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[b.maxX - b.minX + pad * 2, b.maxZ - b.minZ + pad * 2]} />
+        <meshStandardMaterial color={SNOW_COLOR} roughness={1} />
+      </mesh>
+      {active.map((s) => (
+        <Section key={s.key} data={s} materials={materials} />
+      ))}
     </group>
   );
 }

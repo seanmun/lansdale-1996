@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { WorldBox } from "@lansdale/shared";
@@ -10,6 +10,8 @@ const SODIUM = "#ffb057";
 const ARM = 1.7;
 /** Real lights are expensive, so only the lamps nearest the player get one. */
 const REAL_LIGHTS = 5;
+/** Lamps further away than this are not drawn at all. */
+const DRAW_RADIUS = 190;
 
 export const isLamp = (box: WorldBox) => box.variant?.startsWith("lamp") ?? false;
 
@@ -49,6 +51,8 @@ export function Lamps({ game }: { game: Game }) {
   const spots = useMemo(() => game.world.boxes.filter(isLamp).map(spot), [game.world]);
   const lights = useRef<(THREE.PointLight | null)[]>([]);
   const order = useRef<LampSpot[]>([]);
+  const [near, setNear] = useState<LampSpot[]>([]);
+  const nearKey = useRef("");
   const nextSort = useRef(0);
 
   const mats = useMemo(() => {
@@ -95,7 +99,13 @@ export function Lamps({ game }: { game: Game }) {
     if (clock.elapsedTime >= nextSort.current) {
       nextSort.current = clock.elapsedTime + 0.5;
       const p = game.selfPos;
-      order.current = [...spots].sort((a, b) => Math.hypot(a.hx - p.x, a.hz - p.z) - Math.hypot(b.hx - p.x, b.hz - p.z));
+      const close = spots.filter((s) => Math.hypot(s.hx - p.x, s.hz - p.z) < DRAW_RADIUS);
+      order.current = [...close].sort((a, b) => Math.hypot(a.hx - p.x, a.hz - p.z) - Math.hypot(b.hx - p.x, b.hz - p.z));
+      const key = close.map((s) => s.box.id).join("|");
+      if (key !== nearKey.current) {
+        nearKey.current = key;
+        setNear(close);
+      }
     }
     for (let i = 0; i < REAL_LIGHTS; i++) {
       const light = lights.current[i];
@@ -110,7 +120,7 @@ export function Lamps({ game }: { game: Game }) {
 
   return (
     <group>
-      {spots.map((s) => {
+      {near.map((s) => {
         const top = s.box.hy * 2;
         const armed = s.dx !== 0 || s.dz !== 0;
         return (

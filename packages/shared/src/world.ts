@@ -1,4 +1,5 @@
 import { MAX_PLAYERS, PLAYER } from "./constants";
+import { groundAt } from "./spatial";
 
 export interface Rect {
   minX: number;
@@ -28,6 +29,11 @@ export interface WorldBox {
   label?: string;
 }
 
+/** A stretch of street. The name is shown to the player and never used by the simulation. */
+export interface RoadRect extends Rect {
+  name?: string;
+}
+
 export interface PavedRect extends Rect {
   color?: string;
 }
@@ -44,8 +50,10 @@ export interface WorldManifest {
   name: string;
   version: number;
   bounds: Rect;
+  /** Compass bearing, in degrees, that -Z points along. 0 (the default) means -Z is north. */
+  gridBearing?: number;
   /** Cleared road surface: no snow to collect. */
-  roads: Rect[];
+  roads: RoadRect[];
   /** Shovelled sidewalks: no snow to collect. */
   sidewalks: Rect[];
   /** Other cleared ground: parking lots, alleys, driveways. No snow to collect. */
@@ -65,9 +73,7 @@ export function inRect(r: Rect, x: number, z: number): boolean {
 }
 
 export function isOnSnow(world: WorldManifest, x: number, z: number): boolean {
-  for (const r of world.roads) if (inRect(r, x, z)) return false;
-  for (const r of world.sidewalks) if (inRect(r, x, z)) return false;
-  for (const r of world.paved ?? []) if (inRect(r, x, z)) return false;
+  for (const r of groundAt(world, x, z)) if (inRect(r, x, z)) return false;
   return inRect(world.bounds, x, z);
 }
 

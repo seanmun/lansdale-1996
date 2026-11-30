@@ -20,7 +20,7 @@ test("the bank block loads with the character model", async ({ browser }) => {
   };
   const p1 = await open("Sean");
   const p2 = await open("Friend");
-  await expect(p1.locator(".tag").first()).toHaveText("The bank");
+  await expect(p1.locator(".tag").first()).toHaveText("Lansdale");
   await expect(p1.getByTestId("roster").locator("li")).toHaveCount(2);
 
   // The character model is a large download; wait until it is on screen.

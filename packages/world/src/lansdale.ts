@@ -1,0 +1,73 @@
+import type { PavedRect, Rect, RoadRect, WorldBox, WorldManifest } from "@lansdale/shared";
+import { lansdaleGenerated as town } from "./lansdaleGenerated";
+import { pncBlock } from "./pncBlock";
+
+/**
+ * The neighbourhood: Broad St, Main St, Lansdale Ave and 7th St, with the bank
+ * at the origin.
+ *
+ * Streets and building outlines are generated from open map data as it is
+ * today (see tools/neighborhood); corrections toward 1996 go in
+ * tools/neighborhood/edits.json. The bank, its parking lot and what stands in
+ * the lot are the hand-built pieces from the `pnc-block` world, in the same
+ * coordinates.
+ *
+ * -Z runs up Broad St (compass bearing 37 degrees) and +X runs out toward
+ * Lansdale Ave, so the town's grid lines up with the game's axes.
+ */
+
+const rect = ([minX, maxX, minZ, maxZ]: readonly [number, number, number, number]): Rect => ({ minX, maxX, minZ, maxZ });
+
+function box(id: string, kind: WorldBox["kind"], r: Rect, height: number, extra: Partial<WorldBox> = {}): WorldBox {
+  return {
+    id,
+    kind,
+    x: (r.minX + r.maxX) / 2,
+    y: height / 2,
+    z: (r.minZ + r.maxZ) / 2,
+    hx: (r.maxX - r.minX) / 2,
+    hy: height / 2,
+    hz: (r.maxZ - r.minZ) / 2,
+    ...extra,
+  };
+}
+
+// Hand-built: the bank, the lot's snow heaps, hockey nets, hedge and lamps.
+const HAND_BUILT = /^(bank|lot-|hockey-net|lamp-lot)/;
+const bankBoxes = pncBlock.boxes
+  .filter((b) => HAND_BUILT.test(b.id))
+  // The sign stood behind the bank in the sketch; here it faces Broad St by the lot.
+  .map((b) => (b.id.startsWith("bank-sign") ? { ...b, x: b.x - 30, z: b.z + 21.6 } : b));
+
+const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label]) =>
+  box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, variant, ...(label ? { label } : {}) }),
+);
+const lamps = town.lamps.map(([x, z, variant], i) =>
+  box(`lamp-${i + 1}`, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, 6.5, { variant }),
+);
+const trees = town.trees.map(([x, z, height], i) =>
+  box(`tree-${i + 1}`, "tree", { minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 }, height, { variant: "bare" }),
+);
+
+const roads: RoadRect[] = town.roads.map(([minX, maxX, minZ, maxZ, name]) => ({ minX, maxX, minZ, maxZ, ...(name ? { name } : {}) }));
+const alleys: PavedRect[] = town.alleys.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ, color: "#77736c" }));
+
+export const lansdale: WorldManifest = {
+  id: "lansdale",
+  name: "Lansdale",
+  version: 1,
+  bounds: town.bounds,
+  gridBearing: town.gridBearing,
+  roads,
+  sidewalks: [
+    ...town.sidewalks.map(rect),
+    rect([7.5, 38.5, 0.5, 2.5]), // walk along the bank's lot-side wall
+  ],
+  // Alleys first, so the lot is drawn over the sidewalk it opens onto.
+  paved: [...alleys, ...(pncBlock.paved ?? []).slice(0, 2)],
+  lines: pncBlock.lines ?? [],
+  boxes: [...bankBoxes, ...buildings, ...lamps, ...trees],
+  decor: pncBlock.decor ?? [],
+  spawns: pncBlock.spawns,
+  carRoute: town.carRoute,
+};

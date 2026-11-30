@@ -1,4 +1,5 @@
 import { PLAYER } from "./constants";
+import { boxesAt } from "./spatial";
 import type { WorldManifest } from "./world";
 
 export interface PlayerSimState {
@@ -59,8 +60,10 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   let nz = s.z + (-cos * mz - sin * mx) * speed * dt;
 
   const r = PLAYER.radius;
+  // Everything the player could touch this step; one step moves well under a meter.
+  const near = boxesAt(world, s.x, s.z);
   for (let pass = 0; pass < 2; pass++) {
-    for (const b of world.boxes) {
+    for (const b of near) {
       const top = b.y + b.hy;
       const bottom = b.y - b.hy;
       if (s.y >= top - TOP_EPS || s.y + PLAYER.height <= bottom) continue;
@@ -98,7 +101,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   // Highest surface under the player: the ground, or a box top they are above.
   let floor = 0;
   const sr = r * SUPPORT;
-  for (const b of world.boxes) {
+  for (const b of near) {
     const top = b.y + b.hy;
     if (top <= floor || s.y < top - TOP_EPS) continue;
     const px = clamp(nx, b.x - b.hx, b.x + b.hx);

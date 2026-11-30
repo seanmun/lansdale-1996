@@ -1,16 +1,18 @@
 import type { WorldManifest } from "@lansdale/shared";
+import { lansdale } from "./lansdale";
 import { pncBlock } from "./pncBlock";
 import { testStreet } from "./testStreet";
 
-export { pncBlock, testStreet };
+export { lansdale, pncBlock, testStreet };
 
 /** Versioned world manifests by id. Server and client must load the same one. */
 export const worlds: Record<string, WorldManifest> = {
+  [lansdale.id]: lansdale,
   [pncBlock.id]: pncBlock,
   [testStreet.id]: testStreet,
 };
 
-export const DEFAULT_WORLD_ID = pncBlock.id;
+export const DEFAULT_WORLD_ID = lansdale.id;
 
 export function hasWorld(id: unknown): id is string {
   return typeof id === "string" && Object.hasOwn(worlds, id);

@@ -40,6 +40,17 @@ Leaving the room code empty starts a new room with a generated code; the "Copy i
 
 Browsers pause tabs that are not visible, so put the windows side by side to watch them all move.
 
+## The neighbourhood
+
+The default world is the part of Lansdale bounded by Broad St, Main St, Lansdale Ave and 7th St, generated from open map data with the bank where it really stands. Buildings are plain boxes for now, and the layout is today's, not yet 1996's.
+
+- `docs/neighborhood-map.svg` is a numbered map of every building.
+- In the game, the top-right corner shows the street you are on and the number of the nearest building.
+- Add `?at=fairview` (the start of any street name) to the address to start there instead of at the bank.
+- Corrections toward 1996 go in `tools/neighborhood/edits.json`; see `tools/neighborhood/README.md`.
+
+Map data: (c) OpenStreetMap contributors (ODbL) and Overture Maps Foundation (Esri Community Maps, Microsoft, USGS).
+
 ## Controls
 
 | Action | Default |

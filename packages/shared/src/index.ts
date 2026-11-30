@@ -1,5 +1,6 @@
 export * from "./constants";
 export * from "./world";
+export * from "./spatial";
 export * from "./physics";
 export * from "./car";
 export * from "./snowball";

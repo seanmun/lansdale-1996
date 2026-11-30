@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import type { Game } from "../game/Game";
 import { parseClock, skyDate, sunVector } from "../game/sun";
 
 /** Shared with anything that reacts to the time of day (street lamps, windows). */
@@ -36,7 +37,9 @@ const SUN_HIGH = new THREE.Color("#ffffff");
 const MOON = new THREE.Color("#a9bcff");
 
 /** Sky colour, fog, sun and moon, driven by the real position of the sun over Lansdale. */
-export function DayNight() {
+export function DayNight({ game }: { game: Game }) {
+  /** Where the light sits relative to the player it follows. */
+  const offset = useMemo(() => new THREE.Vector3(35, 50, 25), []);
   const scene = useThree((s) => s.scene);
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const sun = useRef<THREE.DirectionalLight>(null!);
@@ -54,6 +57,11 @@ export function DayNight() {
   }, [scene, sky, fog]);
 
   useFrame(({ clock }) => {
+    // The shadow-casting light follows the player, so shadows work anywhere in town.
+    const p = game.selfPos;
+    sun.current.target.position.set(p.x, 0, p.z);
+    sun.current.target.updateMatrixWorld();
+    sun.current.position.set(p.x + offset.x, offset.y, p.z + offset.z);
     if (clock.elapsedTime < nextUpdate.current) return;
     nextUpdate.current = clock.elapsedTime + 2; // the sun moves slowly
 
@@ -74,13 +82,16 @@ export function DayNight() {
 
     const light = sun.current;
     if (el > -2) {
-      // +X is east, +Z is south.
-      light.position.set(s.east, Math.max(0.08, s.up), -s.north).normalize().multiplyScalar(70);
+      // -Z points along the world's grid bearing (0 = north), +X a quarter turn clockwise from it.
+      const bearing = ((game.world.gridBearing ?? 0) * Math.PI) / 180;
+      const x = s.east * Math.cos(bearing) - s.north * Math.sin(bearing);
+      const z = -(s.east * Math.sin(bearing) + s.north * Math.cos(bearing));
+      offset.set(x, Math.max(0.08, s.up), z).normalize().multiplyScalar(70);
       light.color.copy(SUN_LOW).lerp(SUN_HIGH, smooth(0, 22, el));
       light.intensity = 1.5 * smooth(-2, 9, el);
     } else {
       // Moonlight keeps the snow readable at night.
-      light.position.set(-25, 55, 30);
+      offset.set(-25, 55, 30);
       light.color.copy(MOON);
       light.intensity = 0.55 * smooth(-2, -8, el);
     }

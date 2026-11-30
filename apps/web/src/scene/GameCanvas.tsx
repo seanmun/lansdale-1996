@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { WorldBox } from "@lansdale/shared";
+import { boxesIn, type WorldBox } from "@lansdale/shared";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
@@ -75,7 +75,10 @@ function Driver({ game }: { game: Game }) {
     const ty = p.y + 1.6;
     const tz = p.z - Math.sin(yaw) * SHOULDER;
     // Pull in quickly when a wall is in the way; ease back out when it clears.
-    const clear = clearDistance(game.world.boxes, p.x, ty, p.z, bx, by, bz, game.input.distance);
+    // Only boxes the camera's line could reach.
+    const reach = game.input.distance + 1;
+    const nearby = boxesIn(game.world, p.x - reach, p.x + reach, p.z - reach, p.z + reach);
+    const clear = clearDistance(nearby, p.x, ty, p.z, bx, by, bz, game.input.distance);
     dist.current = clear < dist.current ? clear : dist.current + (clear - dist.current) * (1 - Math.exp(-dt * 6));
     const d = dist.current;
     camera.position.set(tx + bx * d, Math.max(0.35, ty + by * d), tz + bz * d);
@@ -98,10 +101,10 @@ function Avatars({ game }: { game: Game }) {
 export function GameCanvas({ game }: { game: Game }) {
   return (
     <Canvas shadows flat dpr={[1, 1.75]} camera={{ fov: 62, near: 0.1, far: 320 }}>
-      <DayNight />
+      <DayNight game={game} />
       {/* Driver is first so every other component reads this frame's positions. */}
       <Driver game={game} />
-      <World world={game.world} />
+      <World game={game} />
       <Lamps game={game} />
       <Car game={game} />
       <Avatars game={game} />

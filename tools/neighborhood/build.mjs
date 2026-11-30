@@ -1,0 +1,573 @@
+// Builds the Lansdale neighbourhood world from open map data.
+//
+//   node tools/neighborhood/build.mjs
+//
+// Reads   tools/neighborhood/data/streets.json    (OpenStreetMap)
+//         tools/neighborhood/data/buildings.json  (Overture Maps)
+//         tools/neighborhood/edits.json           (hand corrections toward 1996)
+// Writes  packages/world/src/lansdaleGenerated.ts
+//         docs/neighborhood-map.svg               (numbered map for review)
+//
+// The game only collides with axis-aligned boxes, so the town grid is turned to
+// line up with the game axes: Broad St runs along Z and the numbered streets
+// along X. -Z is "up Broad" (compass bearing 37 degrees), +X is toward Lansdale Ave.
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../..");
+const read = (p) => JSON.parse(readFileSync(join(here, p), "utf8"));
+const streets = read("data/streets.json");
+const buildingData = read("data/buildings.json");
+const edits = read("edits.json");
+
+// ---------------------------------------------------------------- projection
+const LAT0 = 40.2415; // Broad and Main
+const LON0 = -75.2837;
+const BEARING = 37; // compass bearing of N Broad St, which becomes -Z
+const B = (BEARING * Math.PI) / 180;
+
+function toGrid(lat, lon) {
+  const e = (lon - LON0) * 111320 * Math.cos((LAT0 * Math.PI) / 180);
+  const n = (lat - LAT0) * 110950;
+  return { x: -n * Math.sin(B) + e * Math.cos(B), z: -(n * Math.cos(B) + e * Math.sin(B)) };
+}
+
+// The numbered streets are about a degree off square to Broad. A slight shear
+// makes both families of street axis-aligned; the distortion is around 2%.
+function fitSlope(name) {
+  const pts = streets.ways.filter((w) => w.name === name).flatMap((w) => w.pts.map(([la, lo]) => toGrid(la, lo)));
+  const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+  const mz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+  let a = 0;
+  let b = 0;
+  for (const p of pts) {
+    a += (p.x - mx) * (p.z - mz);
+    b += (p.x - mx) ** 2;
+  }
+  return a / b;
+}
+const SHEAR = -(fitSlope("East 4th Street") + fitSlope("East 3rd Street") + fitSlope("East 7th Street")) / 3;
+
+// The hand-built bank keeps its own coordinates (bank wall facing the lot at
+// z = 0.5, bank centred on x = 23), so the whole town is shifted to fit it.
+const BANK_GRID = { x: 22.3, z: -210 }; // rough position, used only to pick the footprint
+let OFF = { x: 0, z: 0 };
+const pre = (lat, lon) => {
+  const g = toGrid(lat, lon);
+  return { x: g.x, z: g.z + SHEAR * g.x };
+};
+const toGame = (lat, lon) => {
+  const p = pre(lat, lon);
+  return { x: p.x + OFF.x, z: p.z + OFF.z };
+};
+{
+  let best = null;
+  for (const b of buildingData.buildings) {
+    const pts = b.ring.map(([la, lo]) => pre(la, lo));
+    const bb = bbox(pts);
+    const cx = (bb.minX + bb.maxX) / 2;
+    const cz = (bb.minZ + bb.maxZ) / 2;
+    const d = Math.hypot(cx - BANK_GRID.x, cz - (BANK_GRID.z + SHEAR * BANK_GRID.x));
+    if (!best || d < best.d) best = { d, bb, cx };
+  }
+  OFF = { x: 23 - best.cx, z: 0.5 - best.bb.maxZ };
+}
+
+// The bank, its lot and the walk between them are hand-built; nothing generated goes here.
+const BANK_ZONE = { minX: 5.6, maxX: 41, minZ: -12.5, maxZ: 21 };
+
+// -------------------------------------------------------------------- helpers
+function bbox(pts) {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z);
+    maxZ = Math.max(maxZ, p.z);
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+const overlap = (a, b, pad = 0) => a.minX < b.maxX + pad && a.maxX > b.minX - pad && a.minZ < b.maxZ + pad && a.maxZ > b.minZ - pad;
+const inside = (r, x, z, pad = 0) => x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad;
+const r1 = (v) => Math.round(v * 10) / 10;
+function rng(seed) {
+  let h = 2166136261 ^ seed;
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+const shortName = (n) =>
+  n
+    .replace(/^North /, "N ").replace(/^South /, "S ").replace(/^East /, "E ").replace(/^West /, "W ")
+    .replace(/ Street$/, " St").replace(/ Avenue$/, " Ave").replace(/ Drive$/, " Dr").replace(/ Road$/, " Rd")
+    .replace(/ Court$/, " Ct").replace(/ Alley$/, " Aly").replace(/ Boulevard$/, " Blvd").replace(/ Lane$/, " Ln");
+
+// --------------------------------------------------------------------- bounds
+// The neighbourhood: Broad, Main, Lansdale Ave and 7th, plus the far side of each.
+function streetExtent(name) {
+  return bbox(streets.ways.filter((w) => w.name === name).flatMap((w) => w.pts.map(([la, lo]) => toGame(la, lo))));
+}
+const broad = streetExtent("North Broad Street");
+const main = streetExtent("East Main Street");
+const seventh = streetExtent("East 7th Street");
+// Lansdale Ave carries on well past the neighbourhood, so take where most of it runs.
+const lansdaleAveX = (() => {
+  const xs = streets.ways
+    .filter((w) => w.name === "Lansdale Avenue")
+    .flatMap((w) => w.pts.map(([la, lo]) => toGame(la, lo)))
+    .filter((p) => p.z > seventh.minZ && p.z < main.maxZ)
+    .map((p) => p.x)
+    .sort((p, q) => p - q);
+  return xs[Math.floor(xs.length * 0.9)];
+})();
+const MARGIN = 42;
+const bounds = {
+  minX: Math.floor((broad.minX + broad.maxX) / 2 - MARGIN),
+  maxX: Math.ceil(lansdaleAveX + MARGIN + 6),
+  minZ: Math.floor(seventh.minZ - MARGIN),
+  maxZ: Math.ceil(Math.max(main.maxZ, 0) + MARGIN),
+};
+const clip = (r) => ({
+  ...r,
+  minX: Math.max(r.minX, bounds.minX),
+  maxX: Math.min(r.maxX, bounds.maxX),
+  minZ: Math.max(r.minZ, bounds.minZ),
+  maxZ: Math.min(r.maxZ, bounds.maxZ),
+});
+const valid = (r) => r.maxX - r.minX > 0.3 && r.maxZ - r.minZ > 0.3;
+
+// ---------------------------------------------------------------------- roads
+const ROAD_HALF = { primary: 3.75, secondary: 3.75, tertiary: 3.25, residential: 3.25, unclassified: 3.25 };
+const ALLEY_HALF = 1.7;
+const roads = []; // { ...rect, name, axis, hw }
+const alleys = [];
+
+/** Turn a polyline into axis-aligned rectangles: long runs where it follows an axis, small squares where it does not. */
+function wayRects(pts, hw) {
+  const out = [];
+  let run = null;
+  const flush = () => {
+    if (!run) return;
+    const p = run.perp / run.len;
+    out.push(
+      run.axis === "x"
+        ? { minX: run.a0 - hw, maxX: run.a1 + hw, minZ: p - hw, maxZ: p + hw, axis: "x" }
+        : { minX: p - hw, maxX: p + hw, minZ: run.a0 - hw, maxZ: run.a1 + hw, axis: "z" },
+    );
+    run = null;
+  };
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[i + 1];
+    const dx = q.x - p.x;
+    const dz = q.z - p.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) continue;
+    const ang = Math.atan2(Math.abs(dz), Math.abs(dx));
+    const axis = ang < 0.2 ? "x" : ang > Math.PI / 2 - 0.2 ? "z" : null;
+    if (!axis) {
+      flush();
+      const steps = Math.max(1, Math.ceil(len / (hw * 1.1)));
+      for (let s = 0; s <= steps; s++) {
+        const x = p.x + (dx * s) / steps;
+        const z = p.z + (dz * s) / steps;
+        out.push({ minX: x - hw, maxX: x + hw, minZ: z - hw, maxZ: z + hw, axis: null });
+      }
+      continue;
+    }
+    const perp = axis === "x" ? (p.z + q.z) / 2 : (p.x + q.x) / 2;
+    const a = axis === "x" ? [p.x, q.x] : [p.z, q.z];
+    if (run && run.axis === axis && Math.abs(perp - run.perp / run.len) < 1.1) {
+      run.a0 = Math.min(run.a0, ...a);
+      run.a1 = Math.max(run.a1, ...a);
+      run.perp += perp * len;
+      run.len += len;
+    } else {
+      flush();
+      run = { axis, a0: Math.min(...a), a1: Math.max(...a), perp: perp * len, len };
+    }
+  }
+  flush();
+  return out;
+}
+
+const wayLength = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.z - pts[i].z), 0);
+for (const w of streets.ways) {
+  const pts = w.pts.map(([la, lo]) => toGame(la, lo));
+  if (ROAD_HALF[w.highway]) {
+    const hw = ROAD_HALF[w.highway];
+    for (const r of wayRects(pts, hw)) {
+      const c = clip(r);
+      if (valid(c)) roads.push({ ...c, name: w.name ? shortName(w.name) : undefined, hw });
+    }
+  } else if (w.highway === "service" && (w.service === "alley" || w.name || (!w.service && wayLength(pts) > 60))) {
+    for (const r of wayRects(pts, ALLEY_HALF)) {
+      const c = clip(r);
+      if (valid(c) && !overlap(c, BANK_ZONE)) alleys.push({ ...c, name: w.name ? shortName(w.name) : undefined });
+    }
+  }
+}
+
+// Join pieces of the same street that line up end to end, so a street is a few long rectangles.
+function mergeRuns(list) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    outer: for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (!a.axis || a.axis !== b.axis || a.name !== b.name || a.hw !== b.hw) continue;
+        const sameLine = a.axis === "x" ? Math.abs(a.minZ - b.minZ) < 0.6 : Math.abs(a.minX - b.minX) < 0.6;
+        const touch = a.axis === "x" ? a.minX <= b.maxX + 0.5 && b.minX <= a.maxX + 0.5 : a.minZ <= b.maxZ + 0.5 && b.minZ <= a.maxZ + 0.5;
+        if (!sameLine || !touch) continue;
+        list[i] = { ...a, minX: Math.min(a.minX, b.minX), maxX: Math.max(a.maxX, b.maxX), minZ: Math.min(a.minZ, b.minZ), maxZ: Math.max(a.maxZ, b.maxZ) };
+        if (a.axis === "x") Object.assign(list[i], { minZ: a.minZ, maxZ: a.maxZ });
+        else Object.assign(list[i], { minX: a.minX, maxX: a.maxX });
+        list.splice(j, 1);
+        changed = true;
+        break outer;
+      }
+    }
+  }
+}
+mergeRuns(roads);
+
+// ------------------------------------------------------------------ sidewalks
+const SIDEWALK = 2;
+/** Remove the parts of a strip that other rectangles cover, cutting along its long axis. */
+function cutStrip(strip, axis, cutters) {
+  let spans = axis === "x" ? [[strip.minX, strip.maxX]] : [[strip.minZ, strip.maxZ]];
+  for (const c of cutters) {
+    if (!overlap(strip, c)) continue;
+    const [c0, c1] = axis === "x" ? [c.minX, c.maxX] : [c.minZ, c.maxZ];
+    spans = spans.flatMap(([a, b]) => {
+      if (c1 <= a || c0 >= b) return [[a, b]];
+      const out = [];
+      if (c0 > a) out.push([a, c0]);
+      if (c1 < b) out.push([c1, b]);
+      return out;
+    });
+  }
+  return spans
+    .filter(([a, b]) => b - a > 0.5)
+    .map(([a, b]) => (axis === "x" ? { ...strip, minX: a, maxX: b } : { ...strip, minZ: a, maxZ: b }));
+}
+const sidewalks = [];
+const cutters = [...roads, ...alleys];
+for (const r of roads) {
+  if (!r.axis) continue;
+  for (const side of [-1, 1]) {
+    const strip =
+      r.axis === "x"
+        ? { minX: r.minX, maxX: r.maxX, minZ: side < 0 ? r.minZ - SIDEWALK : r.maxZ, maxZ: side < 0 ? r.minZ : r.maxZ + SIDEWALK }
+        : { minZ: r.minZ, maxZ: r.maxZ, minX: side < 0 ? r.minX - SIDEWALK : r.maxX, maxX: side < 0 ? r.minX : r.maxX + SIDEWALK };
+    for (const s of cutStrip(clip(strip), r.axis, cutters)) if (valid(s)) sidewalks.push(s);
+  }
+}
+
+// ------------------------------------------------------------------ buildings
+function area(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[(i + 1) % pts.length];
+    a += p.x * q.z - q.x * p.z;
+  }
+  return Math.abs(a) / 2;
+}
+function pointInPoly(pts, x, z) {
+  let inPoly = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i];
+    const b = pts[j];
+    if (a.z > z !== b.z > z && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inPoly = !inPoly;
+  }
+  return inPoly;
+}
+/** Cover an L- or U-shaped footprint with a few rectangles (largest first). */
+function decompose(pts, bb) {
+  const CELL = 1;
+  const nx = Math.ceil((bb.maxX - bb.minX) / CELL);
+  const nz = Math.ceil((bb.maxZ - bb.minZ) / CELL);
+  const grid = [];
+  let filled = 0;
+  for (let j = 0; j < nz; j++) {
+    const row = [];
+    for (let i = 0; i < nx; i++) {
+      const v = pointInPoly(pts, bb.minX + (i + 0.5) * CELL, bb.minZ + (j + 0.5) * CELL);
+      row.push(v);
+      if (v) filled++;
+    }
+    grid.push(row);
+  }
+  const out = [];
+  let covered = 0;
+  while (out.length < 5 && covered < filled * 0.93) {
+    // Largest rectangle of filled cells, by the row-histogram method.
+    const heights = new Array(nx).fill(0);
+    let best = null;
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) heights[i] = grid[j][i] ? heights[i] + 1 : 0;
+      const stack = [];
+      for (let i = 0; i <= nx; i++) {
+        const h = i < nx ? heights[i] : 0;
+        let start = i;
+        while (stack.length && stack[stack.length - 1][1] >= h) {
+          const [s, sh] = stack.pop();
+          const a = sh * (i - s);
+          if (!best || a > best.a) best = { a, i0: s, i1: i, j0: j - sh + 1, j1: j + 1 };
+          start = s;
+        }
+        stack.push([start, h]);
+      }
+    }
+    if (!best || best.a < 6) break;
+    for (let j = best.j0; j < best.j1; j++) for (let i = best.i0; i < best.i1; i++) grid[j][i] = false;
+    covered += best.a;
+    out.push({ minX: bb.minX + best.i0 * CELL, maxX: bb.minX + best.i1 * CELL, minZ: bb.minZ + best.j0 * CELL, maxZ: bb.minZ + best.j1 * CELL });
+  }
+  return out;
+}
+
+const SIDING = ["#e8e4d8", "#d8d3c4", "#cfd6d9", "#b9a48c", "#a9825a", "#c9c2a0", "#9aa894", "#b7b0bf", "#d9c7a3", "#8f9aa6", "#c2a58f", "#e3dcc9"];
+const BRICK = ["#7b3f33", "#8a4a3a", "#6f4034", "#93573f", "#77564a"];
+const BLOCK = ["#8d8a9c", "#9a968c", "#7f8588", "#a39a8a"];
+
+const footprints = [];
+for (const b of buildingData.buildings) {
+  const pts = b.ring.map(([la, lo]) => toGame(la, lo));
+  const bb = bbox(pts);
+  if (bb.minX < bounds.minX + 1 || bb.maxX > bounds.maxX - 1 || bb.minZ < bounds.minZ + 1 || bb.maxZ > bounds.maxZ - 1) continue;
+  if (overlap(bb, BANK_ZONE)) continue;
+  const a = area(pts);
+  if (a < 7) continue;
+  footprints.push({ pts, bb, a, h: b.h, cx: (bb.minX + bb.maxX) / 2, cz: (bb.minZ + bb.maxZ) / 2 });
+}
+// Numbered in reading order of 100 m rows, so neighbours have nearby numbers and the numbers stay put.
+footprints.sort((p, q) => Math.floor(p.cz / 100) - Math.floor(q.cz / 100) || p.cx - q.cx || p.cz - q.cz);
+
+function frontOf(rect) {
+  const cx = (rect.minX + rect.maxX) / 2;
+  const cz = (rect.minZ + rect.maxZ) / 2;
+  let best = null;
+  for (const r of roads) {
+    const dx = Math.max(r.minX - cx, 0, cx - r.maxX);
+    const dz = Math.max(r.minZ - cz, 0, cz - r.maxZ);
+    const d = Math.hypot(dx, dz);
+    if (best && d >= best.d) continue;
+    const dir = Math.abs(dx) > Math.abs(dz) ? (cx < r.minX ? "e" : "w") : cz < r.minZ ? "s" : "n";
+    best = { d, dir };
+  }
+  return best ? best.dir : "s";
+}
+
+const buildings = []; // { id, n, kind, rect, h, color, variant }
+const removed = new Set(edits.remove ?? []);
+footprints.forEach((f, index) => {
+  const n = index + 1;
+  const id = `b${String(n).padStart(4, "0")}`;
+  if (removed.has(id)) return;
+  const set = (edits.set ?? {})[id] ?? {};
+  const rnd = rng(n * 7919);
+  const bbArea = (f.bb.maxX - f.bb.minX) * (f.bb.maxZ - f.bb.minZ);
+  let rects;
+  if (f.a / bbArea >= 0.78) {
+    // A plain rectangle, possibly a few degrees off the grid: keep its area and proportions.
+    const k = Math.sqrt(f.a / bbArea);
+    const hx = ((f.bb.maxX - f.bb.minX) / 2) * k;
+    const hz = ((f.bb.maxZ - f.bb.minZ) / 2) * k;
+    rects = [{ minX: f.cx - hx, maxX: f.cx + hx, minZ: f.cz - hz, maxZ: f.cz + hz }];
+  } else {
+    rects = decompose(f.pts, f.bb);
+    if (!rects.length) return;
+  }
+  // Keep buildings off the street.
+  rects = rects
+    .map((r) => {
+      const out = { ...r };
+      for (const road of roads) {
+        if (!overlap(out, road)) continue;
+        const pushes = [
+          ["maxX", road.minX, out.maxX - road.minX],
+          ["minX", road.maxX, road.maxX - out.minX],
+          ["maxZ", road.minZ, out.maxZ - road.minZ],
+          ["minZ", road.maxZ, road.maxZ - out.minZ],
+        ].sort((p, q) => p[2] - q[2]);
+        out[pushes[0][0]] = pushes[0][1];
+      }
+      return out;
+    })
+    .filter((r) => r.maxX - r.minX > 1.5 && r.maxZ - r.minZ > 1.5);
+  if (!rects.length) return;
+
+  const small = f.a < 48;
+  let h = f.h > 0 ? f.h : 6;
+  h = small ? Math.min(h, 3) : Math.min(Math.max(h, 4.2), 16);
+  const kind = set.kind ?? (!small && (f.a > 300 || h > 10.5) ? "building" : "house");
+  const color = set.color ?? (small ? BLOCK : kind === "building" ? BRICK : SIDING)[Math.floor(rnd() * 100) % (small ? BLOCK : kind === "building" ? BRICK : SIDING).length];
+  const front = frontOf(rects[0]);
+  rects.forEach((rect, i) => {
+    buildings.push({
+      id: i === 0 ? id : `${id}.${i + 1}`,
+      n,
+      kind,
+      rect,
+      h: set.height ?? h,
+      color,
+      variant: i > 0 ? "wing" : small ? `garage-${front}` : `front-${front}`,
+      label: i === 0 ? set.label : undefined,
+    });
+  });
+});
+for (const [i, a] of (edits.add ?? []).entries()) {
+  const [minX, maxX, minZ, maxZ] = a.footprint;
+  buildings.push({ id: a.id ?? `x${i + 1}`, n: 0, kind: a.kind ?? "building", rect: { minX, maxX, minZ, maxZ }, h: a.height ?? 6, color: a.color ?? BRICK[0], variant: a.variant ?? "front-s", label: a.label });
+}
+
+// --------------------------------------------------------------- lamps, trees
+const blocked = (x, z, pad) =>
+  inside(BANK_ZONE, x, z, pad) ||
+  roads.some((r) => inside(r, x, z, pad)) ||
+  alleys.some((r) => inside(r, x, z, pad)) ||
+  buildings.some((b) => inside(b.rect, x, z, pad + 0.4)) ||
+  !inside(bounds, x, z, -1.5);
+
+const lamps = [];
+const trees = [];
+roads.forEach((r, ri) => {
+  if (!r.axis) return;
+  const rnd = rng(ri * 104729 + 17);
+  const from = r.axis === "x" ? r.minX : r.minZ;
+  const to = r.axis === "x" ? r.maxX : r.maxZ;
+  const mid = r.axis === "x" ? (r.minZ + r.maxZ) / 2 : (r.minX + r.maxX) / 2;
+  const at = (along, off) => (r.axis === "x" ? { x: along, z: mid + off } : { x: mid + off, z: along });
+  let side = ri % 2 ? 1 : -1;
+  for (let d = from + 14; d < to - 8; d += 46) {
+    const p = at(d, side * (r.hw + 0.65));
+    if (!blocked(p.x, p.z, 0.3) && !lamps.some((l) => Math.hypot(l.x - p.x, l.z - p.z) < 16)) {
+      // The arm reaches back over the road.
+      const variant = r.axis === "x" ? (side > 0 ? "lamp-n" : "lamp-s") : side > 0 ? "lamp-w" : "lamp-e";
+      lamps.push({ x: r1(p.x), z: r1(p.z), variant });
+    }
+    side = -side;
+  }
+  for (const s of [-1, 1]) {
+    for (let d = from + 6 + rnd() * 8; d < to - 6; d += 13 + rnd() * 9) {
+      if (rnd() < 0.42) continue;
+      const p = at(d, s * (r.hw + SIDEWALK + 1.3 + rnd() * 2.6));
+      if (blocked(p.x, p.z, 1) || sidewalks.some((w) => inside(w, p.x, p.z, 0.5))) continue;
+      if (trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 5)) continue;
+      trees.push({ x: r1(p.x), z: r1(p.z), h: r1(3.4 + rnd() * 2) });
+    }
+  }
+});
+
+// ------------------------------------------------------------------ car route
+// Round the bank's block, keeping right: up Broad, along 4th, down Chestnut, back along 3rd.
+function line(name, axis, near) {
+  const c = roads
+    .filter((r) => r.name === name && r.axis === axis)
+    .sort((a, b) => Math.hypot(near.x - (a.minX + a.maxX) / 2, near.z - (a.minZ + a.maxZ) / 2) - Math.hypot(near.x - (b.minX + b.maxX) / 2, near.z - (b.minZ + b.maxZ) / 2))[0];
+  if (!c) throw new Error(`no road ${name}`);
+  return axis === "x" ? (c.minZ + c.maxZ) / 2 : (c.minX + c.maxX) / 2;
+}
+const LANE = 1.6;
+const xBroad = line("N Broad St", "z", { x: 0, z: 0 }) + LANE;
+const z3rd = line("E 3rd St", "x", { x: 100, z: 26 }) - LANE;
+const z4th = line("E 4th St", "x", { x: 100, z: -70 }) + LANE;
+const xChestnut = line("N Chestnut St", "z", { x: 200, z: -20 }) - LANE;
+const CH = 3.2;
+const carRoute = [
+  { x: xBroad, z: z3rd - CH }, { x: xBroad, z: z4th + CH },
+  { x: xBroad + CH, z: z4th }, { x: xChestnut - CH, z: z4th },
+  { x: xChestnut, z: z4th + CH }, { x: xChestnut, z: z3rd - CH },
+  { x: xChestnut - CH, z: z3rd }, { x: xBroad + CH, z: z3rd },
+].map((p) => ({ x: r1(p.x), z: r1(p.z) }));
+
+// --------------------------------------------------------------------- output
+const rr = (r) => [r1(r.minX), r1(r.maxX), r1(r.minZ), r1(r.maxZ)];
+const out = {
+  bounds,
+  gridBearing: BEARING,
+  roads: roads.map((r) => [...rr(r), r.name ?? ""]),
+  alleys: alleys.map((r) => [...rr(r), r.name ?? ""]),
+  sidewalks: sidewalks.map(rr),
+  buildings: buildings.map((b) => [b.id, b.kind, ...rr(b.rect), r1(b.h), b.color, b.variant, b.label ?? ""]),
+  lamps: lamps.map((l) => [l.x, l.z, l.variant]),
+  trees: trees.map((t) => [t.x, t.z, t.h]),
+  carRoute,
+};
+const ts = `// GENERATED by tools/neighborhood/build.mjs. Do not edit by hand: change
+// tools/neighborhood/edits.json and run the script again.
+//
+// Streets: (c) OpenStreetMap contributors, ODbL 1.0.
+// Buildings: Overture Maps Foundation (Esri Community Maps CC BY 4.0, Microsoft ML Buildings and OpenStreetMap ODbL 1.0, USGS Lidar).
+
+type R = [minX: number, maxX: number, minZ: number, maxZ: number];
+export interface GeneratedTown {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  gridBearing: number;
+  roads: [...R, name: string][];
+  alleys: [...R, name: string][];
+  sidewalks: R[];
+  buildings: [id: string, kind: string, ...R, height: number, color: string, variant: string, label: string][];
+  lamps: [x: number, z: number, variant: string][];
+  trees: [x: number, z: number, height: number][];
+  carRoute: { x: number; z: number }[];
+}
+
+export const lansdaleGenerated = JSON.parse(${JSON.stringify(JSON.stringify(out))}) as GeneratedTown;
+`;
+writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
+
+// ------------------------------------------------------------------------ map
+{
+  const pad = 10;
+  const w = bounds.maxX - bounds.minX + pad * 2;
+  const h = bounds.maxZ - bounds.minZ + pad * 2;
+  const X = (x) => r1(x - bounds.minX + pad);
+  const Z = (z) => r1(z - bounds.minZ + pad);
+  const R = (r, fill, extra = "") => `<rect x="${X(r.minX)}" y="${Z(r.minZ)}" width="${r1(r.maxX - r.minX)}" height="${r1(r.maxZ - r.minZ)}" fill="${fill}"${extra}/>`;
+  const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" font-family="system-ui,sans-serif">`, `<rect width="${w}" height="${h}" fill="#f3f6f9"/>`];
+  for (const s of sidewalks) parts.push(R(s, "#c9ced4"));
+  for (const a of alleys) parts.push(R(a, "#a39d94"));
+  for (const r of roads) parts.push(R(r, "#6b7078"));
+  for (const t of trees) parts.push(`<circle cx="${X(t.x)}" cy="${Z(t.z)}" r="1.2" fill="#8aa08a"/>`);
+  for (const b of buildings) parts.push(R(b.rect, b.color, ' stroke="#333" stroke-width="0.25"'));
+  parts.push(R({ minX: 7.5, maxX: 38.5, minZ: -11, maxZ: 0.5 }, "#7b3f33", ' stroke="#d22" stroke-width="0.8"'));
+  parts.push(R({ minX: 7.5, maxX: 38.5, minZ: 2.5, maxZ: 20.5 }, "#4b4f55"));
+  parts.push(`<text x="${X(23)}" y="${Z(-4)}" font-size="4" text-anchor="middle" fill="#fff" font-weight="700">BANK</text>`);
+  for (const b of buildings) {
+    if (!b.n || b.id.includes(".")) continue;
+    const cx = (b.rect.minX + b.rect.maxX) / 2;
+    const cz = (b.rect.minZ + b.rect.maxZ) / 2;
+    const size = Math.max(1.6, Math.min(3.2, (b.rect.maxX - b.rect.minX) / 3.2));
+    parts.push(`<text x="${X(cx)}" y="${Z(cz) + size * 0.35}" font-size="${r1(size)}" text-anchor="middle" fill="#111">${b.n}</text>`);
+  }
+  const named = new Map();
+  for (const r of roads) {
+    if (!r.name || !r.axis) continue;
+    const len = Math.max(r.maxX - r.minX, r.maxZ - r.minZ);
+    if (len < 60) continue;
+    for (let d = 45; d < len; d += 170) {
+      const x = r.axis === "x" ? r.minX + d : (r.minX + r.maxX) / 2;
+      const z = r.axis === "x" ? (r.minZ + r.maxZ) / 2 : r.minZ + d;
+      const key = `${r.name}:${Math.round(x / 120)}:${Math.round(z / 120)}`;
+      if (named.has(key)) continue;
+      named.set(key, 1);
+      const rot = r.axis === "z" ? ` transform="rotate(-90 ${X(x)} ${Z(z)})"` : "";
+      parts.push(`<text x="${X(x)}" y="${Z(z) + 1.4}" font-size="4" text-anchor="middle" fill="#fff" font-weight="600"${rot}>${r.name}</text>`);
+    }
+  }
+  parts.push("</svg>");
+  writeFileSync(join(root, "docs/neighborhood-map.svg"), parts.join("\n"));
+}
+
+console.log(
+  JSON.stringify({ shear: +SHEAR.toFixed(4), offset: { x: r1(OFF.x), z: r1(OFF.z) }, bounds, roads: roads.length, alleys: alleys.length, sidewalks: sidewalks.length, footprints: footprints.length, boxes: buildings.length, lamps: lamps.length, trees: trees.length, carRoute, bytes: ts.length }),
+);

@@ -28,6 +28,27 @@ function view(p: SimPlayer): PlayerView {
  * browser, behind the small part of the room interface that Game uses.
  * No network and no server are involved.
  */
+/**
+ * ?at= starts somewhere other than the bank: "x,z" in meters, or the start of a
+ * street name ("?at=fairview"), which puts you in the middle of that street.
+ */
+function startPoint(world: WorldManifest, at: string | null): { x: number; z: number } | null {
+  if (!at) return null;
+  const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(at.trim());
+  let point: { x: number; z: number } | null = null;
+  if (m) point = { x: Number(m[1]), z: Number(m[2]) };
+  else {
+    const want = at.trim().toLowerCase();
+    const road = world.roads
+      .filter((r) => r.name?.toLowerCase().startsWith(want))
+      .sort((p, q) => (q.maxX - q.minX) * (q.maxZ - q.minZ) - (p.maxX - p.minX) * (p.maxZ - p.minZ))[0];
+    if (road) point = { x: (road.minX + road.maxX) / 2, z: (road.minZ + road.maxZ) / 2 };
+  }
+  if (!point) return null;
+  const b = world.bounds;
+  return { x: Math.min(b.maxX - 2, Math.max(b.minX + 2, point.x)), z: Math.min(b.maxZ - 2, Math.max(b.minZ + 2, point.z)) };
+}
+
 export class SoloRoom {
   readonly roomId = "SOLO";
   readonly sessionId = SELF;
@@ -42,7 +63,12 @@ export class SoloRoom {
 
   constructor(name: string, world: string | null) {
     this.sim = new GameSim(getWorld(world && hasWorld(world) ? world : DEFAULT_WORLD_ID));
-    this.sim.addPlayer(SELF, name);
+    const me = this.sim.addPlayer(SELF, name);
+    const start = startPoint(this.sim.world, new URLSearchParams(location.search).get("at"));
+    if (start) {
+      me.state.x = start.x;
+      me.state.z = start.z;
+    }
     this.timer = setInterval(() => this.pump(), 1000 / 60);
   }
 

@@ -7,7 +7,7 @@ How the multiplayer sandbox is put together, and where it departs from the stack
 | Path | What lives there |
 |---|---|
 | `packages/shared` | Everything both sides must agree on: constants, world types, the player step, the car, snowball arcs and hit tests, message validation, and the client `Predictor`. Pure TypeScript with no dependencies. |
-| `packages/world` | Versioned world manifests: `pnc-block` (the default, a graybox of the bank block) and `test-street` (what the automated tests run on). The creator of a room may pick one with the `world` join option. |
+| `packages/world` | Versioned world manifests: `lansdale` (the default: the neighbourhood, generated from open map data by `tools/neighborhood`, with the hand-built bank at its origin), `pnc-block` (the bank block on its own) and `test-street` (what the automated tests run on). The creator of a room may pick one with the `world` join option. |
 | `apps/server` | Colyseus room (`LansdaleRoom`), the authoritative `GameSim`, and the replicated state schema. |
 | `apps/web` | React and React Three Fiber client: lobby, HUD, input, rendering. |
 
@@ -68,6 +68,15 @@ Package versions are whatever was current at install time (TypeScript 7, Vite 8,
 - A thrown snowball appears after one round trip; only the arm animation is immediate.
 - The camera does not avoid walls.
 - Room-code uniqueness is checked within one server process. Running several processes would need a shared presence store.
+
+## A whole neighbourhood
+
+The `lansdale` world is about 1.1 km by 0.8 km with roughly 2,300 collision boxes, so two things keep it cheap:
+
+- **Collisions use a grid.** `packages/shared/src/spatial.ts` files every box and every cleared-ground rectangle under 12 m cells. The player step, snowball hits, the snow check and the camera look only at the cell they are in.
+- **Scenery is drawn in sections.** `apps/web/src/scene/World.tsx` cuts the world into 96 m squares. A section's streets, buildings and trees are merged into three meshes when the player comes within 200 m and thrown away past 250 m; fog hides the edge. Street lamps are culled the same way. The manifest itself is small (about 170 KB) and ships whole; detailed models, when they exist, can be loaded per section in the same place.
+
+`?at=fairview` or `?at=120,-40` starts a solo game on that street or at that point.
 
 ## Worlds and characters
 

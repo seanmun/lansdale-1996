@@ -1,5 +1,6 @@
 import { CAR, PLAYER, SNOW } from "./constants";
 import { toCarLocal } from "./car";
+import { boxesAt } from "./spatial";
 import { inRect, type WorldManifest } from "./world";
 
 export interface Snowball {
@@ -91,7 +92,7 @@ export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: Tra
       }
     }
 
-    for (const box of world.boxes) {
+    for (const box of boxesAt(world, p.x, p.z)) {
       if (
         Math.abs(p.x - box.x) < box.hx + r &&
         Math.abs(p.y - box.y) < box.hy + r &&

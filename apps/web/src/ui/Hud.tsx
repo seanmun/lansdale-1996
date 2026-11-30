@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MAX_PLAYERS, SnowState } from "@lansdale/shared";
+import { MAX_PLAYERS, SnowState, boxesIn } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
@@ -21,6 +21,42 @@ function Clock() {
     return () => clearInterval(id);
   }, []);
   return <span className="tag">{label}</span>;
+}
+
+/**
+ * Where the player is: the nearest street, and the number of the nearest
+ * generated building (the same numbers as docs/neighborhood-map.svg), so a
+ * building can be named when asking for a change.
+ */
+function Where({ game }: { game: Game }) {
+  const [label, setLabel] = useState("");
+  useEffect(() => {
+    const update = () => {
+      const { x, z } = game.selfPos;
+      const gap = (r: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
+        Math.hypot(Math.max(r.minX - x, 0, x - r.maxX), Math.max(r.minZ - z, 0, z - r.maxZ));
+      let street = "";
+      let best = 45;
+      for (const r of game.world.roads) {
+        if (!r.name) continue;
+        const d = gap(r);
+        if (d < best) [best, street] = [d, r.name];
+      }
+      let building = "";
+      best = 14;
+      for (const b of boxesIn(game.world, x - 14, x + 14, z - 14, z + 14)) {
+        const m = /^b0*(\d+)/.exec(b.id);
+        if (!m) continue;
+        const d = gap({ minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz });
+        if (d < best) [best, building] = [d, `#${m[1]}`];
+      }
+      setLabel([street, building].filter(Boolean).join(" \u00b7 "));
+    };
+    update();
+    const id = setInterval(update, 400);
+    return () => clearInterval(id);
+  }, [game]);
+  return label ? <div className="where" data-testid="where">{label}</div> : null;
 }
 
 function Prompt({ game }: { game: Game }) {
@@ -176,6 +212,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
       </div>
       )}
 
+      <Where game={game} />
       <div className="crosshair" />
       {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
       {toast && <div className="toast" data-testid="toast">{toast}</div>}

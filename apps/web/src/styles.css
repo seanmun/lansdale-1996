@@ -374,3 +374,18 @@ kbd {
     font-size: 13px;
   }
 }
+
+/* Nearest street and building number. */
+.where {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(18, 26, 38, 0.62);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
