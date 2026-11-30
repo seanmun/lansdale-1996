@@ -24,6 +24,7 @@ const ROOF = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4);
 const LIMB = new THREE.CylinderGeometry(0.07, 0.13, 2.4, 5);
 const SNOW_CLUMP = new THREE.SphereGeometry(0.95, 7, 5);
 const FIR = new THREE.ConeGeometry(1, 1, 8);
+const DISC = new THREE.CylinderGeometry(1, 1, 1, 20);
 
 const colors = new Map<string, THREE.Color>();
 function colorOf(hex: string): THREE.Color {
@@ -369,6 +370,129 @@ function chainLink(solid: Mesher, wire: Wire, box: WorldBox): void {
   else wire.sheet(box.x, box.z - half, box.x, box.z + half, y0, top);
 }
 
+const PLAY_RED = "#c8322b";
+const PLAY_YELLOW = "#e2b23a";
+const PLAY_BLUE = "#2f62a8";
+const PLAY_STEEL = "#b9bfc6";
+
+/**
+ * Playground equipment, built inside its collision box. Everything is laid out
+ * along the box's long side (u) and across it (w), so a piece can face either way.
+ */
+function playground(solid: Mesher, wire: Wire, box: WorldBox): void {
+  const alongX = box.hx >= box.hz;
+  const half = alongX ? box.hx : box.hz; // along the long side
+  const wide = alongX ? box.hz : box.hx; // across it
+  const top = box.hy * 2;
+  const at = (u: number, w: number): [number, number] => (alongX ? [box.x + u, box.z + w] : [box.x + w, box.z + u]);
+  /** An upright post. */
+  const post = (color: string, u: number, w: number, y0: number, y1: number, t = 0.08) => {
+    const [x, z] = at(u, w);
+    solid.box(color, x, (y0 + y1) / 2, z, t, y1 - y0, t);
+  };
+  /** A straight bar between two points in the plane that runs along the long side. */
+  const beam = (color: string, u0: number, y0: number, u1: number, y1: number, w: number, t = 0.08, breadth = t) => {
+    const [x, z] = at((u0 + u1) / 2, w);
+    const len = Math.hypot(u1 - u0, y1 - y0);
+    const a = Math.atan2(y1 - y0, u1 - u0);
+    if (alongX) solid.add(UNIT_BOX, color, x, (y0 + y1) / 2, z, len, t, breadth, 0, 0, a);
+    else solid.add(UNIT_BOX, color, x, (y0 + y1) / 2, z, breadth, t, len, -a, 0, 0);
+  };
+  /** A straight bar between two points in the plane that runs across the long side. */
+  const cross = (color: string, w0: number, y0: number, w1: number, y1: number, u: number, t = 0.08) => {
+    const [x, z] = at(u, (w0 + w1) / 2);
+    const len = Math.hypot(w1 - w0, y1 - y0);
+    const b = Math.atan2(y1 - y0, w1 - w0);
+    if (alongX) solid.add(UNIT_BOX, color, x, (y0 + y1) / 2, z, t, t, len, -b, 0, 0);
+    else solid.add(UNIT_BOX, color, x, (y0 + y1) / 2, z, len, t, t, 0, 0, b);
+  };
+
+  switch (box.variant) {
+    case "play-swings": {
+      // An A-frame at each end, a top bar, and three swings on chains.
+      for (const u of [-half + 0.1, half - 0.1]) {
+        cross(PLAY_RED, -wide, 0, 0, top, u);
+        cross(PLAY_RED, wide, 0, 0, top, u);
+      }
+      beam(PLAY_RED, -half + 0.1, top, half - 0.1, top, 0, 0.1);
+      const seats = 3;
+      for (let i = 0; i < seats; i++) {
+        const u = ((i + 0.5) / seats - 0.5) * (half * 2 - 1.2);
+        for (const du of [-0.22, 0.22]) post(PLAY_STEEL, u + du, 0, 0.55, top, 0.025);
+        const [x, z] = at(u, 0);
+        solid.box("#2a2d33", x, 0.55, z, alongX ? 0.5 : 0.2, 0.04, alongX ? 0.2 : 0.5);
+        solid.box(SNOW_COLOR, x, 0.6, z, alongX ? 0.46 : 0.18, 0.06, alongX ? 0.18 : 0.46);
+      }
+      break;
+    }
+    case "play-slide": {
+      // A tower with a ladder at one end and a chute running down to the other.
+      const deck = top - 1;
+      const t0 = -half;
+      const t1 = -half + 1.5;
+      for (const u of [t0 + 0.05, t1 - 0.05]) for (const w of [-wide + 0.05, wide - 0.05]) post(PLAY_BLUE, u, w, 0, top);
+      {
+        const [x, z] = at((t0 + t1) / 2, 0);
+        solid.box(PLAY_YELLOW, x, deck, z, alongX ? 1.5 : wide * 2, 0.08, alongX ? wide * 2 : 1.5);
+      }
+      for (const w of [-wide + 0.05, wide - 0.05]) beam(PLAY_BLUE, t0, top - 0.05, t1, top - 0.05, w, 0.06);
+      // Ladder up the back.
+      for (let y = 0.3; y < deck; y += 0.3) cross(PLAY_STEEL, -wide + 0.1, y, wide - 0.1, y, t0 - 0.02, 0.04);
+      // Chute, with a side rail each side and snow lying in it.
+      beam(PLAY_STEEL, t1, deck, half - 0.3, 0.3, 0, 0.05, wide * 1.5);
+      beam(SNOW_COLOR, t1 + 0.4, deck - 0.2, half - 0.5, 0.42, 0, 0.05, wide * 1.1);
+      for (const w of [-wide * 0.75, wide * 0.75]) beam(PLAY_RED, t1, deck + 0.12, half - 0.3, 0.42, w, 0.14, 0.05);
+      beam(PLAY_STEEL, half - 0.3, 0.3, half, 0.3, 0, 0.05, wide * 1.5);
+      post(PLAY_STEEL, half - 0.15, 0, 0, 0.3);
+      break;
+    }
+    case "play-climber": {
+      // A cube of bars two levels high, with a rope net down one side.
+      for (const u of [-half, 0, half]) for (const w of [-wide, 0, wide]) if (u !== 0 || w !== 0) post(PLAY_YELLOW, u, w, 0, top);
+      for (const y of [top / 2, top]) {
+        for (const w of [-wide, 0, wide]) beam(PLAY_RED, -half, y, half, y, w, 0.07);
+        for (const u of [-half, 0, half]) cross(PLAY_RED, -wide, y, wide, y, u, 0.07);
+      }
+      const [x0, z0] = at(-half, -wide - 0.02);
+      const [x1, z1] = at(half, -wide - 0.02);
+      wire.sheet(x0, z0, x1, z1, 0, top);
+      const [x2, z2] = at(half + 0.02, -wide);
+      const [x3, z3] = at(half + 0.02, wide);
+      wire.sheet(x2, z2, x3, z3, 0, top);
+      break;
+    }
+    case "play-roundabout": {
+      // Merry-go-round: a low deck on a hub, with push bars.
+      const r = Math.min(half, wide);
+      solid.add(DISC, PLAY_STEEL, box.x, 0.2, box.z, 0.14, 0.4, 0.14);
+      solid.add(DISC, PLAY_RED, box.x, 0.42, box.z, r, 0.08, r);
+      solid.add(DISC, SNOW_COLOR, box.x, 0.48, box.z, r * 0.92, 0.05, r * 0.92);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        solid.box(PLAY_YELLOW, box.x + c * r * 0.85, 0.42 + (top - 0.42) / 2, box.z + s * r * 0.85, 0.05, top - 0.42, 0.05);
+        solid.add(UNIT_BOX, PLAY_YELLOW, box.x + c * r * 0.45, top, box.z + s * r * 0.45, r * 0.85, 0.05, 0.05, 0, -a, 0);
+      }
+      solid.box(PLAY_YELLOW, box.x, 0.42 + (top - 0.42) / 2, box.z, 0.07, top - 0.42, 0.07);
+      break;
+    }
+    case "play-seesaw": {
+      // A plank tipped over a low stand, one end on the ground.
+      post(PLAY_BLUE, 0, 0, 0, 0.5, 0.16);
+      const tip = 0.17;
+      const rise = Math.sin(tip) * half;
+      beam(PLAY_RED, -half, 0.5 - rise, half, 0.5 + rise, 0, 0.06, 0.24);
+      for (const side of [-1, 1]) {
+        const u = side * (half - 0.45);
+        const y = 0.5 + side * Math.sin(tip) * (half - 0.45);
+        post(PLAY_STEEL, u, 0, y, y + 0.3, 0.035);
+        cross(PLAY_STEEL, -0.16, y + 0.3, 0.16, y + 0.3, u, 0.035);
+      }
+      break;
+    }
+  }
+}
+
 function fence(solid: Mesher, box: WorldBox): void {
   solid.box(box.color ?? "#8a6a4a", box.x, box.y, box.z, box.hx * 2, box.hy * 2, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.04, box.z, box.hx * 2 + 0.06, 0.08, box.hz * 2 + 0.06);
@@ -502,6 +626,7 @@ function buildSection(data: SectionData): Built {
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
     else if (b.kind === "fence") fence(solid, b);
     else if (b.kind === "tree") tree(solid, b);
+    else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };

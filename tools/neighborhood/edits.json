@@ -1317,6 +1317,90 @@
    "kind": "fence",
    "color": "#8f969e",
    "variant": "chainlink"
+  },
+  {
+   "id": "play-slide",
+   "footprint": [
+    617,
+    625.5,
+    -112.6,
+    -111.2
+   ],
+   "height": 2.9,
+   "kind": "prop",
+   "variant": "play-slide",
+   "color": "#c8322b",
+   "note": "playground left of the pool lot, on E 4th St"
+  },
+  {
+   "id": "play-swings",
+   "footprint": [
+    629,
+    638,
+    -113.2,
+    -111.2
+   ],
+   "height": 2.5,
+   "kind": "prop",
+   "variant": "play-swings",
+   "color": "#c8322b",
+   "note": ""
+  },
+  {
+   "id": "play-climber",
+   "footprint": [
+    618.5,
+    623,
+    -129,
+    -124.5
+   ],
+   "height": 2.4,
+   "kind": "prop",
+   "variant": "play-climber",
+   "color": "#c8322b",
+   "note": "jungle gym with a climbing net"
+  },
+  {
+   "id": "play-roundabout",
+   "footprint": [
+    629.6,
+    632.4,
+    -128.4,
+    -125.6
+   ],
+   "height": 0.95,
+   "kind": "prop",
+   "variant": "play-roundabout",
+   "color": "#c8322b",
+   "note": "merry-go-round"
+  },
+  {
+   "id": "play-seesaw-1",
+   "footprint": [
+    636,
+    640,
+    -126.3,
+    -125.7
+   ],
+   "height": 0.85,
+   "kind": "prop",
+   "variant": "play-seesaw",
+   "color": "#c8322b",
+   "note": ""
+  },
+  {
+   "id": "play-seesaw-2",
+   "footprint": [
+    636,
+    640,
+    -129.3,
+    -128.7
+   ],
+   "height": 0.85,
+   "kind": "prop",
+   "variant": "play-seesaw",
+   "color": "#c8322b",
+   "note": ""
   }
  ],
  "spotlights": [
