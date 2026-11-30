@@ -24,13 +24,42 @@ interface LampSpot {
   hx: number;
   hy: number;
   hz: number;
+  /** Centre and size of the pool of light on the ground. */
+  gx: number;
+  gz: number;
+  pool: number;
+  /** Where a real light goes when this lamp is one of the nearest. */
+  lx: number;
+  ly: number;
+  lz: number;
+  /** A floodlight aimed at a spot some way off, rather than a street lamp lighting its own foot. */
+  flood: boolean;
 }
 
 function spot(box: WorldBox): LampSpot {
+  const aim = /^lamp-spot:(-?[\d.]+),(-?[\d.]+)$/.exec(box.variant ?? "");
+  if (aim) {
+    const ax = Number(aim[1]);
+    const az = Number(aim[2]);
+    const d = Math.hypot(ax - box.x, az - box.z) || 1;
+    const ux = (ax - box.x) / d;
+    const uz = (az - box.z) / d;
+    const top = box.hy * 2;
+    // The lit patch falls on the target; the real light hangs part-way along the beam.
+    return {
+      box, dx: 0, dz: 0, flood: true,
+      hx: box.x + ux * 0.35, hy: top - 0.1, hz: box.z + uz * 0.35,
+      gx: ax, gz: az, pool: 17,
+      lx: box.x + (ax - box.x) * 0.6, ly: 4.5, lz: box.z + (az - box.z) * 0.6,
+    };
+  }
   const dir: Record<string, [number, number]> = { "lamp-n": [0, -1], "lamp-s": [0, 1], "lamp-e": [1, 0], "lamp-w": [-1, 0] };
   const [dx, dz] = dir[box.variant ?? ""] ?? [0, 0];
   const top = box.hy * 2;
-  return { box, dx, dz, hx: box.x + dx * ARM, hy: dx || dz ? top - 0.15 : top + 0.25, hz: box.z + dz * ARM };
+  const hx = box.x + dx * ARM;
+  const hy = dx || dz ? top - 0.15 : top + 0.25;
+  const hz = box.z + dz * ARM;
+  return { box, dx, dz, hx, hy, hz, gx: hx, gz: hz, pool: 19, lx: hx, ly: hy - 0.3, lz: hz, flood: false };
 }
 
 function radialTexture(): THREE.CanvasTexture {
@@ -113,7 +142,7 @@ export function Lamps({ game }: { game: Game }) {
       if (!light) continue;
       light.visible = on > 0.01 && s !== undefined;
       if (!s) continue;
-      light.position.set(s.hx, s.hy - 0.3, s.hz);
+      light.position.set(s.lx, s.ly, s.lz);
       light.intensity = 28 * on;
     }
   });
@@ -137,8 +166,8 @@ export function Lamps({ game }: { game: Game }) {
               {armed ? <boxGeometry args={[0.34 + Math.abs(s.dx) * 0.4, 0.16, 0.34 + Math.abs(s.dz) * 0.4]} /> : <boxGeometry args={[0.5, 0.5, 0.5]} />}
             </mesh>
             <sprite position={[s.hx, s.hy - 0.1, s.hz]} scale={[2.6, 2.6, 1]} material={mats.glow} />
-            <mesh position={[s.hx, 0.075, s.hz]} rotation-x={-Math.PI / 2} material={mats.pool}>
-              <planeGeometry args={[19, 19]} />
+            <mesh position={[s.gx, s.flood ? 0.085 : 0.075, s.gz]} rotation-x={-Math.PI / 2} material={mats.pool}>
+              <planeGeometry args={[s.pool, s.pool]} />
             </mesh>
           </group>
         );

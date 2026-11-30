@@ -726,5 +726,33 @@
    "color": "#f4f4f0",
    "base": 0
   }
+ ],
+ "spotlights": [
+  {
+   "id": "court-light-w",
+   "at": [
+    725.2,
+    -218.2
+   ],
+   "aim": [
+    734,
+    -229.5
+   ],
+   "height": 8,
+   "note": "west side of mid court, aimed at the north basket"
+  },
+  {
+   "id": "court-light-e",
+   "at": [
+    742.8,
+    -218.2
+   ],
+   "aim": [
+    734,
+    -207
+   ],
+   "height": 8,
+   "note": "east side of mid court, aimed at the south basket"
+  }
  ]
 }

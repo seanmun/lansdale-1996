@@ -55,6 +55,11 @@ const props = town.props.map(([id, kind, minX, maxX, minZ, maxZ, base, height, c
   y: base + height / 2,
 }));
 
+// Floodlights on poles. The variant carries the point on the ground each one is aimed at.
+const spotlights = town.spotlights.map(([id, x, z, aimX, aimZ, height]) =>
+  box(id, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, height, { variant: `lamp-spot:${aimX},${aimZ}` }),
+);
+
 const roads: RoadRect[] = town.roads.map(([minX, maxX, minZ, maxZ, name]) => ({ minX, maxX, minZ, maxZ, ...(name ? { name } : {}) }));
 const alleys: PavedRect[] = town.alleys.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ, color: "#77736c" }));
 
@@ -74,7 +79,7 @@ export const lansdale: WorldManifest = {
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
   paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...buildings, ...props, ...lamps, ...trees],
+  boxes: [...bankBoxes, ...buildings, ...props, ...spotlights, ...lamps, ...trees],
   decor: pncBlock.decor ?? [],
   spawns: pncBlock.spawns,
   carRoute: town.carRoute,
