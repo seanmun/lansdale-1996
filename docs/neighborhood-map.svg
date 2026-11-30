@@ -893,6 +893,9 @@
 <rect x="787" y="404.6" width="16" height="1.8" fill="#3f7a63"/>
 <rect x="783" y="366" width="16" height="27.5" fill="#3c4046"/>
 <rect x="653" y="276" width="27" height="27" fill="#b39a78"/>
+<rect x="773" y="282" width="36" height="36" fill="#4e5a55"/>
+<rect x="777" y="288.1" width="11" height="23.8" fill="#2f6b52"/>
+<rect x="794" y="288.1" width="11" height="23.8" fill="#2f6b52"/>
 <rect x="757.3" y="394.8" width="52.9" height="0.5" fill="#444"/>
 <rect x="757.3" y="501.8" width="52.9" height="0.5" fill="#444"/>
 <rect x="809.7" y="394.8" width="0.5" height="107.4" fill="#444"/>
@@ -900,6 +903,13 @@
 <rect x="757.3" y="473.8" width="0.5" height="28.4" fill="#444"/>
 <rect x="649.3" y="273.4" width="9.4" height="0.6" fill="#444"/>
 <rect x="649.3" y="273.4" width="0.6" height="9.3" fill="#444"/>
+<rect x="775.9" y="299.8" width="13.2" height="0.5" fill="#444"/>
+<rect x="792.9" y="299.8" width="13.2" height="0.5" fill="#444"/>
+<rect x="772.8" y="281.8" width="36.4" height="0.5" fill="#444"/>
+<rect x="772.8" y="317.7" width="36.4" height="0.5" fill="#444"/>
+<rect x="772.8" y="281.8" width="0.5" height="16.4" fill="#444"/>
+<rect x="772.8" y="301.8" width="0.5" height="16.4" fill="#444"/>
+<rect x="808.7" y="281.8" width="0.5" height="36.4" fill="#444"/>
 <circle cx="828" cy="789.7" r="1.2" fill="#8aa08a"/>
 <circle cx="859.5" cy="790.9" r="1.2" fill="#8aa08a"/>
 <circle cx="893" cy="791.3" r="1.2" fill="#8aa08a"/>
@@ -1132,8 +1142,10 @@
 <circle cx="880.8" cy="263.5" r="1.2" fill="#8aa08a"/>
 <circle cx="895.3" cy="263.1" r="1.2" fill="#8aa08a"/>
 <circle cx="787.8" cy="278.7" r="1.2" fill="#8aa08a"/>
-<circle cx="804.2" cy="280.8" r="1.2" fill="#8aa08a"/>
-<circle cx="875.4" cy="280.7" r="1.2" fill="#8aa08a"/>
+<circle cx="845.6" cy="279.1" r="1.2" fill="#8aa08a"/>
+<circle cx="864.6" cy="280.2" r="1.2" fill="#8aa08a"/>
+<circle cx="880.9" cy="280.4" r="1.2" fill="#8aa08a"/>
+<circle cx="901.4" cy="279.5" r="1.2" fill="#8aa08a"/>
 <circle cx="932" cy="266.6" r="1.2" fill="#8aa08a"/>
 <circle cx="947.6" cy="267" r="1.2" fill="#8aa08a"/>
 <circle cx="964.7" cy="267.7" r="1.2" fill="#8aa08a"/>
