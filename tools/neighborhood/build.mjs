@@ -486,12 +486,16 @@ for (const i of attached) {
 let twins = 0;
 let brickTwins = 0;
 
-pending.forEach(({ f, n, id, set, rects, small, h, kind, pick }, index) => {
+pending.forEach((entry, index) => {
+  const { f, n, id, set, rects, small, kind, pick } = entry;
+  let h = entry.h;
   const row = attached.has(index);
   const lead = pending[runOf(index)].pick;
   // Half the twins are brick; the other half are sided, each side in its own colour.
   const twin = row && homesIn.get(runOf(index)) === 2;
   const brick = row && (!twin || lead >= 50);
+  // Attached homes stand on a bank with the porch a few steps up, so they need two full storeys above it.
+  if (row && !small) h = Math.max(h, 7.2);
   if (twin) twins++;
   if (twin && brick) brickTwins++;
   const palette = small ? BLOCK : kind === "building" || brick ? BRICK : SIDING;
@@ -509,10 +513,11 @@ pending.forEach(({ f, n, id, set, rects, small, h, kind, pick }, index) => {
       rect,
       h: set.height ?? h,
       color,
-      variant: i > 0 ? "wing" : small ? `garage-${front}` : `front-${front}`,
+      variant: i > 0 ? (row && !twin ? "wing-flat" : "wing") : small ? `garage-${front}` : `front-${front}`,
       label: i === 0 ? set.label : undefined,
       address: i === 0 ? address : "",
       row,
+      twin,
       porch: i === 0 && !small && kind === "house" && set.porch !== false ? front : null,
     });
   });
@@ -524,24 +529,34 @@ for (const [i, a] of (edits.add ?? []).entries()) {
 
 // -------------------------------------------------------------------- porches
 // Every house gets a front porch across its street side, as deep as the yard allows.
+// Row homes and twins stand on a banked front yard, with the porch up a flight of stairs.
 const PORCH_DEPTH = 2.2;
 const PORCH_MIN = 1.2;
-const porchRect = (r, dir, d, inset = 0) =>
+const YARD_REACH = 7;
+const YARD_LIP = 0.35;
+const TREAD = 0.35;
+/** Room a raised porch needs in front of it: two treads, a little lawn and the lip of the bank. */
+const YARD_MIN = TREAD * 2 + 0.25 + YARD_LIP;
+/** The strip in front of a wall, from `from` to `to` meters out. */
+const strip = (r, dir, from, to, inset = 0) =>
   dir === "s"
-    ? { minX: r.minX + inset, maxX: r.maxX - inset, minZ: r.maxZ, maxZ: r.maxZ + d }
+    ? { minX: r.minX + inset, maxX: r.maxX - inset, minZ: r.maxZ + from, maxZ: r.maxZ + to }
     : dir === "n"
-      ? { minX: r.minX + inset, maxX: r.maxX - inset, minZ: r.minZ - d, maxZ: r.minZ }
+      ? { minX: r.minX + inset, maxX: r.maxX - inset, minZ: r.minZ - to, maxZ: r.minZ - from }
       : dir === "e"
-        ? { minX: r.maxX, maxX: r.maxX + d, minZ: r.minZ + inset, maxZ: r.maxZ - inset }
-        : { minX: r.minX - d, maxX: r.minX, minZ: r.minZ + inset, maxZ: r.maxZ - inset };
+        ? { minX: r.maxX + from, maxX: r.maxX + to, minZ: r.minZ + inset, maxZ: r.maxZ - inset }
+        : { minX: r.minX - to, maxX: r.minX - from, minZ: r.minZ + inset, maxZ: r.maxZ - inset };
 const ahead = (r, dir, o) => (dir === "s" ? o.minZ - r.maxZ : dir === "n" ? r.minZ - o.maxZ : dir === "e" ? o.minX - r.maxX : r.minX - o.maxX);
+const inBounds = (r) => r.minX > bounds.minX + 1 && r.maxX < bounds.maxX - 1 && r.minZ > bounds.minZ + 1 && r.maxZ < bounds.maxZ - 1;
 const porches = [];
+const terrain = []; // { id, rect, height, variant }: banked yards and porch stairs
 /** The porch that fits against one wall, or null when something stands too close to it. */
-function porchAt(b, wall, dir) {
+function porchAt(wall, dir, raised) {
+  const want = raised ? YARD_REACH : PORCH_DEPTH;
   // Narrower than the house, so a neighbour's wall that overlaps by a hand's width is not in the way.
-  const probe = porchRect(wall, dir, PORCH_DEPTH + 0.4, 0.5);
+  const probe = strip(wall, dir, 0, want + 0.4, 0.5);
   if (probe.maxX - probe.minX < 1 || probe.maxZ - probe.minZ < 1) return null;
-  let room = PORCH_DEPTH;
+  let room = want;
   const limit = (o, gap) => {
     if (overlap(probe, o)) room = Math.min(room, ahead(wall, dir, o) - gap);
   };
@@ -551,10 +566,11 @@ function porchAt(b, wall, dir) {
   for (const o of extraProps) limit(o.rect, 0.3);
   for (const o of [...roads, ...sidewalks, ...alleys, ...extraPaved, BANK_ZONE]) limit(o, 0.1);
   room = Math.floor(room * 10) / 10;
-  if (room < PORCH_MIN) return null;
-  const rect = porchRect(wall, dir, room);
-  if (rect.minX < bounds.minX + 1 || rect.maxX > bounds.maxX - 1 || rect.minZ < bounds.minZ + 1 || rect.maxZ > bounds.maxZ - 1) return null;
-  return rect;
+  const depth = raised ? Math.min(PORCH_DEPTH, Math.floor((room - YARD_MIN) * 10) / 10) : room;
+  if (depth < PORCH_MIN) return null;
+  const rect = strip(wall, dir, 0, depth);
+  if (!inBounds(rect) || (raised && !inBounds(strip(wall, dir, 0, room)))) return null;
+  return { rect, yard: raised ? room : 0 };
 }
 const OPPOSITE = { n: "s", s: "n", e: "w", w: "e" };
 for (const b of buildings) {
@@ -563,12 +579,26 @@ for (const b of buildings) {
   const wings = buildings.filter((o) => o.n === b.n && o !== b).map((o) => o.rect);
   // The street side first; then a wing that stands in front of it; then the other sides,
   // for a house whose nearest street turns out to be behind it.
-  const tries = [[b.rect, front], ...wings.map((w) => [w, front]), ...[OPPOSITE[front], ..."nsew".split("").filter((d) => d !== front && d !== OPPOSITE[front])].map((d) => [b.rect, d])];
-  for (const [wall, dir] of tries) {
-    const rect = porchAt(b, wall, dir);
-    if (!rect) continue;
-    porches.push({ id: `${b.id}-porch`, rect, dir, address: b.address });
-    b.variant = `porched-${dir}`;
+  const walls = [[b.rect, front], ...wings.map((w) => [w, front]), ...[OPPOSITE[front], ..."nsew".split("").filter((d) => d !== front && d !== OPPOSITE[front])].map((d) => [b.rect, d])];
+  // An attached home with too little yard for the bank and stairs keeps its porch on the ground.
+  const tries = b.row ? [...walls.map((w) => [...w, true]), ...walls.map((w) => [...w, false])] : walls.map((w) => [...w, false]);
+  for (const [wall, dir, raised] of tries) {
+    const fit = porchAt(wall, dir, raised);
+    if (!fit) continue;
+    porches.push({ id: `${b.id}-porch`, rect: fit.rect, dir, address: b.address, raised });
+    b.variant = `${b.row && !b.twin ? "row" : "porched"}${raised ? "up" : ""}-${dir}`;
+    if (raised) {
+      const depth = dir === "n" || dir === "s" ? fit.rect.maxZ - fit.rect.minZ : fit.rect.maxX - fit.rect.minX;
+      terrain.push({ id: `${b.id}-yard`, rect: strip(wall, dir, 0, fit.yard - YARD_LIP), height: 0.5, variant: "yard" });
+      terrain.push({ id: `${b.id}-bank`, rect: strip(wall, dir, fit.yard - YARD_LIP, fit.yard), height: 0.25, variant: "yard" });
+      // Two treads up from the lawn to the deck, in front of the door.
+      const across = dir === "n" || dir === "s" ? ["minX", "maxX"] : ["minZ", "maxZ"];
+      const mid = (wall[across[0]] + wall[across[1]]) / 2;
+      const half = Math.min(0.7, (wall[across[1]] - wall[across[0]]) / 2);
+      [1, 0.75].forEach((height, i) => {
+        terrain.push({ id: `${b.id}-stair${i + 1}`, rect: { ...strip(wall, dir, depth + TREAD * i, depth + TREAD * (i + 1)), [across[0]]: mid - half, [across[1]]: mid + half }, height, variant: "stair" });
+      });
+    }
     break;
   }
 }
@@ -583,6 +613,7 @@ const blocked = (x, z, pad) =>
   alleys.some((r) => inside(r, x, z, pad)) ||
   buildings.some((b) => inside(b.rect, x, z, pad + 0.4)) ||
   porches.some((p) => inside(p.rect, x, z, pad + 0.4)) ||
+  terrain.some((t) => t.variant === "stair" && inside(t.rect, x, z, pad + 0.4)) ||
   !inside(bounds, x, z, -1.5);
 
 const lamps = [];
@@ -655,7 +686,12 @@ const out = {
   alleys: alleys.map((r) => [...rr(r), r.name ?? ""]),
   sidewalks: sidewalks.map(rr),
   buildings: buildings.map((b) => [b.id, b.kind, ...rr(b.rect), r1(b.h), b.color, turnVariant(b.variant), b.label ?? "", b.address ?? ""]),
-  porches: porches.map((p) => [p.id, ...rr(p.rect), turnVariant(`porch-${p.dir}`), p.address ?? ""]),
+  porches: porches.map((p) => [p.id, ...rr(p.rect), turnVariant(`porch-${p.raised ? "hi-" : ""}${p.dir}`), p.address ?? ""]),
+  // Centimeters again: a stair tread is a third of a meter.
+  terrain: terrain.map((t) => {
+    const q = turnRect(t.rect);
+    return [t.id, ...[q.minX, q.maxX, q.minZ, q.maxZ].map((v) => Math.round(v * 100) / 100), t.height, t.variant];
+  }),
   lamps: lamps.map((l) => [pp(l).x, pp(l).z, turnVariant(l.variant)]),
   trees: trees.map((t) => [pp(t).x, pp(t).z, t.h]),
   paved: extraPaved.map((p) => [...rr(p), p.color]),
@@ -687,6 +723,7 @@ export interface GeneratedTown {
   sidewalks: R[];
   buildings: [id: string, kind: string, ...R, height: number, color: string, variant: string, label: string, address: string][];
   porches: [id: string, ...R, variant: string, address: string][];
+  terrain: [id: string, ...R, height: number, variant: string][];
   lamps: [x: number, z: number, variant: string][];
   trees: [x: number, z: number, height: number][];
   paved: [...R, color: string][];
@@ -715,6 +752,7 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
   for (const p of extraPaved) parts.push(R(p, p.color));
   for (const p of extraProps) if (p.kind === "fence") parts.push(R({ minX: p.rect.minX - 0.2, maxX: p.rect.maxX + 0.2, minZ: p.rect.minZ - 0.2, maxZ: p.rect.maxZ + 0.2 }, "#444"));
   for (const t of trees) parts.push(`<circle cx="${X(t.x)}" cy="${Z(t.z)}" r="1.2" fill="#8aa08a"/>`);
+  for (const t of terrain) parts.push(R(t.rect, t.variant === "stair" ? "#bdb8ae" : "#e6ebf0"));
   for (const p of porches) parts.push(R(p.rect, "#ddd8cc", ' stroke="#777" stroke-width="0.15"'));
   for (const b of buildings) parts.push(R(b.rect, b.color, ' stroke="#333" stroke-width="0.25"'));
   parts.push(R({ ...bankBB, minX: bankBB.maxX - 11.5 }, "#7b3f33", ' stroke="#d22" stroke-width="0.8"'));
@@ -749,7 +787,7 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
 }
 
 console.log(
-  JSON.stringify({ shear: +SHEAR.toFixed(4), offset: { x: r1(OFF.x), z: r1(OFF.z) }, bounds, roads: roads.length, alleys: alleys.length, sidewalks: sidewalks.length, footprints: footprints.length, boxes: buildings.length, homes: buildings.filter((b) => b.porch).length, rowHomes: buildings.filter((b) => b.porch && b.row).length, twins, brickTwins, porches: porches.length, lamps: lamps.length, trees: trees.length, carRoute, bytes: ts.length }),
+  JSON.stringify({ shear: +SHEAR.toFixed(4), offset: { x: r1(OFF.x), z: r1(OFF.z) }, bounds, roads: roads.length, alleys: alleys.length, sidewalks: sidewalks.length, footprints: footprints.length, boxes: buildings.length, homes: buildings.filter((b) => b.porch).length, rowHomes: buildings.filter((b) => b.porch && b.row).length, twins, brickTwins, porches: porches.length, raised: porches.filter((p) => p.raised).length, lamps: lamps.length, trees: trees.length, carRoute, bytes: ts.length }),
 );
 if (process.argv[2] === "--near") {
   // node build.mjs --near minX maxX minZ maxZ  (map coordinates): what is generated there.

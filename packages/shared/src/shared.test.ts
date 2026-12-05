@@ -33,6 +33,10 @@ const world: WorldManifest = {
   boxes: [
     { id: "house", kind: "house", x: 0, y: 3, z: -15, hx: 5, hy: 3, hz: 4 },
     { id: "fence", kind: "fence", x: 20, y: 0.45, z: 10, hx: 4, hy: 0.45, hz: 0.1 },
+    // Two stair treads and a porch deck, climbing toward -Z.
+    { id: "tread1", kind: "prop", x: -30, y: 0.125, z: 15, hx: 1, hy: 0.125, hz: 0.175 },
+    { id: "tread2", kind: "prop", x: -30, y: 0.25, z: 14.65, hx: 1, hy: 0.25, hz: 0.175 },
+    { id: "deck", kind: "prop", x: -30, y: 0.375, z: 13.475, hx: 1, hy: 0.375, hz: 1 },
   ],
   spawns: [],
   carRoute: [
@@ -124,6 +128,18 @@ describe("player physics", () => {
     run(s, input({ mz: 1 }), 30);
     expect(s.y).toBe(0);
     expect(s.z).toBeLessThan(9.5);
+  });
+
+  it("walks up stairs without jumping, but not up a taller wall", () => {
+    const s = start(-30, 17);
+    run(s, input({ mz: 1 }), 20);
+    expect(s.y).toBeCloseTo(0.75, 5);
+    expect(s.z).toBeLessThan(14.4);
+    // The deck from the side is three treads high at once.
+    const side = start(-33, 13.5);
+    run(side, input({ mz: 1, yaw: -Math.PI / 2 }), 30);
+    expect(side.y).toBe(0);
+    expect(side.x).toBeCloseTo(-31 - PLAYER.radius, 5);
   });
 
   it("stays inside the world bounds", () => {

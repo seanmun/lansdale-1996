@@ -210,7 +210,7 @@ type Facing = "n" | "s" | "e" | "w";
 function facingOf(box: WorldBox): Facing | null {
   const m = /-(n|s|e|w)$/.exec(box.variant ?? "");
   if (m) return m[1] as Facing;
-  if (box.variant === "wing") return null;
+  if (box.variant?.startsWith("wing")) return null;
   return box.z > 0 ? "n" : "s";
 }
 
@@ -226,28 +226,60 @@ function panel(out: Mesher, box: WorldBox, face: Facing, color: string, along: n
   }
 }
 
+/** How far a row home's porch deck, and so its front door, sits above the street. */
+const RAISE = 1.25;
+const BAY_OUT = 0.55;
+
 function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
   const h = box.hy * 2;
   const face = facingOf(box);
-  const garage = box.variant?.startsWith("garage") ?? false;
+  const variant = box.variant ?? "";
+  const garage = variant.startsWith("garage");
+  // Row homes: brick to a flat parapet, with a bay window upstairs.
+  const flat = variant.startsWith("row") || variant === "wing-flat";
+  const up = /up-[nsew]$/.test(variant) ? RAISE : 0;
   const rise = garage ? 1.1 : 2.2;
   solid.box(box.color ?? "#a9744f", box.x, box.hy, box.z, box.hx * 2, h, box.hz * 2);
-  solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
+  if (flat) solid.box(SNOW_COLOR, box.x, h + 0.1, box.z, box.hx * 2 - 0.5, 0.2, box.hz * 2 - 0.5);
+  else solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
   if (!face) return;
   const width = face === "n" || face === "s" ? box.hx : box.hz;
   // A house with a porch hangs its number from the porch instead, where the street can see it.
-  if (!box.variant?.startsWith("porched")) wallPlate(solid, text, box, face);
+  if (garage || variant.startsWith("front")) wallPlate(solid, text, box, face);
   if (garage) {
     panel(solid, box, face, "#d9d9d4", 0, 1.05, Math.min(2.6, width * 1.5), 2.1);
     return;
   }
-  solid.box("#7a4a3a", box.x + box.hx * 0.55, h + 1.6, box.z, 0.8, 2, 0.8);
-  panel(solid, box, face, "#3d2b22", 0, 1.05, 1.1, 2.1);
+  if (!flat) solid.box("#7a4a3a", box.x + box.hx * 0.55, h + 1.6, box.z, 0.8, 2, 0.8);
+  panel(solid, box, face, "#3d2b22", 0, up + 1.05, 1.1, 2.1);
   const rnd = seeded(box.id);
   for (const side of [-0.6, 0.6]) {
     // Most families are home on a snow day, but not every window is lit.
-    panel(rnd() < 0.7 ? glow : solid, box, face, "#9fb6c9", side * width, 1.9, Math.min(1.5, width * 0.5), 1.3);
-    if (h >= 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", side * width, Math.min(4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
+    panel(rnd() < 0.7 ? glow : solid, box, face, "#9fb6c9", side * width, up + 1.9, Math.min(1.5, width * 0.5), 1.3);
+    if (!flat && h >= up + 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", side * width, Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
+  }
+  if (!flat) return;
+
+  const [ox, oz] = OUT[face];
+  const alongX = oz !== 0;
+  const wall = alongX ? box.hz : box.hx;
+  /** A box on the front wall: metres along it, and how far its middle stands out from it. */
+  const front = (out: Mesher, shape: THREE.BufferGeometry, color: string, along: number, y: number, d: number, w: number, tall: number, deep: number) => {
+    const x = alongX ? box.x + along : box.x + ox * (wall + d);
+    const z = alongX ? box.z + oz * (wall + d) : box.z + along;
+    out.add(shape, color, x, y, z, alongX ? w : deep, tall, alongX ? deep : w);
+  };
+  // White coping along the top of the parapet.
+  front(solid, UNIT_BOX, PORCH_TRIM, 0, h - 0.09, 0.03, width * 2, 0.18, 0.1);
+  // One bay for each home in the outline.
+  const homes = Math.max(1, Math.round((width * 2) / 6));
+  const bay = Math.min(2.5, ((width * 2) / homes) * 0.5);
+  const y = Math.min(up + 4.55, h - 1.5);
+  for (let i = 0; i < homes; i++) {
+    const along = ((i + 0.5) / homes - 0.5) * width * 2;
+    front(solid, UNIT_BOX, PORCH_TRIM, along, y, BAY_OUT / 2, bay, 1.8, BAY_OUT);
+    front(solid, ROOF, SNOW_COLOR, along, y + 0.9 + 0.22, 0.05, bay + 0.3, 0.45, BAY_OUT * 2 + 0.3);
+    for (const side of [-0.24, 0.24]) front(rnd() < 0.3 ? glow : solid, UNIT_BOX, "#9fb6c9", along + side * bay, y + 0.05, BAY_OUT + 0.03, bay * 0.36, 1.2, 0.08);
   }
 }
 
@@ -270,21 +302,35 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
     // The roof falls away from the house.
     solid.add(UNIT_BOX, color, x, y, z, alongX ? w : d, h, alongX ? d : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
   };
-  part(box.color ?? "#8f8a82", 0, box.y, 0, width, box.hy * 2, depth);
-  part("#a8a399", 0, top / 4, depth / 2 + 0.22, Math.min(1.5, width), top / 2, 0.44);
+  const raised = box.variant?.startsWith("porch-hi") ?? false;
+  if (raised) {
+    // White lattice below a deck of grey boards; the stairs are boxes of their own.
+    part("#e2ded4", 0, (top - 0.12) / 2, 0, width, top - 0.12, depth);
+    part("#8f8a82", 0, top - 0.06, 0.04, width, 0.12, depth + 0.08);
+  } else {
+    part(box.color ?? "#8f8a82", 0, box.y, 0, width, box.hy * 2, depth);
+    part("#a8a399", 0, top / 4, depth / 2 + 0.22, Math.min(1.5, width), top / 2, 0.44);
+  }
 
   // An odd number of bays, so the middle one is open in front of the door.
   const bays = Math.max(1, 2 * Math.round((width / 2.6 - 1) / 2) + 1);
   const span = width - 0.16;
   const edge = depth / 2 - 0.08;
-  for (let i = 0; i <= bays; i++) part(PORCH_TRIM, -span / 2 + (span * i) / bays, top + PORCH_CLEAR / 2, edge, 0.14, PORCH_CLEAR, 0.14);
-  for (const y of [top + 0.85, top + 0.42]) {
-    for (let i = 0; i < bays; i++) {
-      if (i === (bays - 1) / 2) continue;
-      part(PORCH_TRIM, -span / 2 + (span * (i + 0.5)) / bays, y, edge, span / bays, 0.07, 0.06);
-    }
+  const postX = (i: number) => -span / 2 + (span * i) / bays;
+  for (let i = 0; i <= bays; i++) part(PORCH_TRIM, postX(i), top + PORCH_CLEAR / 2, edge, raised ? 0.2 : 0.14, PORCH_CLEAR, raised ? 0.2 : 0.14);
+  // The opening in the rail: the whole middle bay, or on a raised porch just the head of the stairs.
+  const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
+  const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, -gap], [gap, span / 2]];
+  for (const y of [top + 0.85, top + (raised ? 0.12 : 0.42)]) {
+    for (const [from, to] of runs) if (to - from > 0.1) part(PORCH_TRIM, (from + to) / 2, y, edge, to - from, 0.07, 0.06);
     // Rails down both ends, which also part one row home's porch from the next.
     for (const end of [-1, 1]) part(PORCH_TRIM, (end * span) / 2, y, 0, 0.06, 0.07, depth - 0.16);
+  }
+  if (raised) {
+    for (const [from, to] of runs) {
+      const n = Math.floor((to - from) / 0.28);
+      for (let i = 1; i < n; i++) part(PORCH_TRIM, from + ((to - from) * i) / n, top + 0.48, edge, 0.05, 0.7, 0.05);
+    }
   }
 
   const roofDepth = depth + 0.35;

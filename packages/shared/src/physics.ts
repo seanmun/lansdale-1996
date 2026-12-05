@@ -25,6 +25,8 @@ export interface PlayerInput {
 
 /** How far below a box top the feet may be and still count as "on top of it". */
 const TOP_EPS = 0.05;
+/** A grounded player walks up onto anything this far above their feet: a stair, a kerb, a bank. */
+export const STEP_UP = 0.32;
 /** Fraction of the radius that must overlap a box top to stand on it. */
 const SUPPORT = 0.8;
 
@@ -62,11 +64,12 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   const r = PLAYER.radius;
   // Everything the player could touch this step; one step moves well under a meter.
   const near = boxesAt(world, s.x, s.z);
+  const reach = TOP_EPS + (s.grounded ? STEP_UP : 0);
   for (let pass = 0; pass < 2; pass++) {
     for (const b of near) {
       const top = b.y + b.hy;
       const bottom = b.y - b.hy;
-      if (s.y >= top - TOP_EPS || s.y + PLAYER.height <= bottom) continue;
+      if (s.y >= top - reach || s.y + PLAYER.height <= bottom) continue;
       const minX = b.x - b.hx;
       const maxX = b.x + b.hx;
       const minZ = b.z - b.hz;
@@ -103,7 +106,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   const sr = r * SUPPORT;
   for (const b of near) {
     const top = b.y + b.hy;
-    if (top <= floor || s.y < top - TOP_EPS) continue;
+    if (top <= floor || s.y < top - reach) continue;
     const px = clamp(nx, b.x - b.hx, b.x + b.hx);
     const pz = clamp(nz, b.z - b.hz, b.z + b.hz);
     const dx = nx - px;

@@ -42,10 +42,16 @@ const bankBoxes = pncBlock.boxes.filter((b) => HAND_BUILT.test(b.id));
 const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label, address]) =>
   box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, variant, ...(label ? { label } : {}), ...(address ? { address } : {}) }),
 );
-// Front porches: a low deck you can jump onto. The renderer adds posts, rails and a roof.
+// Front porches: the box is the deck. The renderer adds posts, rails and a roof. A detached
+// house has a low deck to step onto; a row home's ("porch-hi") is up the stairs from its banked yard.
 const PORCH_DECK = 0.3;
+const PORCH_DECK_RAISED = 1.25;
 const porches = town.porches.map(([id, minX, maxX, minZ, maxZ, variant, address]) =>
-  box(id, "prop", { minX, maxX, minZ, maxZ }, PORCH_DECK, { variant, ...(address ? { address } : {}) }),
+  box(id, "prop", { minX, maxX, minZ, maxZ }, variant.startsWith("porch-hi") ? PORCH_DECK_RAISED : PORCH_DECK, { variant, ...(address ? { address } : {}) }),
+);
+// Banked front yards under snow, and the stairs from the lawn to the porch. Each rise is low enough to walk up.
+const terrain = town.terrain.map(([id, minX, maxX, minZ, maxZ, height, variant]) =>
+  box(id, "prop", { minX, maxX, minZ, maxZ }, height, { color: variant === "stair" ? "#d8d4ca" : "#f7fafd" }),
 );
 const lamps = town.lamps.map(([x, z, variant], i) =>
   box(`lamp-${i + 1}`, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, 6.5, { variant }),
@@ -84,7 +90,7 @@ export const lansdale: WorldManifest = {
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
   paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...buildings, ...porches, ...props, ...spotlights, ...lamps, ...trees],
+  boxes: [...bankBoxes, ...buildings, ...terrain, ...porches, ...props, ...spotlights, ...lamps, ...trees],
   decor: pncBlock.decor ?? [],
   spawns: pncBlock.spawns,
   carRoute: town.carRoute,

@@ -34,6 +34,8 @@ Row homes (three or more houses sharing walls) are brick, one shade per run. Hal
 
 Every house gets a front porch on its street side, up to 2.2 m deep and cut short where the sidewalk or a neighbour is closer. If the street side has no room, the porch goes on a wing in front or on another side, and the front door moves with it. `"porch": false` in `set` leaves a house without one.
 
+Row homes and twins stand on a banked front yard, half a meter above the sidewalk, with the porch up two more treads at 1.25 m. Every rise is low enough to walk up without jumping. An attached home with under about 2.5 m of front yard keeps its porch on the ground. Rows of three or more also get a flat parapet roof and a bay window upstairs.
+
 Other keys, used for the pool and park at E 4th St and Edgewood Ave:
 
 | Key | What it does |
