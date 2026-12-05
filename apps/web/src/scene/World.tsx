@@ -154,19 +154,22 @@ const OUT: Record<Facing, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0]
 const SIGN_GREEN = "#1f6b45";
 const PLATE = "#1d2530";
 
-/** The house number over the front door. A building with no known address shows its map number with a #. */
-function numberPlate(solid: Mesher, text: Lettering, box: WorldBox, face: Facing): void {
-  const m = /^b0*(\d+)$/.exec(box.id);
+/** A house number on a dark plate. A building with no known address shows its map number with a #. */
+function numberPlate(solid: Mesher, text: Lettering, box: WorldBox, face: Facing, cx: number, y: number, cz: number, height = 0.62): void {
+  const m = /^b0*(\d+)(-porch)?$/.exec(box.id);
   if (!m) return;
   const label = box.address ? box.address.split(" ")[0]! : `#${m[1]}`;
-  const height = 0.62;
-  const y = Math.min(box.hy * 2 - 0.45, box.variant?.startsWith("garage") ? 2.55 : 2.95);
   const [ox, oz] = OUT[face];
-  const cx = box.x + ox * (box.hx + 0.06);
-  const cz = box.z + oz * (box.hz + 0.06);
   const w = label.length * height * ADVANCE + 0.3;
   solid.box(PLATE, cx, y, cz, ox ? 0.08 : w, height + 0.2, oz ? 0.08 : w);
   text.write(label, cx + ox * 0.05, y, cz + oz * 0.05, height, face);
+}
+
+/** The number over the front door (or the garage door). */
+function wallPlate(solid: Mesher, text: Lettering, box: WorldBox, face: Facing): void {
+  const y = Math.min(box.hy * 2 - 0.45, box.variant?.startsWith("garage") ? 2.55 : 2.95);
+  const [ox, oz] = OUT[face];
+  numberPlate(solid, text, box, face, box.x + ox * (box.hx + 0.06), y, box.z + oz * (box.hz + 0.06));
 }
 
 /** A street-name sign on a corner: one blade for each street, readable from both sides. */
@@ -232,7 +235,8 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
   if (!face) return;
   const width = face === "n" || face === "s" ? box.hx : box.hz;
-  numberPlate(solid, text, box, face);
+  // A house with a porch hangs its number from the porch instead, where the street can see it.
+  if (!box.variant?.startsWith("porched")) wallPlate(solid, text, box, face);
   if (garage) {
     panel(solid, box, face, "#d9d9d4", 0, 1.05, Math.min(2.6, width * 1.5), 2.1);
     return;
@@ -247,6 +251,52 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   }
 }
 
+const PORCH_TRIM = "#ece8dd";
+const PORCH_CLEAR = 2.35;
+const PORCH_PITCH = 0.1;
+
+/** A front porch: the box is its deck, facing away from the house wall it stands against. */
+function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
+  const face = facingOf(box) ?? "s";
+  const [ox, oz] = OUT[face];
+  const alongX = oz !== 0;
+  const top = box.y + box.hy;
+  const width = (alongX ? box.hx : box.hz) * 2;
+  const depth = (alongX ? box.hz : box.hx) * 2;
+  /** A box placed by metres along the house wall and metres out from the middle of the deck. */
+  const part = (color: string, along: number, y: number, out: number, w: number, h: number, d: number, pitch = 0) => {
+    const x = alongX ? box.x + along : box.x + ox * out;
+    const z = alongX ? box.z + oz * out : box.z + along;
+    // The roof falls away from the house.
+    solid.add(UNIT_BOX, color, x, y, z, alongX ? w : d, h, alongX ? d : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
+  };
+  part(box.color ?? "#8f8a82", 0, box.y, 0, width, box.hy * 2, depth);
+  part("#a8a399", 0, top / 4, depth / 2 + 0.22, Math.min(1.5, width), top / 2, 0.44);
+
+  // An odd number of bays, so the middle one is open in front of the door.
+  const bays = Math.max(1, 2 * Math.round((width / 2.6 - 1) / 2) + 1);
+  const span = width - 0.16;
+  const edge = depth / 2 - 0.08;
+  for (let i = 0; i <= bays; i++) part(PORCH_TRIM, -span / 2 + (span * i) / bays, top + PORCH_CLEAR / 2, edge, 0.14, PORCH_CLEAR, 0.14);
+  for (const y of [top + 0.85, top + 0.42]) {
+    for (let i = 0; i < bays; i++) {
+      if (i === (bays - 1) / 2) continue;
+      part(PORCH_TRIM, -span / 2 + (span * (i + 0.5)) / bays, y, edge, span / bays, 0.07, 0.06);
+    }
+    // Rails down both ends, which also part one row home's porch from the next.
+    for (const end of [-1, 1]) part(PORCH_TRIM, (end * span) / 2, y, 0, 0.06, 0.07, depth - 0.16);
+  }
+
+  const roofDepth = depth + 0.35;
+  const roofY = top + PORCH_CLEAR + 0.08 + (PORCH_PITCH * roofDepth) / 2;
+  part(PORCH_TRIM, 0, top + PORCH_CLEAR - 0.07, edge, width, 0.14, 0.14);
+  part(PORCH_TRIM, 0, roofY, 0.17, width + 0.3, 0.14, roofDepth, PORCH_PITCH);
+  part(SNOW_COLOR, 0, roofY + 0.13, 0.12, width + 0.2, 0.13, roofDepth - 0.15, PORCH_PITCH);
+
+  const plate = 0.42;
+  numberPlate(solid, text, box, face, box.x + ox * (alongX ? 0 : edge + 0.08), top + PORCH_CLEAR - 0.14 - (plate + 0.2) / 2, box.z + oz * (alongX ? edge + 0.08 : 0), plate);
+}
+
 function building(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
   const h = box.hy * 2;
   solid.box(box.color ?? "#7b3f33", box.x, box.y, box.z, box.hx * 2, h, box.hz * 2);
@@ -255,7 +305,7 @@ function building(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): 
   const m = /^front-(n|s|e|w)$/.exec(box.variant ?? "");
   if (!m) return;
   const face = m[1] as Facing;
-  numberPlate(solid, text, box, face);
+  wallPlate(solid, text, box, face);
   const width = (face === "n" || face === "s" ? box.hx : box.hz) * 2;
   const columns = Math.max(1, Math.floor((width - 1.5) / 3.2));
   const storeys = Math.max(1, Math.floor(h / 3.3));
@@ -627,6 +677,7 @@ function buildSection(data: SectionData): Built {
     else if (b.kind === "fence") fence(solid, b);
     else if (b.kind === "tree") tree(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
+    else if (b.variant?.startsWith("porch-")) porch(solid, text, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };

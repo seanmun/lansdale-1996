@@ -30,6 +30,10 @@ The map and the game show each building's real house number where the address da
 
 `footprint` and every other position in this file is `[minX, maxX, minZ, maxZ]` in **map coordinates**: meters, x to the right and z downward as on `docs/neighborhood-map.svg`. `node tools/neighborhood/build.mjs --near minX maxX minZ maxZ` lists the buildings, streets and alleys in a rectangle with their map coordinates. `kind` is `house` (pitched roof) or `building` (flat roof). Numbers do not change when a building is removed.
 
+Row homes (three or more houses sharing walls) are brick, one shade per run. Half the twins are brick too; the other half, like detached houses, get siding. `"color"` in `set` overrides either.
+
+Every house gets a front porch on its street side, up to 2.2 m deep and cut short where the sidewalk or a neighbour is closer. If the street side has no room, the porch goes on a wing in front or on another side, and the front door moves with it. `"porch": false` in `set` leaves a house without one.
+
 Other keys, used for the pool and park at E 4th St and Edgewood Ave:
 
 | Key | What it does |

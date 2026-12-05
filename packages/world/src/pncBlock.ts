@@ -149,7 +149,7 @@ const boxes: WorldBox[] = [
 
   // Corner house west of Broad, with a front porch facing its lawn
   box("house-corner", "house", [-24, -9.5, -10.5, -1], 6, { color: "#a9825a" }),
-  box("house-corner-porch", "prop", [-23, -10.5, -1, 1], 0.5, { color: "#8b6f5a" }),
+  box("house-corner-porch", "prop", [-23, -10.5, -1, 1], 0.5, { color: "#8b6f5a", variant: "porch-s" }),
   box("garage-corner", "house", [-28.5, -22.5, 11, 20], 3, { color: "#8d8a9c" }),
 
   // Across the alley

@@ -42,6 +42,11 @@ const bankBoxes = pncBlock.boxes.filter((b) => HAND_BUILT.test(b.id));
 const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label, address]) =>
   box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, variant, ...(label ? { label } : {}), ...(address ? { address } : {}) }),
 );
+// Front porches: a low deck you can jump onto. The renderer adds posts, rails and a roof.
+const PORCH_DECK = 0.3;
+const porches = town.porches.map(([id, minX, maxX, minZ, maxZ, variant, address]) =>
+  box(id, "prop", { minX, maxX, minZ, maxZ }, PORCH_DECK, { variant, ...(address ? { address } : {}) }),
+);
 const lamps = town.lamps.map(([x, z, variant], i) =>
   box(`lamp-${i + 1}`, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, 6.5, { variant }),
 );
@@ -79,7 +84,7 @@ export const lansdale: WorldManifest = {
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
   paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...buildings, ...props, ...spotlights, ...lamps, ...trees],
+  boxes: [...bankBoxes, ...buildings, ...porches, ...props, ...spotlights, ...lamps, ...trees],
   decor: pncBlock.decor ?? [],
   spawns: pncBlock.spawns,
   carRoute: town.carRoute,
