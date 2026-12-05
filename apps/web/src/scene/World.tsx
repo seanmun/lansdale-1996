@@ -7,6 +7,7 @@ import type { Game } from "../game/Game";
 import { isLamp } from "./Lamps";
 import { HockeyNet, Prop, SnowPile } from "./Props";
 import { daylight } from "./Sky";
+import { SnowGround } from "./Snow";
 
 const SNOW_COLOR = "#f7fafd";
 const TRUNK = "#4f4138";
@@ -716,7 +717,8 @@ function buildSection(data: SectionData): Built {
   }
   for (const b of data.decor) if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   for (const b of data.boxes) {
-    if (isSpecial(b)) continue;
+    // Banked yards are part of the snow field.
+    if (isSpecial(b) || b.variant === "yard") continue;
     if (b.kind === "house") house(solid, glow, text, b);
     else if (b.kind === "building") building(solid, glow, text, b);
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
@@ -821,6 +823,7 @@ export function World({ game }: { game: Game }) {
         <planeGeometry args={[b.maxX - b.minX + pad * 2, b.maxZ - b.minZ + pad * 2]} />
         <meshStandardMaterial color={SNOW_COLOR} roughness={1} />
       </mesh>
+      <SnowGround game={game} />
       {active.map((s) => (
         <Section key={s.key} data={s} materials={materials} />
       ))}

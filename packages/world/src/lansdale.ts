@@ -49,9 +49,10 @@ const PORCH_DECK_RAISED = 1.25;
 const porches = town.porches.map(([id, minX, maxX, minZ, maxZ, variant, address]) =>
   box(id, "prop", { minX, maxX, minZ, maxZ }, variant.startsWith("porch-hi") ? PORCH_DECK_RAISED : PORCH_DECK, { variant, ...(address ? { address } : {}) }),
 );
-// Banked front yards under snow, and the stairs from the lawn to the porch. Each rise is low enough to walk up.
+// Banked front yards ("yard": drawn as part of the snow) and the stairs from the lawn to the porch.
+// Each rise is low enough to walk up.
 const terrain = town.terrain.map(([id, minX, maxX, minZ, maxZ, height, variant]) =>
-  box(id, "prop", { minX, maxX, minZ, maxZ }, height, { color: variant === "stair" ? "#d8d4ca" : "#f7fafd" }),
+  box(id, "prop", { minX, maxX, minZ, maxZ }, height, { variant, color: variant === "stair" ? "#d8d4ca" : "#f7fafd" }),
 );
 const lamps = town.lamps.map(([x, z, variant], i) =>
   box(`lamp-${i + 1}`, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, 6.5, { variant }),
