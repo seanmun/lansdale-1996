@@ -78,9 +78,25 @@ export function inRect(r: Rect, x: number, z: number): boolean {
   return x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ;
 }
 
+/** Deep snow: anywhere that is not a street, a sidewalk or paved. */
 export function isOnSnow(world: WorldManifest, x: number, z: number): boolean {
   for (const r of groundAt(world, x, z)) if (inRect(r, x, z)) return false;
   return inRect(world.bounds, x, z);
+}
+
+const streetRects = new WeakMap<WorldManifest, Set<Rect>>();
+
+/** On the roadway itself: in a road rectangle, and not on a sidewalk or lot that overlaps it. */
+export function isOnStreet(world: WorldManifest, x: number, z: number): boolean {
+  let roads = streetRects.get(world);
+  if (!roads) streetRects.set(world, (roads = new Set<Rect>(world.roads)));
+  let on = false;
+  for (const r of groundAt(world, x, z)) {
+    if (!inRect(r, x, z)) continue;
+    if (!roads.has(r)) return false;
+    on = true;
+  }
+  return on;
 }
 
 /** Returns a list of problems; empty means the manifest is usable. */

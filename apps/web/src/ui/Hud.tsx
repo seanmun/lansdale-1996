@@ -86,7 +86,7 @@ function Prompt({ game }: { game: Game }) {
       </>
     );
   }
-  return <>Too little snow on the road and sidewalks. Find some snow.</>;
+  return <>The sidewalks and plowed lanes are cleared. Find some snow.</>;
 }
 
 function Controls({ game, onClose }: { game: Game; onClose: () => void }) {

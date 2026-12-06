@@ -45,7 +45,7 @@ const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height,
 // Front porches: the box is the deck. The renderer adds posts, rails and a roof. A detached
 // house has a low deck to step onto; a row home's ("porch-hi") is up the stairs from its banked yard.
 const PORCH_DECK = 0.3;
-const PORCH_DECK_RAISED = 1.25;
+const PORCH_DECK_RAISED = 1.75;
 const porches = town.porches.map(([id, minX, maxX, minZ, maxZ, variant, address]) =>
   box(id, "prop", { minX, maxX, minZ, maxZ }, variant.startsWith("porch-hi") ? PORCH_DECK_RAISED : PORCH_DECK, { variant, ...(address ? { address } : {}) }),
 );

@@ -3,6 +3,8 @@ import {
   CAR,
   CarMode,
   PLOW,
+  canPackAt,
+  isPlowed,
   createVehicle,
   stepVehicle,
   toCarLocal,
@@ -442,5 +444,43 @@ describe("traffic", () => {
     // Both got through the crossing, 60 m from where each started.
     expect(a.state.odo).toBeGreaterThan(100);
     expect(b.state.odo).toBeGreaterThan(100);
+  });
+});
+
+describe("plowed lanes", () => {
+  // One plow on a rectangle of streets 600 m by 60 m, driving east along z = 0 first.
+  const route = [{ x: -300, z: 0 }, { x: 300, z: 0 }, { x: 300, z: 60 }, { x: -300, z: 60 }];
+  const town: WorldManifest = {
+    ...world,
+    bounds: { minX: -320, maxX: 320, minZ: -30, maxZ: 90 },
+    roads: [
+      { minX: -320, maxX: 320, minZ: -4, maxZ: 4 },
+      { minX: -320, maxX: 320, minZ: 56, maxZ: 64 },
+      { minX: 296, maxX: 304, minZ: -4, maxZ: 64 },
+      { minX: -304, maxX: -296, minZ: -4, maxZ: 64 },
+    ],
+    sidewalks: [{ minX: -90, maxX: 90, minZ: 4, maxZ: 6 }],
+    boxes: [],
+    plowRoute: route,
+  };
+
+  it("a street can be packed until a plow has cleared the lane, and again once it snows over", () => {
+    // Deep snow, an untouched street and a sidewalk.
+    expect(canPackAt(town, [{ odo: 0 }], 0, 20)).toBe(true);
+    expect(canPackAt(town, [{ odo: 0 }], 0, 0)).toBe(true);
+    expect(canPackAt(town, [{ odo: 0 }], 0, 5)).toBe(false);
+    // The plow has driven 350 m: 50 m past x = 0.
+    const plows = [{ odo: 350 }];
+    expect(isPlowed(town, plows, 0, 0)).toBe(true);
+    expect(canPackAt(town, plows, 0, 0)).toBe(false);
+    // Only its own lane: the far side of the street still has snow, and so does the road ahead.
+    expect(canPackAt(town, plows, 0, -3)).toBe(true);
+    expect(canPackAt(town, plows, 80, 0)).toBe(true);
+    // Round the corner the trail follows the route.
+    expect(isPlowed(town, [{ odo: 630 }], 300, 20)).toBe(true);
+    // Far enough on, x = 0 is beyond the cleared stretch and has snowed over.
+    const far = 300 + PLOW.trail;
+    expect(isPlowed(town, [{ odo: far - PLOW.fade }], 0, 0)).toBe(true);
+    expect(isPlowed(town, [{ odo: far }], 0, 0)).toBe(false);
   });
 });

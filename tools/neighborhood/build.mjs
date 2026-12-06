@@ -495,7 +495,7 @@ pending.forEach((entry, index) => {
   const twin = row && homesIn.get(runOf(index)) === 2;
   const brick = row && (!twin || lead >= 50);
   // Attached homes stand on a bank with the porch a few steps up, so they need two full storeys above it.
-  if (row && !small) h = Math.max(h, 7.2);
+  if (row && !small) h = Math.max(h, 7.8);
   if (twin) twins++;
   if (twin && brick) brickTwins++;
   const palette = small ? BLOCK : kind === "building" || brick ? BRICK : SIDING;
@@ -535,10 +535,15 @@ for (const [i, a] of (edits.add ?? []).entries()) {
 const PORCH_DEPTH = 2.2;
 const PORCH_MIN = 1.2;
 const YARD_REACH = 7;
-const YARD_LIP = 0.35;
 const TREAD = 0.35;
-/** Room a raised porch needs in front of it: two treads, a little lawn and the lip of the bank. */
-const YARD_MIN = TREAD * 2 + 0.25 + YARD_LIP;
+/** The lawn climbs a meter from the sidewalk in four rises; each of the three ledges on the way is this wide. */
+const YARD_TOP = 1;
+const BANK_MIN = 0.35;
+const BANK_MAX = 0.8;
+/** Lawn kept level between the top of the bank and the porch stairs. */
+const YARD_FLAT = 0.25;
+/** Room a raised porch needs in front of it: two treads, a little lawn and the bank. */
+const YARD_MIN = TREAD * 2 + YARD_FLAT + BANK_MIN * 3;
 /** The strip in front of a wall, from `from` to `to` meters out. */
 const strip = (r, dir, from, to, inset = 0) =>
   dir === "s"
@@ -591,14 +596,24 @@ for (const b of buildings) {
     b.variant = `${b.row && !b.twin ? "row" : "porched"}${raised ? "up" : ""}-${dir}`;
     if (raised) {
       const depth = dir === "n" || dir === "s" ? fit.rect.maxZ - fit.rect.minZ : fit.rect.maxX - fit.rect.minX;
-      terrain.push({ id: `${b.id}-yard`, rect: strip(wall, dir, 0, fit.yard - YARD_LIP), height: 0.5, variant: "yard" });
-      terrain.push({ id: `${b.id}-bank`, rect: strip(wall, dir, fit.yard - YARD_LIP, fit.yard), height: 0.25, variant: "yard" });
-      // Two treads up from the lawn to the deck, in front of the door.
+      // The bank: as gentle as the yard allows, up to the level lawn the house stands on.
+      const ledge = Math.min(BANK_MAX, Math.floor(((fit.yard - depth - TREAD * 2 - YARD_FLAT) / 3) * 100) / 100);
+      const flat = fit.yard - ledge * 3;
       const across = dir === "n" || dir === "s" ? ["minX", "maxX"] : ["minZ", "maxZ"];
       const mid = (wall[across[0]] + wall[across[1]]) / 2;
       const half = Math.min(0.7, (wall[across[1]] - wall[across[0]]) / 2);
-      [1, 0.75].forEach((height, i) => {
-        terrain.push({ id: `${b.id}-stair${i + 1}`, rect: { ...strip(wall, dir, depth + TREAD * i, depth + TREAD * (i + 1)), [across[0]]: mid - half, [across[1]]: mid + half }, height, variant: "stair" });
+      const path = (r) => ({ ...r, [across[0]]: mid - half, [across[1]]: mid + half });
+      terrain.push({ id: `${b.id}-yard`, rect: strip(wall, dir, 0, flat), height: YARD_TOP, variant: "yard" });
+      [0.75, 0.5, 0.25].forEach((height, i) => {
+        const r = strip(wall, dir, flat + ledge * i, flat + ledge * (i + 1));
+        terrain.push({ id: `${b.id}-bank${i + 1}`, rect: r, height, variant: "yard" });
+        // Concrete steps cut into the bank, in line with the door.
+        terrain.push({ id: `${b.id}-step${i + 1}`, rect: path(r), height, variant: "stair" });
+      });
+      // A walk across the lawn, then two treads up to the deck.
+      if (flat - depth - TREAD * 2 > 0.05) terrain.push({ id: `${b.id}-walk`, rect: path(strip(wall, dir, depth + TREAD * 2, flat)), height: YARD_TOP, variant: "stair" });
+      [YARD_TOP + 0.5, YARD_TOP + 0.25].forEach((height, i) => {
+        terrain.push({ id: `${b.id}-stair${i + 1}`, rect: path(strip(wall, dir, depth + TREAD * i, depth + TREAD * (i + 1))), height, variant: "stair" });
       });
     }
     break;

@@ -1,5 +1,5 @@
 import { CAR, CarMode, PLOW, TRAFFIC_GAP, type VehicleSpec } from "./constants";
-import type { WorldManifest } from "./world";
+import { isOnSnow, isOnStreet, type WorldManifest } from "./world";
 
 export interface CarSimState {
   x: number;
@@ -55,6 +55,59 @@ export function plowStarts(world: WorldManifest): number[] {
 
 export function createPlows(world: WorldManifest): CarSimState[] {
   return plowStarts(world).map((wp) => createVehicle(world.plowRoute!, wp));
+}
+
+const plowRoutes = new WeakMap<WorldManifest, { at: number[]; total: number; starts: number[] }>();
+
+/**
+ * Whether a plow has cleared the road at this point: within half a blade of the stretch of route
+ * behind one of them. `plows` are in the order the simulation keeps them. The far end of each
+ * cleared stretch, where it is snowing over again, already counts as snow.
+ */
+export function isPlowed(world: WorldManifest, plows: readonly { odo: number }[], x: number, z: number): boolean {
+  const route = world.plowRoute;
+  if (!route || route.length < 2 || !plows.length) return false;
+  let info = plowRoutes.get(world);
+  if (!info) plowRoutes.set(world, (info = { ...routeLengths(route), starts: plowStarts(world) }));
+  const reach = (PLOW.blade / 2) ** 2;
+  for (const [n, plow] of plows.entries()) {
+    const start = info.starts[n];
+    if (start === undefined) break;
+    let left = Math.min(PLOW.trail - PLOW.fade / 2, plow.odo);
+    const head = (info.at[start]! + plow.odo) % info.total;
+    // The stretch of route the plow is on, then back along the route from there.
+    let seg = 0;
+    for (let lo = 0, hi = info.at.length - 1; lo <= hi; ) {
+      const mid = (lo + hi) >> 1;
+      if (info.at[mid]! <= head) (seg = mid), (lo = mid + 1);
+      else hi = mid - 1;
+    }
+    let from = head - info.at[seg]!;
+    while (left > 0) {
+      const a = route[seg]!;
+      const b = route[(seg + 1) % route.length]!;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len > 1e-6 && from > 0) {
+        const piece = Math.min(from, left);
+        // Nearest point of the piece [from - piece, from] of a->b.
+        const t = Math.max(from - piece, Math.min(from, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / len));
+        const dx = a.x + ((b.x - a.x) * t) / len - x;
+        const dz = a.z + ((b.z - a.z) * t) / len - z;
+        if (dx * dx + dz * dz < reach) return true;
+        left -= piece;
+      }
+      seg = (seg + route.length - 1) % route.length;
+      const p = route[seg]!;
+      const q = route[(seg + 1) % route.length]!;
+      from = Math.hypot(q.x - p.x, q.z - p.z);
+    }
+  }
+  return false;
+}
+
+/** Snow that can be packed: deep snow anywhere, or the thin layer on a street no plow has cleared. */
+export function canPackAt(world: WorldManifest, plows: readonly { odo: number }[], x: number, z: number): boolean {
+  return isOnSnow(world, x, z) || (isOnStreet(world, x, z) && !isPlowed(world, plows, x, z));
 }
 
 /** One vehicle among the traffic: its state, its size and the loop it drives. Earlier entries have right of way. */

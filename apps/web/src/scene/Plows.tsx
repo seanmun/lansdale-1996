@@ -16,8 +16,6 @@ const BLADE = "#f2c626";
 
 /** The longest stretch one quad of cleared road covers, so the fade at the tail is gradual. */
 const PIECE = 18;
-/** The last of the trail fades back to snow over this many meters. */
-const FADE = 160;
 const MAX_QUADS = Math.ceil(PLOW.trail / PIECE) + 120;
 const SPRAY = 150;
 const tint = new THREE.Color();
@@ -50,7 +48,7 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
   let quads = 0;
   let behind = 0; // meters back from the truck
   let from = head - at[seg]!; // meters along this stretch, counting down
-  const shade = (d: number) => tint.copy(ASPHALT).lerp(SNOWED, 1 - Math.min(1, Math.max(0, (PLOW.trail - d) / FADE)));
+  const shade = (d: number) => tint.copy(ASPHALT).lerp(SNOWED, 1 - Math.min(1, Math.max(0, (PLOW.trail - d) / PLOW.fade)));
   while (behind < length && quads < MAX_QUADS) {
     const a = route[seg]!;
     const b = route[(seg + 1) % route.length]!;

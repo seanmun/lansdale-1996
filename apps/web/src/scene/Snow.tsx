@@ -17,7 +17,7 @@ const DEPTH = 0.16;
 const HEAP = 0.09;
 const HEAP_AT = 0.7;
 /** How far outside a banked yard the ground has come back down. */
-const YARD_SLOPE = 0.5;
+const YARD_SLOPE = 0.8;
 
 const LOW = new THREE.Color("#dbe4ef");
 const HIGH = new THREE.Color("#fcfdff");

@@ -9,7 +9,7 @@ import {
   SnowState,
   createCar,
   createPlows,
-  isOnSnow,
+  canPackAt,
   stepVehicle,
   stepPlayer,
   throwParams,
@@ -123,7 +123,7 @@ export class GameSim {
     if (!p) return "unknown player";
     if (p.snow !== SnowState.None) return "already holding or packing a snowball";
     if (!p.state.grounded || p.state.y > 0.01) return "must be standing on the ground";
-    if (!isOnSnow(this.world, p.state.x, p.state.z)) return "no snow here";
+    if (!canPackAt(this.world, this.plows, p.state.x, p.state.z)) return "no snow here";
     p.snow = SnowState.Collecting;
     p.collectEndTick = this.tick + SNOW.collectTicks;
     p.collectX = p.state.x;

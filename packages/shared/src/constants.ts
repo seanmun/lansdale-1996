@@ -67,6 +67,8 @@ export const PLOW = {
   yieldSide: 2.1,
   /** Meters of street that stay cleared behind a plow before the snow covers them again. */
   trail: 700,
+  /** The far end of that stretch snows over gradually, across this many meters. */
+  fade: 160,
   /** Width of the cleared lane. */
   blade: 3.1,
 } as const;

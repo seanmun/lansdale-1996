@@ -231,7 +231,7 @@ function panel(out: Mesher, box: WorldBox, face: Facing, color: string, along: n
 }
 
 /** How far a row home's porch deck, and so its front door, sits above the street. */
-const RAISE = 1.25;
+const RAISE = 1.75;
 const BAY_OUT = 0.55;
 
 function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {

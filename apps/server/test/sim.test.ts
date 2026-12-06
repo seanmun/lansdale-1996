@@ -100,8 +100,9 @@ describe("GameSim snowballs", () => {
   it("only lets snow be collected while standing on snow", () => {
     const sim = new GameSim(testStreet);
     const p = sim.addPlayer("a", "a");
-    p.state.z = 0; // middle of the plowed road
-    expect(sim.requestCollect("a")).toBe("no snow here");
+    p.state.z = 0; // middle of the road: a thin layer, and no plow has been by
+    expect(sim.requestCollect("a")).toBeNull();
+    p.snow = SnowState.None;
     p.state.z = 6.5; // shovelled sidewalk
     expect(sim.requestCollect("a")).toBe("no snow here");
     p.state.z = 9;

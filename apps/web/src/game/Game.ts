@@ -8,7 +8,7 @@ import {
   SnowState,
   TICK_RATE,
   INTERP_DELAY_MS,
-  isOnSnow,
+  canPackAt,
   type ActionRejected,
   type ImpactEvent,
   type ThrowMessage,
@@ -128,7 +128,7 @@ export class Game {
     });
     room.onMessage(Msg.SnowballImpact, (ev: ImpactEvent) => this.onImpact(ev));
     room.onMessage(Msg.ActionRejected, (r: ActionRejected) => {
-      if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn." : `Can't pack snow: ${r.reason}.`);
+      if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn or an unplowed street." : `Can't pack snow: ${r.reason}.`);
     });
     room.onDrop(() => {
       this.connected = false;
@@ -217,7 +217,7 @@ export class Game {
     p.renderPosition(this.acc / DT, this.selfPos);
 
     const hud = useHud.getState();
-    const onSnow = p.state.grounded && p.state.y < 0.01 && isOnSnow(this.world, p.state.x, p.state.z);
+    const onSnow = p.state.grounded && p.state.y < 0.01 && canPackAt(this.world, this.plows, p.state.x, p.state.z);
     if (hud.onSnow !== onSnow || hud.snow !== self.snow) hud.set({ onSnow, snow: self.snow });
 
     if (input.consume("help")) hud.set({ showHelp: !hud.showHelp });
