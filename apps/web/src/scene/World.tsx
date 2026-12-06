@@ -230,6 +230,46 @@ function panel(out: Mesher, box: WorldBox, face: Facing, color: string, along: n
   }
 }
 
+const BACK: Record<Facing, Facing> = { n: "s", s: "n", e: "w", w: "e" };
+
+/**
+ * The back of a house, one set for each home in the outline: a kitchen door at yard level with a
+ * window beside it, and two windows to each floor above. A home on a hill has its floors that much
+ * higher, so at the back the door opens from the basement.
+ */
+function backWall(solid: Mesher, glow: Mesher, box: WorldBox, front: Facing, homes: number, up: number): void {
+  const face = BACK[front];
+  const h = box.hy * 2;
+  const full = (face === "n" || face === "s" ? box.hx : box.hz) * 2;
+  const each = full / homes;
+  const rnd = seeded(`${box.id}/back`);
+  const lit = (chance: number) => (rnd() < chance ? glow : solid);
+  for (let i = 0; i < homes; i++) {
+    const mid = (i + 0.5) * each - full / 2;
+    const off = Math.min(1.5, each * 0.24);
+    // Which side the door is on alternates down the row, as mirrored floor plans do.
+    const door = (i % 2 ? 1 : -1) * off;
+    panel(solid, box, face, "#4a3a31", mid + door, 1.05, 1, 2.1);
+    solid.box("#a8a399", ...stoop(box, face, mid + door), face === "n" || face === "s" ? 1.4 : 0.7, 0.16, face === "n" || face === "s" ? 0.7 : 1.4);
+    const wide = Math.min(1.2, each * 0.3);
+    if (up > 0) {
+      // Basement window beside the door, then the kitchen and bedroom windows above.
+      panel(lit(0.25), box, face, "#9fb6c9", mid - door, 1.35, Math.min(0.9, wide), 0.6);
+      for (const side of [-off, off]) panel(lit(0.6), box, face, "#9fb6c9", mid + side, up + 1.9, wide, 1.3);
+    } else {
+      panel(lit(0.6), box, face, "#9fb6c9", mid - door, 1.9, wide, 1.3);
+    }
+    const top = Math.min(up + 4.6, h - 1.1);
+    if (top > up + 3.6) for (const side of [-off, off]) panel(lit(0.3), box, face, "#9fb6c9", mid + side, top, wide, 1.2);
+  }
+}
+
+/** Where the slab outside a back door goes: its centre, just clear of the wall. */
+function stoop(box: WorldBox, face: Facing, along: number): [number, number, number] {
+  const [ox, oz] = OUT[face];
+  return oz !== 0 ? [box.x + along, 0.08, box.z + oz * (box.hz + 0.35)] : [box.x + ox * (box.hx + 0.35), 0.08, box.z + along];
+}
+
 /** How far a row home's porch deck, and so its front door, sits above the street. */
 const RAISE = 1.75;
 const BAY_OUT = 0.55;
@@ -256,6 +296,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   }
   if (!flat) solid.box("#7a4a3a", box.x + box.hx * 0.55, h + 1.6, box.z, 0.8, 2, 0.8);
   panel(solid, box, face, "#3d2b22", 0, up + 1.05, 1.1, 2.1);
+  backWall(solid, glow, box, face, flat ? Math.max(1, Math.round((width * 2) / 6)) : 1, up);
   const rnd = seeded(box.id);
   for (const side of [-0.6, 0.6]) {
     // Most families are home on a snow day, but not every window is lit.
