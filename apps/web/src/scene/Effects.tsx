@@ -7,7 +7,7 @@ import type { Game } from "../game/Game";
 const m = new THREE.Matrix4();
 
 /** Soft round dot, so point sprites read as flakes rather than squares. */
-function dotTexture(): THREE.CanvasTexture {
+export function dotTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = 32;
   const ctx = c.getContext("2d")!;

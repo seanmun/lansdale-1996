@@ -10,6 +10,9 @@ import { daylight } from "./Sky";
 import { SnowGround } from "./Snow";
 
 const SNOW_COLOR = "#f7fafd";
+/** Streets lie under a thin layer of packed snow, with slush where the tyres run. */
+export const ROAD_SNOW = "#d6dde5";
+const ROAD_TRACK = "#b4bbc4";
 const TRUNK = "#4f4138";
 
 /** The world is cut into square sections; only those near the player are built and drawn. */
@@ -590,6 +593,28 @@ function playground(solid: Mesher, wire: Wire, box: WorldBox): void {
   }
 }
 
+/** A garden shed: board walls, a snow-loaded roof and a double door toward the house. */
+function shed(solid: Mesher, box: WorldBox): void {
+  const h = box.hy * 2;
+  const color = box.color ?? "#7d3b32";
+  solid.box(color, box.x, box.hy, box.z, box.hx * 2, h, box.hz * 2);
+  // White corner boards.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) solid.box(PORCH_TRIM, box.x + sx * box.hx, box.hy, box.z + sz * box.hz, 0.12, h, 0.12);
+  solid.add(ROOF, SNOW_COLOR, box.x, h + 0.4, box.z, box.hx * 2 + 0.5, 0.8, box.hz * 2 + 0.5);
+  const face = facingOf(box);
+  if (!face) return;
+  const wide = Math.min(1.5, (face === "n" || face === "s" ? box.hx : box.hz) * 2 - 0.6);
+  panel(solid, box, face, PORCH_TRIM, 0, 0.95, wide, 1.9);
+  const [ox, oz] = OUT[face];
+  // The two leaves, a shade off the walls, with the gap between them left white.
+  for (const side of [-1, 1]) {
+    const along = side * (wide / 4);
+    const x = oz !== 0 ? box.x + along : box.x + ox * (box.hx + 0.08);
+    const z = oz !== 0 ? box.z + oz * (box.hz + 0.08) : box.z + along;
+    solid.box(color, x, 0.93, z, oz !== 0 ? wide / 2 - 0.12 : 0.06, 1.7, oz !== 0 ? 0.06 : wide / 2 - 0.12);
+  }
+}
+
 function fence(solid: Mesher, box: WorldBox): void {
   solid.box(box.color ?? "#8a6a4a", box.x, box.y, box.z, box.hx * 2, box.hy * 2, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.04, box.z, box.hx * 2 + 0.06, 0.08, box.hz * 2 + 0.06);
@@ -648,7 +673,7 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
       }
     }
   };
-  for (const r of world.roads) flat(r, 0.015, "#565b62");
+  for (const r of world.roads) flat(r, 0.015, ROAD_SNOW);
   for (const r of world.sidewalks) flat(r, 0.025, "#b4bac1");
   // Later paved areas sit a hair higher, so a pool can lie on its deck.
   for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55");
@@ -657,19 +682,14 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     const w = road.maxX - road.minX;
     const d = road.maxZ - road.minZ;
     if (Math.max(w, d) < 14 || Math.max(w, d) < Math.min(w, d) * 2) continue; // a corner piece, not a street
-    if (Math.min(w, d) < 7) continue; // side streets have no centre line
     const alongX = w >= d;
-    const from = alongX ? road.minX : road.minZ;
-    const to = alongX ? road.maxX : road.maxZ;
-    const mid = alongX ? (road.minZ + road.maxZ) / 2 : (road.minX + road.maxX) / 2;
-    const crossing = world.roads.filter((o) => o !== road && o.minX < road.maxX + 2 && o.maxX > road.minX - 2 && o.minZ < road.maxZ + 2 && o.maxZ > road.minZ - 2);
-    for (let t = from + 5; t < to - 3; t += 7) {
-      const x = alongX ? t : mid;
-      const z = alongX ? mid : t;
-      if (crossing.some((o) => x > o.minX - 2 && x < o.maxX + 2 && z > o.minZ - 2 && z < o.maxZ + 2)) continue;
-      at(x, z).dashes.push([x, z, alongX]);
+    // Two tyre tracks in each lane.
+    for (const off of [-2.35, -0.85, 0.85, 2.35]) {
+      const c = (alongX ? road.minZ + road.maxZ : road.minX + road.maxX) / 2 + off;
+      flat(alongX ? { ...road, minZ: c - 0.24, maxZ: c + 0.24 } : { ...road, minX: c - 0.24, maxX: c + 0.24 }, 0.018, ROAD_TRACK);
     }
   }
+  // No centre lines: they are under the snow.
   // Street-name signs on two opposite corners of every crossing of named streets.
   const axis = (r: Rect) => (r.maxX - r.minX >= (r.maxZ - r.minZ) * 2 ? "x" : r.maxZ - r.minZ >= (r.maxX - r.minX) * 2 ? "z" : null);
   const named = world.roads.filter((r) => r.name && axis(r));
@@ -726,6 +746,7 @@ function buildSection(data: SectionData): Built {
     else if (b.kind === "tree") tree(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) porch(solid, text, b);
+    else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };

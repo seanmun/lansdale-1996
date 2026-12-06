@@ -70,6 +70,8 @@ export interface WorldManifest {
   spawns: SpawnPoint[];
   /** Closed loop of waypoints the car follows. */
   carRoute: { x: number; z: number }[];
+  /** Closed loop round the town's streets that the snow plows share. Without one there are no plows. */
+  plowRoute?: { x: number; z: number }[];
 }
 
 export function inRect(r: Rect, x: number, z: number): boolean {

@@ -518,6 +518,8 @@ pending.forEach((entry, index) => {
       address: i === 0 ? address : "",
       row,
       twin,
+      run: runOf(index),
+      street: first ? first.street : "",
       porch: i === 0 && !small && kind === "house" && set.porch !== false ? front : null,
     });
   });
@@ -646,6 +648,113 @@ roads.forEach((r, ri) => {
   }
 });
 
+// ------------------------------------------------------------------ backyards
+// Streets listed under "backyards" in edits.json get a fenced lawn behind each home, from the back
+// wall to the alley. Fences, trees and the odd shed are dealt out at random, the same way every build.
+const YARD_DEPTH = 22;
+const FENCE_THICK = 0.12;
+const FENCES = [
+  { height: 1, color: "#8f969e", variant: "chainlink" }, // low enough to hop
+  { height: 1.5, color: "#7a5c40", variant: "" },
+  { height: 1.5, color: "#8d8474", variant: "" },
+];
+const SHED_COLORS = ["#7d3b32", "#6f7a68", "#9a8468", "#5d6b7a"];
+const yardProps = []; // fences and sheds, in the same shape as extraProps
+const backyards = []; // { id, rect, dir }: for the map
+{
+  const streetsWithYards = new Set(edits.backyards ?? []);
+  const runs = new Set(buildings.filter((b) => b.street && streetsWithYards.has(b.street)).map((b) => (b.row ? `r${b.run}` : b.id)));
+  const lots = [];
+  for (const b of buildings) {
+    if (!b.porch || !runs.has(b.row ? `r${b.run}` : b.id)) continue;
+    const back = OPPOSITE[b.porch];
+    const alongX = back === "n" || back === "s"; // the lot's width runs along X
+    const [lo, hi] = alongX ? ["minX", "maxX"] : ["minZ", "maxZ"];
+    // The whole outline, wings and all, but only as wide as the home itself.
+    const body = { ...bbox(buildings.filter((o) => o.n === b.n).flatMap((o) => [{ x: o.rect.minX, z: o.rect.minZ }, { x: o.rect.maxX, z: o.rect.maxZ }])), [lo]: b.rect[lo], [hi]: b.rect[hi] };
+    const probe = strip(body, back, 0.2, YARD_DEPTH, 0.4);
+    let room = YARD_DEPTH;
+    const limit = (o, gap) => {
+      if (overlap(probe, o)) room = Math.min(room, ahead(body, back, o) - gap);
+    };
+    for (const o of buildings) if (o.n !== b.n) limit(o.rect, 0.6);
+    for (const o of porches) limit(o.rect, 0.6);
+    for (const o of extraProps) limit(o.rect, 0.4);
+    for (const o of [...roads, ...sidewalks, ...alleys, ...extraPaved, BANK_ZONE]) limit(o, 0.4);
+    room = Math.floor(room * 10) / 10;
+    if (room < 4 || !inBounds(strip(body, back, 0, room))) continue;
+    lots.push({ b, back, alongX, lo, hi, body, room, from: body[lo], to: body[hi], rnd: rng(b.n * 15485863 + 5) });
+  }
+  // Along the row, so that each lot knows its neighbour.
+  lots.sort((p, q) => p.back.localeCompare(q.back) || p.from - q.from);
+  const fence = (id, rect, style) => yardProps.push({ id, kind: "fence", rect, height: style.height, color: style.color, variant: style.variant });
+  /** A fence line `depthFrom`..`depthTo` out from the back wall, at one place across the lot. */
+  const sideLine = (lot, at, depth) => {
+    const r = strip(lot.body, lot.back, 0, depth);
+    return { ...r, [lot.lo]: at - FENCE_THICK / 2, [lot.hi]: at + FENCE_THICK / 2 };
+  };
+  const backLine = (lot, from, to) => {
+    const r = strip(lot.body, lot.back, lot.room - FENCE_THICK, lot.room);
+    return { ...r, [lot.lo]: from, [lot.hi]: to };
+  };
+  // Three or four sheds, spread along the street.
+  const roomy = lots.filter((l) => l.room >= 9 && l.to - l.from >= 4);
+  const shedRnd = rng(424243);
+  const shedCount = Math.min(roomy.length, 3 + Math.floor(shedRnd() * 2));
+  const shedLots = new Set();
+  for (let i = 0; i < shedCount; i++) {
+    const span = roomy.length / shedCount;
+    shedLots.add(roomy[Math.min(roomy.length - 1, Math.floor((i + 0.15 + shedRnd() * 0.7) * span))]);
+  }
+  lots.forEach((lot, i) => {
+    const { b, rnd, room } = lot;
+    lot.style = FENCES[Math.floor(rnd() * FENCES.length)];
+    backyards.push({ id: `${b.id}-lawn`, rect: strip({ ...lot.body }, lot.back, 0, room) });
+    const prev = lots[i - 1];
+    const joined = prev && prev.back === lot.back && Math.abs(prev.to - lot.from) < 1;
+    // The line shared with the neighbour before this one, or the open end of the row.
+    if (rnd() < 0.7) {
+      if (joined) fence(`${b.id}-fence-side`, sideLine(lot, (prev.to + lot.from) / 2, Math.min(prev.room, room)), rnd() < 0.5 ? prev.style : lot.style);
+      else fence(`${b.id}-fence-side`, sideLine(lot, lot.from, room), lot.style);
+    }
+    const next = lots[i + 1];
+    if (!(next && next.back === lot.back && Math.abs(next.from - lot.to) < 1) && rnd() < 0.7) fence(`${b.id}-fence-end`, sideLine(lot, lot.to, room), lot.style);
+
+    // A shed in a back corner, its door toward the house.
+    const width = lot.to - lot.from;
+    const shedSide = rnd() < 0.5 ? 0 : 1; // which end of the lot's width
+    let shed = null;
+    if (shedLots.has(lot)) {
+      const across = Math.min(2.6, width - 1.6);
+      const r = strip(lot.body, lot.back, room - 0.7 - 2.1, room - 0.7);
+      shed = { ...r, [lot.lo]: shedSide ? lot.to - 0.6 - across : lot.from + 0.6, [lot.hi]: shedSide ? lot.to - 0.6 : lot.from + 0.6 + across };
+      yardProps.push({ id: `${b.id}-shed`, kind: "prop", rect: shed, height: 2.1, color: SHED_COLORS[Math.floor(rnd() * SHED_COLORS.length)], variant: turnVariant(`shed-${OPPOSITE[lot.back]}`) });
+    }
+    // The back fence, with a gate left open onto the alley, away from the shed.
+    if (rnd() < 0.6) {
+      const gate = 1.2;
+      const span = width - gate - 0.6;
+      const t = shed ? (shedSide ? 0.1 : 0.9) : rnd();
+      const g = lot.from + 0.3 + span * t;
+      if (g - lot.from > 0.4) fence(`${b.id}-fence-back1`, backLine(lot, lot.from, g), lot.style);
+      if (lot.to - (g + gate) > 0.4) fence(`${b.id}-fence-back2`, backLine(lot, g + gate, lot.to), lot.style);
+    }
+    // A tree in about half the yards, clear of the house, the fences and the shed.
+    if (rnd() < 0.55) {
+      for (let k = 0; k < 6; k++) {
+        const out = 3 + rnd() * Math.max(0.5, room - 4.5);
+        const at = lot.from + 1.1 + rnd() * Math.max(0.2, width - 2.2);
+        const r = strip(lot.body, lot.back, out, out);
+        const p = lot.alongX ? { x: at, z: r.minZ } : { x: r.minX, z: at };
+        if (blocked(p.x, p.z, 0.6) || (shed && inside(shed, p.x, p.z, 1)) || trees.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 3)) continue;
+        trees.push({ x: r1(p.x), z: r1(p.z), h: r1(3 + rnd() * 2.2) });
+        break;
+      }
+    }
+  });
+}
+const allProps = [...extraProps, ...yardProps];
+
 // ------------------------------------------------------------------ car route
 // Round the bank's block, keeping right: up Broad, along 6th, down Chestnut, back along 5th.
 function line(name, axis, near) {
@@ -667,6 +776,132 @@ const carRoute = [
   { x: xChestnut, z: z4th + CH }, { x: xChestnut, z: z3rd - CH },
   { x: xChestnut - CH, z: z3rd }, { x: xBroad + CH, z: z3rd },
 ].map((p) => ({ x: r1(p.x), z: r1(p.z) }));
+
+// ----------------------------------------------------------------- plow route
+// One long closed tour of the street grid, keeping right, that the snow plows share.
+// Streets that only lead off the map are left out, so a plow never has to turn round at the edge.
+const plowRoute = (() => {
+  const nodes = []; // { x, z }
+  const nodeAt = (x, z) => {
+    let i = nodes.findIndex((n) => Math.hypot(n.x - x, n.z - z) < 2.5);
+    if (i < 0) i = nodes.push({ x, z }) - 1;
+    return i;
+  };
+  const lines = roads
+    .filter((r) => r.axis)
+    .map((r) => {
+      const hw = Math.min(r.maxX - r.minX, r.maxZ - r.minZ) / 2;
+      return r.axis === "x"
+        ? { axis: "x", perp: (r.minZ + r.maxZ) / 2, a0: r.minX + hw, a1: r.maxX - hw, on: [] }
+        : { axis: "z", perp: (r.minX + r.maxX) / 2, a0: r.minZ + hw, a1: r.maxZ - hw, on: [] };
+    })
+    .filter((l) => l.a1 - l.a0 > 4);
+  const point = (l, a) => (l.axis === "x" ? [a, l.perp] : [l.perp, a]);
+  for (const [i, a] of lines.entries()) {
+    for (const b of lines.slice(i + 1)) {
+      if (a.axis !== b.axis) {
+        const [h, v] = a.axis === "x" ? [a, b] : [b, a];
+        if (v.perp < h.a0 - 4.5 || v.perp > h.a1 + 4.5 || h.perp < v.a0 - 4.5 || h.perp > v.a1 + 4.5) continue;
+        const n = nodeAt(v.perp, h.perp);
+        h.on.push({ n, at: v.perp });
+        v.on.push({ n, at: h.perp });
+      } else if (Math.abs(a.perp - b.perp) < 2 && a.a0 < b.a1 + 8 && b.a0 < a.a1 + 8) {
+        // The same street carrying on under another name.
+        const at = (Math.max(a.a0, b.a0) + Math.min(a.a1, b.a1)) / 2;
+        const n = nodeAt(...point(a, at));
+        a.on.push({ n, at });
+        b.on.push({ n, at });
+      }
+    }
+  }
+  const edges = new Map(); // "u,v" -> [u, v]
+  for (const l of lines) {
+    // The ends of the street count as well, unless a crossing is right there.
+    for (const end of [l.a0, l.a1]) if (!l.on.some((o) => Math.abs(o.at - end) < 12)) l.on.push({ n: nodeAt(...point(l, end)), at: end });
+    l.on.sort((p, q) => p.at - q.at);
+    for (let i = 0; i + 1 < l.on.length; i++) {
+      const [u, v] = [l.on[i].n, l.on[i + 1].n];
+      if (u !== v) edges.set(`${Math.min(u, v)},${Math.max(u, v)}`, [u, v]);
+    }
+  }
+  // Drop dead ends at the edge of the map, and whatever that leaves dangling there.
+  const nearEdge = (n) => !inside(bounds, n.x, n.z, -30);
+  for (let changed = true; changed; ) {
+    changed = false;
+    const degree = new Map();
+    for (const [u, v] of edges.values()) for (const n of [u, v]) degree.set(n, (degree.get(n) ?? 0) + 1);
+    for (const [key, [u, v]] of edges) {
+      if ((degree.get(u) === 1 && nearEdge(nodes[u])) || (degree.get(v) === 1 && nearEdge(nodes[v]))) {
+        edges.delete(key);
+        changed = true;
+      }
+    }
+  }
+  // Keep the part of town joined to Broad St by the bank.
+  const out = new Map();
+  for (const [u, v] of edges.values()) {
+    out.set(u, [...(out.get(u) ?? []), v]);
+    out.set(v, [...(out.get(v) ?? []), u]);
+  }
+  const home = { x: (BANK_ZONE.minX + BANK_ZONE.maxX) / 2, z: (BANK_ZONE.minZ + BANK_ZONE.maxZ) / 2 };
+  const start = [...out.keys()].sort((p, q) => Math.hypot(nodes[p].x - home.x, nodes[p].z - home.z) - Math.hypot(nodes[q].x - home.x, nodes[q].z - home.z))[0];
+  const reach = new Set([start]);
+  for (const queue = [start]; queue.length; ) for (const v of out.get(queue.pop())) if (!reach.has(v)) reach.add(v) && queue.push(v);
+  const arcs = [...edges.values()].filter(([u]) => reach.has(u)).length * 2;
+
+  // Every lane exactly once (an Euler circuit over both directions of every street), tried from many
+  // seeds; the one with the fewest turn-rounds in the middle of a street wins.
+  const circuit = (seed) => {
+    const rnd = rng(seed);
+    const free = new Map([...reach].map((u) => [u, [...out.get(u)]]));
+    const take = (at, prev) => {
+      const ways = free.get(at);
+      if (!ways.length) return -1;
+      const ahead = ways.filter((v) => v !== prev);
+      const pick = ahead.length ? ahead : ways;
+      const next = pick[Math.floor(rnd() * pick.length)];
+      ways.splice(ways.indexOf(next), 1);
+      return next;
+    };
+    const loop = (from, prev) => {
+      const legs = [];
+      for (let at = from, next; (next = take(at, prev)) >= 0; prev = at, at = next) legs.push([at, next]);
+      return legs;
+    };
+    let tour = loop(start, -1);
+    // Splice in a loop wherever a crossing still has an undriven lane.
+    for (let i = 0; i < tour.length; i++) {
+      const [u, v] = tour[i];
+      while (free.get(v).length) tour.splice(i + 1, 0, ...loop(v, u));
+    }
+    const dead = (n) => out.get(n).length === 1;
+    const turns = tour.filter(([u, v], i) => tour[(i + 1) % tour.length][1] === u && !dead(v)).length;
+    return { tour, turns };
+  };
+  let best = null;
+  for (let seed = 1; seed <= 400 && (!best || best.turns > 0); seed++) {
+    const c = circuit(seed * 1996);
+    if (!best || c.turns < best.turns) best = c;
+  }
+  const { tour } = best;
+  const LANE_OUT = 1.6;
+  const CUT = 3.4;
+  const pts = [];
+  tour.forEach(([u, v], i) => {
+    const [a, b] = [nodes[u], nodes[v]];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const [dx, dz] = [(b.x - a.x) / len, (b.z - a.z) / len];
+    const c = Math.min(CUT, len * 0.4);
+    const lane = (t) => ({ x: a.x + dx * t - dz * LANE_OUT, z: a.z + dz * t + dx * LANE_OUT });
+    const [pu] = tour[(i + tour.length - 1) % tour.length];
+    const [, nv] = tour[(i + 1) % tour.length];
+    const straight = (p, q, r) => Math.abs((q.x - p.x) * (r.z - q.z) - (q.z - p.z) * (r.x - q.x)) < 0.5 && (q.x - p.x) * (r.x - q.x) + (q.z - p.z) * (r.z - q.z) > 0;
+    // Straight through a crossing needs no points of its own.
+    if (!straight(nodes[pu], a, b)) pts.push(lane(c));
+    if (!straight(a, b, nodes[nv])) pts.push(lane(len - c));
+  });
+  return { pts, nodes: reach.size, lanes: arcs, legs: tour.length, turnRounds: best.turns, meters: Math.round(pts.reduce((sum, p, i) => sum + Math.hypot(p.x - pts[(i + 1) % pts.length].x, p.z - pts[(i + 1) % pts.length].z), 0)) };
+})();
 
 // --------------------------------------------------------------------- output
 // Everything is turned into the game frame on the way out.
@@ -697,7 +932,7 @@ const out = {
   paved: extraPaved.map((p) => [...rr(p), p.color]),
   lines: (edits.lines ?? []).map(([x1, z1, x2, z2]) => [pp({ x: x1, z: z1 }), pp({ x: x2, z: z2 })]).map(([a, b]) => [a.x, a.z, b.x, b.z]),
   // Props keep centimeters: a fence is only a hand's width thick.
-  props: extraProps.map((p) => {
+  props: allProps.map((p) => {
     const t = turnRect(p.rect);
     return [p.id, p.kind ?? "prop", ...[t.minX, t.maxX, t.minZ, t.maxZ].map((v) => Math.round(v * 100) / 100), p.base ?? 0, p.height, p.color ?? "#888888", p.variant ?? ""];
   }),
@@ -707,6 +942,7 @@ const out = {
     return [s.id, ...[at.x, at.z, aim.x, aim.z].map((v) => Math.round(v * 100) / 100), s.height ?? 8];
   }),
   carRoute: carRoute.map(pp),
+  plowRoute: plowRoute.pts.map(pp),
 };
 const ts = `// GENERATED by tools/neighborhood/build.mjs. Do not edit by hand: change
 // tools/neighborhood/edits.json and run the script again.
@@ -731,6 +967,7 @@ export interface GeneratedTown {
   props: [id: string, kind: string, ...R, base: number, height: number, color: string, variant: string][];
   spotlights: [id: string, x: number, z: number, aimX: number, aimZ: number, height: number][];
   carRoute: { x: number; z: number }[];
+  plowRoute: { x: number; z: number }[];
 }
 
 export const lansdaleGenerated = JSON.parse(${JSON.stringify(JSON.stringify(out))}) as GeneratedTown;
@@ -750,7 +987,9 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
   for (const a of alleys) parts.push(R(a, "#a39d94"));
   for (const r of roads) parts.push(R(r, "#6b7078"));
   for (const p of extraPaved) parts.push(R(p, p.color));
-  for (const p of extraProps) if (p.kind === "fence") parts.push(R({ minX: p.rect.minX - 0.2, maxX: p.rect.maxX + 0.2, minZ: p.rect.minZ - 0.2, maxZ: p.rect.maxZ + 0.2 }, "#444"));
+  for (const y of backyards) parts.push(R(y.rect, "#dfe9df"));
+  for (const p of yardProps) if (p.kind !== "fence") parts.push(R(p.rect, p.color, ' stroke="#333" stroke-width="0.15"'));
+  for (const p of allProps) if (p.kind === "fence") parts.push(R({ minX: p.rect.minX - 0.2, maxX: p.rect.maxX + 0.2, minZ: p.rect.minZ - 0.2, maxZ: p.rect.maxZ + 0.2 }, "#444"));
   for (const t of trees) parts.push(`<circle cx="${X(t.x)}" cy="${Z(t.z)}" r="1.2" fill="#8aa08a"/>`);
   for (const t of terrain) parts.push(R(t.rect, t.variant === "stair" ? "#bdb8ae" : "#e6ebf0"));
   for (const p of porches) parts.push(R(p.rect, "#ddd8cc", ' stroke="#777" stroke-width="0.15"'));
@@ -782,12 +1021,13 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
       parts.push(`<text x="${X(x)}" y="${Z(z) + 1.4}" font-size="4" text-anchor="middle" fill="#fff" font-weight="600"${rot}>${r.name}</text>`);
     }
   }
+  parts.push(`<polygon points="${plowRoute.pts.map((p) => `${X(p.x)},${Z(p.z)}`).join(" ")}" fill="none" stroke="#e08a1e" stroke-width="0.5" opacity="0.8"/>`);
   parts.push("</svg>");
   writeFileSync(join(root, "docs/neighborhood-map.svg"), parts.join("\n"));
 }
 
 console.log(
-  JSON.stringify({ shear: +SHEAR.toFixed(4), offset: { x: r1(OFF.x), z: r1(OFF.z) }, bounds, roads: roads.length, alleys: alleys.length, sidewalks: sidewalks.length, footprints: footprints.length, boxes: buildings.length, homes: buildings.filter((b) => b.porch).length, rowHomes: buildings.filter((b) => b.porch && b.row).length, twins, brickTwins, porches: porches.length, raised: porches.filter((p) => p.raised).length, lamps: lamps.length, trees: trees.length, carRoute, bytes: ts.length }),
+  JSON.stringify({ shear: +SHEAR.toFixed(4), offset: { x: r1(OFF.x), z: r1(OFF.z) }, bounds, roads: roads.length, alleys: alleys.length, sidewalks: sidewalks.length, footprints: footprints.length, boxes: buildings.length, homes: buildings.filter((b) => b.porch).length, rowHomes: buildings.filter((b) => b.porch && b.row).length, twins, brickTwins, porches: porches.length, raised: porches.filter((p) => p.raised).length, lamps: lamps.length, trees: trees.length, backyards: backyards.length, yardFences: yardProps.filter((p) => p.kind === "fence").length, sheds: yardProps.filter((p) => p.kind !== "fence").length, carRoute, plowRoute: { ...plowRoute, pts: plowRoute.pts.length }, bytes: ts.length }),
 );
 if (process.argv[2] === "--near") {
   // node build.mjs --near minX maxX minZ maxZ  (map coordinates): what is generated there.

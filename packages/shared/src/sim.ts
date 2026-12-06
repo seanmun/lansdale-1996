@@ -1,18 +1,21 @@
 import {
   Anim,
   CAR,
+  PLOW,
   DT,
   INPUT,
   MAX_PLAYERS,
   SNOW,
   SnowState,
   createCar,
+  createPlows,
   isOnSnow,
-  stepCar,
+  stepVehicle,
   stepPlayer,
   throwParams,
   traceSnowball,
   type CarSimState,
+  type Traffic,
   type ImpactEvent,
   type PlayerInput,
   type PlayerSimState,
@@ -51,6 +54,9 @@ export class GameSim {
   readonly players = new Map<string, SimPlayer>();
   readonly snowballs = new Map<number, Snowball>();
   readonly car: CarSimState;
+  readonly plows: CarSimState[];
+  /** Every vehicle, in order of right of way: the plows, then the car. */
+  private readonly traffic: Traffic[];
   /** Impacts produced by the latest step(); the room broadcasts and clears them. */
   readonly events: ImpactEvent[] = [];
   private nextSnowballId = 1;
@@ -58,6 +64,11 @@ export class GameSim {
 
   constructor(readonly world: WorldManifest) {
     this.car = createCar(world);
+    this.plows = createPlows(world);
+    this.traffic = [
+      ...this.plows.map((state) => ({ state, spec: PLOW, route: world.plowRoute! })),
+      { state: this.car, spec: CAR, route: world.carRoute },
+    ];
   }
 
   addPlayer(id: string, name: string): SimPlayer {
@@ -153,15 +164,19 @@ export class GameSim {
 
     for (const p of this.players.values()) this.stepPlayer(p);
 
-    stepCar(this.car, this.world, this.playerPositions(), DT);
+    for (const v of this.traffic) stepVehicle(v, this.playerPositions(), this.traffic, DT);
 
-    const targets = { world: this.world, car: this.car, players: this.playerTargets() };
+    const targets = { world: this.world, car: this.car, plows: this.plows, players: this.playerTargets() };
     for (const sb of this.snowballs.values()) {
       const age = this.tick - sb.spawnTick;
       const hit = traceSnowball(sb, (age - 1) * DT, age * DT, targets);
       if (hit) {
         this.snowballs.delete(sb.id);
-        if (hit.kind === "car") this.car.startled = CAR.startledTicks;
+        if (hit.kind === "car") {
+          const plow = this.plows[Number(hit.target.slice(5)) - 1];
+          if (plow) plow.startled = PLOW.startledTicks;
+          else this.car.startled = CAR.startledTicks;
+        }
         this.events.push({
           eventId: this.nextEventId++,
           snowballId: sb.id,

@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   CAR,
   CarMode,
+  PLOW,
+  createVehicle,
+  stepVehicle,
+  toCarLocal,
+  type Traffic,
   DT,
   PLAYER,
   Predictor,
@@ -385,5 +390,57 @@ describe("prediction and reconciliation", () => {
     client.renderPosition(1, pos);
     expect(pos.x).toBe(-30);
     expect(pos.z).toBe(20);
+  });
+});
+
+describe("traffic", () => {
+  /** True when the two vehicles' rectangles overlap (tested at each one's corners and centre). */
+  const touching = (a: Traffic, b: Traffic): boolean => {
+    for (const [p, q] of [[a, b], [b, a]] as const) {
+      const sin = Math.sin(q.state.yaw);
+      const cos = Math.cos(q.state.yaw);
+      for (const [sx, sz] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        const x = q.state.x + cos * q.spec.halfWidth * sx + sin * q.spec.halfLength * sz;
+        const z = q.state.z - sin * q.spec.halfWidth * sx + cos * q.spec.halfLength * sz;
+        const { lx, lz } = toCarLocal(p.state, x, z);
+        if (Math.abs(lx) < p.spec.halfWidth && Math.abs(lz) < p.spec.halfLength) return true;
+      }
+    }
+    return false;
+  };
+  const loop = (pts: [number, number][]) => pts.map(([x, z]) => ({ x, z }));
+
+  it("a car that catches up with a plow follows it without touching", () => {
+    const route = loop([[-200, 0], [200, 0], [200, 60], [-200, 60]]);
+    const plow: Traffic = { state: createVehicle(route), spec: PLOW, route };
+    const car: Traffic = { state: createVehicle(route), spec: CAR, route };
+    plow.state.x = -150;
+    const traffic = [plow, car];
+    let closest = Infinity;
+    for (let i = 0; i < 30 * 60; i++) {
+      for (const v of traffic) stepVehicle(v, [], traffic, DT);
+      expect(touching(plow, car)).toBe(false);
+      closest = Math.min(closest, Math.hypot(plow.state.x - car.state.x, plow.state.z - car.state.z));
+    }
+    // It did catch up, and both are still rolling.
+    expect(closest).toBeLessThan(PLOW.halfLength + CAR.halfLength + 9);
+    expect(plow.state.speed).toBeCloseTo(PLOW.cruiseSpeed, 5);
+    expect(car.state.speed).toBeGreaterThan(PLOW.cruiseSpeed * 0.7);
+    expect(car.state.speed).toBeLessThan(CAR.cruiseSpeed);
+  });
+
+  it("two plows that meet at a crossing take turns: no contact and no stand-off", () => {
+    const eastbound = loop([[-60, 0], [60, 0], [60, 80], [-60, 80]]);
+    const southbound = loop([[0, -60], [0, 60], [-80, 60], [-80, -60]]);
+    const a: Traffic = { state: createVehicle(eastbound), spec: PLOW, route: eastbound };
+    const b: Traffic = { state: createVehicle(southbound), spec: PLOW, route: southbound };
+    const traffic = [a, b];
+    for (let i = 0; i < 30 * 40; i++) {
+      for (const v of traffic) stepVehicle(v, [], traffic, DT);
+      expect(touching(a, b)).toBe(false);
+    }
+    // Both got through the crossing, 60 m from where each started.
+    expect(a.state.odo).toBeGreaterThan(100);
+    expect(b.state.odo).toBeGreaterThan(100);
   });
 });

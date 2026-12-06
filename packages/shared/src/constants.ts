@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -52,6 +52,39 @@ export const CAR = {
   /** ...and this far to either side of its path. */
   yieldSide: 1.7,
 } as const;
+
+/** Snow plows: dump trucks that tour the town's streets, clearing a lane as they go. */
+export const PLOW = {
+  count: 3,
+  halfWidth: 1.3,
+  halfHeight: 1.45,
+  halfLength: 3.4,
+  cruiseSpeed: 5.5,
+  accel: 2.5,
+  brake: 9,
+  startledTicks: 45,
+  yieldAhead: 9,
+  yieldSide: 2.1,
+  /** Meters of street that stay cleared behind a plow before the snow covers them again. */
+  trail: 700,
+  /** Width of the cleared lane. */
+  blade: 3.1,
+} as const;
+
+/** How one kind of vehicle is sized and driven. */
+export interface VehicleSpec {
+  halfWidth: number;
+  halfHeight: number;
+  halfLength: number;
+  cruiseSpeed: number;
+  accel: number;
+  brake: number;
+  yieldAhead: number;
+  yieldSide: number;
+}
+
+/** Vehicles keep at least this much road between them. */
+export const TRAFFIC_GAP = 2.5;
 
 /** Server input handling. */
 export const INPUT = {

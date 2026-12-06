@@ -130,6 +130,7 @@ export class SoloRoom {
       worldId: sim.world.id,
       players,
       car: { x: sim.car.x, z: sim.car.z, yaw: sim.car.yaw, speed: sim.car.speed, mode: sim.car.mode },
+      plows: sim.plows.map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, mode: p.mode, odo: p.odo })),
       snowballs,
     });
   }

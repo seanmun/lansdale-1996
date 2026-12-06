@@ -5,6 +5,7 @@ import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
 import { Avatar } from "./Avatar";
 import { Car } from "./Car";
+import { Plows } from "./Plows";
 import { AimArc, Bursts, Snowballs, Snowfall } from "./Effects";
 import { Lamps } from "./Lamps";
 import { DayNight } from "./Sky";
@@ -107,6 +108,7 @@ export function GameCanvas({ game }: { game: Game }) {
       <World game={game} />
       <Lamps game={game} />
       <Car game={game} />
+      <Plows game={game} />
       <Avatars game={game} />
       <Snowballs game={game} />
       <Bursts game={game} />

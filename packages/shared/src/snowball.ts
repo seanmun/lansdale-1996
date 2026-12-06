@@ -1,4 +1,4 @@
-import { CAR, PLAYER, SNOW } from "./constants";
+import { CAR, PLAYER, PLOW, SNOW } from "./constants";
 import { toCarLocal } from "./car";
 import { boxesAt } from "./spatial";
 import { inRect, type WorldManifest } from "./world";
@@ -26,7 +26,7 @@ export type ImpactKind = "ground" | "object" | "car" | "player";
 
 export interface Impact extends Vec3 {
   kind: ImpactKind;
-  /** Box id, player id, or "" for ground/car. */
+  /** Box id, player id, "plow-N" for a snow plow, or "" for ground and the car. */
   target: string;
 }
 
@@ -54,6 +54,7 @@ export function throwParams(p: Vec3, yaw: number, pitch: number): { origin: Vec3
 export interface TraceTargets {
   world: WorldManifest;
   car: { x: number; z: number; yaw: number } | null;
+  plows?: readonly { x: number; z: number; yaw: number }[];
   players: Iterable<{ id: string; x: number; y: number; z: number }>;
 }
 
@@ -89,6 +90,15 @@ export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: Tra
       const { lx, lz } = toCarLocal(car, p.x, p.z);
       if (Math.abs(lx) < CAR.halfWidth + r && Math.abs(lz) < CAR.halfLength + r) {
         return { kind: "car", target: "", x: p.x, y: p.y, z: p.z };
+      }
+    }
+
+    if (targets.plows && p.y < PLOW.halfHeight * 2 + r) {
+      for (const [n, plow] of targets.plows.entries()) {
+        const { lx, lz } = toCarLocal(plow, p.x, p.z);
+        if (Math.abs(lx) < PLOW.halfWidth + r && Math.abs(lz) < PLOW.halfLength + r) {
+          return { kind: "car", target: `plow-${n + 1}`, x: p.x, y: p.y, z: p.z };
+        }
       }
     }
 

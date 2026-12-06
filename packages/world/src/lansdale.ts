@@ -95,4 +95,5 @@ export const lansdale: WorldManifest = {
   decor: pncBlock.decor ?? [],
   spawns: pncBlock.spawns,
   carRoute: town.carRoute,
+  plowRoute: town.plowRoute,
 };

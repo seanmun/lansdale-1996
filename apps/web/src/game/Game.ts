@@ -48,11 +48,21 @@ export interface SnowballView {
   vz: number;
   spawnTick: number;
 }
+export interface PlowView {
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  mode: number;
+  /** Meters driven since the room opened. */
+  odo: number;
+}
 export interface StateView {
   tick: number;
   worldId: string;
   players: Map<string, PlayerView>;
   car: { x: number; z: number; yaw: number; speed: number; mode: number };
+  plows: Iterable<PlowView>;
   snowballs: Map<string, SnowballView>;
 }
 
@@ -73,6 +83,8 @@ export class Game {
   readonly remotes = new Map<string, Remote>();
   readonly carBuffer = new SnapshotBuffer();
   carMode = 0;
+  /** Snow plows, in the order the server lists them. */
+  readonly plows: { buffer: SnapshotBuffer; odo: number; speed: number; mode: number }[] = [];
   snowballs: Map<string, SnowballView> = new Map();
   predictor: Predictor | null = null;
   self: PlayerView | null = null;
@@ -292,6 +304,15 @@ export class Game {
 
     this.carBuffer.push(now, state.car.x, 0, state.car.z, state.car.yaw);
     this.carMode = state.car.mode;
+    let n = 0;
+    for (const p of state.plows ?? []) {
+      const plow = (this.plows[n++] ??= { buffer: new SnapshotBuffer(), odo: 0, speed: 0, mode: 0 });
+      plow.buffer.push(now, p.x, 0, p.z, p.yaw);
+      plow.odo = p.odo;
+      plow.speed = p.speed;
+      plow.mode = p.mode;
+    }
+    this.plows.length = n;
 
     this.snowballs = state.snowballs;
     for (const [id, sb] of state.snowballs) {
@@ -322,7 +343,7 @@ export class Game {
       if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
       else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!`);
     } else if (ev.kind === "car" && ev.by === this.selfId) {
-      this.toast("Direct hit on the car!");
+      this.toast(ev.target.startsWith("plow") ? "Direct hit on the plow!" : "Direct hit on the car!");
     }
   }
 }

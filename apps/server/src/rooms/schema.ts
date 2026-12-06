@@ -34,6 +34,20 @@ export const CarState = schema(
 );
 export type CarState = SchemaType<typeof CarState>;
 
+/** A snow plow. `odo` is the meters it has driven, which tells clients how much street behind it is cleared. */
+export const PlowState = schema(
+  {
+    x: t.float32(),
+    z: t.float32(),
+    yaw: t.float32(),
+    speed: t.float32(),
+    mode: t.uint8(),
+    odo: t.float64(),
+  },
+  "PlowState",
+);
+export type PlowState = SchemaType<typeof PlowState>;
+
 /** A live projectile. Immutable once added: clients compute the arc from these values. */
 export const SnowballState = schema(
   {
@@ -57,6 +71,7 @@ export const GameState = schema(
     protocolVersion: t.uint16(),
     players: t.map(PlayerState),
     car: CarState,
+    plows: t.array(PlowState),
     snowballs: t.map(SnowballState),
   },
   "GameState",

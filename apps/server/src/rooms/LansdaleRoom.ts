@@ -16,7 +16,7 @@ import {
 } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import { GameSim, type SimPlayer } from "../sim/GameSim";
-import { CarState, GameState, PlayerState, SnowballState } from "./schema";
+import { CarState, GameState, PlayerState, PlowState, SnowballState } from "./schema";
 
 /**
  * One shared street. The room owns the authoritative GameSim, feeds it
@@ -56,6 +56,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     this.state.worldId = this.sim.world.id;
     this.state.protocolVersion = PROTOCOL_VERSION;
     this.state.car = new CarState();
+    for (const _ of this.sim.plows) this.state.plows.push(new PlowState());
     this.syncState();
 
     this.onMessage(Msg.Input, (client, raw: unknown) => {
@@ -183,6 +184,15 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     state.car.yaw = sim.car.yaw;
     state.car.speed = sim.car.speed;
     state.car.mode = sim.car.mode;
+    for (const [i, plow] of sim.plows.entries()) {
+      const ps = state.plows[i]!;
+      ps.x = plow.x;
+      ps.z = plow.z;
+      ps.yaw = plow.yaw;
+      ps.speed = plow.speed;
+      ps.mode = plow.mode;
+      ps.odo = plow.odo;
+    }
 
     for (const key of [...state.snowballs.keys()]) {
       if (!sim.snowballs.has(Number(key))) state.snowballs.delete(key);
