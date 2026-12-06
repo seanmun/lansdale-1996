@@ -38,8 +38,14 @@ export function snowballAt(sb: Pick<Snowball, "ox" | "oy" | "oz" | "vx" | "vy" |
   return out;
 }
 
-/** Hand position and launch velocity for a throw from `p` aimed along yaw/pitch. */
-export function throwParams(p: Vec3, yaw: number, pitch: number): { origin: Vec3; velocity: Vec3 } {
+/** How fast a throw leaves the hand at a power from 0 (a tap) to 1 (fully wound up). */
+export function throwSpeed(power: number): number {
+  return SNOW.tapSpeed + (SNOW.throwSpeed - SNOW.tapSpeed) * Math.min(1, Math.max(0, power));
+}
+
+/** Hand position and launch velocity for a throw from `p` aimed along yaw/pitch, at a power from 0 to 1. */
+export function throwParams(p: Vec3, yaw: number, pitch: number, power = 1): { origin: Vec3; velocity: Vec3 } {
+  const speed = throwSpeed(power);
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   const cp = Math.cos(pitch);
@@ -47,7 +53,7 @@ export function throwParams(p: Vec3, yaw: number, pitch: number): { origin: Vec3
   return {
     // Chest height, half a meter forward, a little to the right (the throwing arm).
     origin: { x: p.x - sin * 0.5 + cos * 0.3, y: p.y + 1.35, z: p.z - cos * 0.5 - sin * 0.3 },
-    velocity: { x: dir.x * SNOW.throwSpeed, y: dir.y * SNOW.throwSpeed, z: dir.z * SNOW.throwSpeed },
+    velocity: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed },
   };
 }
 

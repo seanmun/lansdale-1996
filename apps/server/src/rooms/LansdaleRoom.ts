@@ -80,7 +80,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
         this.reject(client, "throwSnowball", "malformed message");
         return;
       }
-      this.reject(client, "throwSnowball", this.sim.requestThrow(client.sessionId, msg.yaw, msg.pitch));
+      this.reject(client, "throwSnowball", this.sim.requestThrow(client.sessionId, msg.yaw, msg.pitch, msg.power));
     });
 
     // Unknown message types are counted and ignored rather than crashing or kicking.

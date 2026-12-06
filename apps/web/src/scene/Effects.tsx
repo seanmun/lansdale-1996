@@ -114,7 +114,7 @@ export function AimArc({ game }: { game: Game }) {
   useFrame(() => {
     points.visible = game.aiming;
     if (!game.aiming) return;
-    const { origin, velocity } = throwParams(game.selfPos, game.input.yaw, game.input.throwPitch());
+    const { origin, velocity } = throwParams(game.selfPos, game.input.yaw, game.input.throwPitch(), game.throwPower);
     const sb = { ox: origin.x, oy: origin.y, oz: origin.z, vx: velocity.x, vy: velocity.y, vz: velocity.z };
     const pos = points.geometry.getAttribute("position") as THREE.BufferAttribute;
     let n = 0;

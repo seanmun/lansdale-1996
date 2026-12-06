@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAR, GameSim, PLOW, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { worlds } from "./index";
+import { TOM_HOUSE, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -41,6 +41,27 @@ describe.each(Object.values(worlds))("world $id", (world) => {
     for (const b of world.boxes) {
       expect(inRect(world.bounds, b.x - b.hx, b.z - b.hz)).toBe(true);
       expect(inRect(world.bounds, b.x + b.hx, b.z + b.hz)).toBe(true);
+    }
+  });
+});
+
+describe("Tom's house", () => {
+  const parts = lansdale.boxes.filter((b) => b.address === TOM_HOUSE.address);
+
+  it("stands at 301 E 6th St in place of the generated outline", () => {
+    expect(parts.map((b) => b.id).sort()).toEqual(["b0219", "b0219-bay", "b0219-fence1", "b0219-fence2", "b0219-fence3", "b0219-garage", "b0219-patio", "b0219-porch", "b0219-rear", "b0219-wing"]);
+    expect(lansdale.decor?.filter((b) => b.variant?.startsWith("tom-")).length).toBe(1);
+  });
+
+  it("has a porch and a patio low enough to step onto, clear of the walls", () => {
+    const solid = parts.filter((b) => b.kind === "house");
+    for (const id of ["b0219-porch", "b0219-patio"]) {
+      const floor = parts.find((b) => b.id === id)!;
+      expect(floor.hy * 2).toBeLessThanOrEqual(0.32);
+      for (const w of solid) {
+        const apart = Math.abs(floor.x - w.x) >= floor.hx + w.hx - 1e-6 || Math.abs(floor.z - w.z) >= floor.hz + w.hz - 1e-6;
+        expect(apart).toBe(true);
+      }
     }
   });
 });

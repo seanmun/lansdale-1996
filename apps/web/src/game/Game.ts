@@ -5,6 +5,7 @@ import {
   DT,
   Msg,
   Predictor,
+  SNOW,
   SnowState,
   TICK_RATE,
   INTERP_DELAY_MS,
@@ -96,6 +97,9 @@ export class Game {
   facing = 0;
   facingShown = 0;
   aiming = false;
+  /** How far the throw is wound up while aiming, 0 to 1; and when the wind-up began. */
+  throwPower = 0;
+  private aimSince = 0;
   /** When each player last started a throw, for the arm animation (performance.now ms). */
   readonly throwAt = new Map<string, number>();
   /** When each player was last hit by a snowball, for the flinch animation. */
@@ -231,10 +235,16 @@ export class Game {
     const holding = self.snow === SnowState.Holding;
     if (released && holding && this.connected) {
       this.facing = input.yaw;
-      this.room.send(Msg.ThrowSnowball, { yaw: input.yaw, pitch: input.throwPitch() } satisfies ThrowMessage);
+      // The button is already up, so the wind-up is whatever it reached while it was down. A tap that
+      // came and went between two frames never started one: that is the weakest throw.
+      this.room.send(Msg.ThrowSnowball, { yaw: input.yaw, pitch: input.throwPitch(), power: this.aiming ? this.throwPower : 0 } satisfies ThrowMessage);
       this.throwAt.set(this.selfId, performance.now());
     }
-    this.aiming = holding && input.aiming;
+    const aiming = holding && input.aiming;
+    const now = performance.now();
+    if (aiming && !this.aiming) this.aimSince = now;
+    this.aiming = aiming;
+    this.throwPower = aiming ? Math.min(1, (now - this.aimSince) / (SNOW.chargeSeconds * 1000)) : 0;
   }
 
   dispose(): void {

@@ -282,7 +282,7 @@ describe("message validation", () => {
     expect(parseInput(raw)).toBeNull();
   });
   it("validates throws", () => {
-    expect(parseThrow({ yaw: 0, pitch: 0.2 })).toEqual({ yaw: 0, pitch: 0.2 });
+    expect(parseThrow({ yaw: 0, pitch: 0.2 })).toEqual({ yaw: 0, pitch: 0.2, power: 1 });
     expect(parseThrow({ yaw: 0, pitch: 3 })).toBeNull();
     expect(parseThrow({ yaw: "0", pitch: 0 })).toBeNull();
     expect(parseThrow(undefined)).toBeNull();
@@ -490,5 +490,21 @@ describe("characters", () => {
     const { CHARACTERS, sanitizeCharacter } = await import("./index");
     expect(sanitizeCharacter("tom")).toBe("tom");
     for (const raw of [undefined, 7, "", "../etc/passwd", "TOM"]) expect(sanitizeCharacter(raw)).toBe(CHARACTERS[0].id);
+  });
+});
+
+describe("throw power", () => {
+  it("a tap is a weak throw and a full wind-up the strongest; anything outside 0..1 is refused", async () => {
+    const { throwSpeed } = await import("./index");
+    expect(throwSpeed(0)).toBe(SNOW.tapSpeed);
+    expect(throwSpeed(1)).toBe(SNOW.throwSpeed);
+    expect(throwSpeed(0.5)).toBeCloseTo((SNOW.tapSpeed + SNOW.throwSpeed) / 2, 9);
+    const speed = (power?: number) => Math.hypot(...Object.values(throwParams({ x: 0, y: 0, z: 0 }, 0.3, 0.2, power).velocity));
+    expect(speed(0)).toBeCloseTo(SNOW.tapSpeed, 9);
+    expect(speed()).toBeCloseTo(SNOW.throwSpeed, 9);
+    // On the wire: left out means full power.
+    expect(parseThrow({ yaw: 0, pitch: 0.2 })?.power).toBe(1);
+    expect(parseThrow({ yaw: 0, pitch: 0.2, power: 0.25 })?.power).toBe(0.25);
+    for (const power of [-0.1, 1.5, NaN, "1", null]) expect(parseThrow({ yaw: 0, pitch: 0.2, power })).toBeNull();
   });
 });

@@ -26,6 +26,8 @@ export interface JoinOptions {
 export interface ThrowMessage {
   yaw: number;
   pitch: number;
+  /** How far the throw was wound up: 0 (a tap) to 1. Full power when left out. */
+  power?: number;
 }
 
 export interface ImpactEvent {
@@ -68,10 +70,11 @@ export function parseInput(raw: unknown): PlayerInput | null {
 
 export function parseThrow(raw: unknown): ThrowMessage | null {
   if (!isObj(raw)) return null;
-  const { yaw, pitch } = raw;
+  const { yaw, pitch, power = 1 } = raw;
   if (!finite(yaw) || !finite(pitch) || Math.abs(yaw) > 1e4) return null;
   if (pitch < SNOW.minPitch - 1e-3 || pitch > SNOW.maxPitch + 1e-3) return null;
-  return { yaw: wrapAngle(yaw), pitch };
+  if (!finite(power) || power < 0 || power > 1) return null;
+  return { yaw: wrapAngle(yaw), pitch, power };
 }
 
 const ROOM_CODE = /^[A-Za-z0-9_-]{3,24}$/;

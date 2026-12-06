@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_PLAYERS, SnowState, boxesIn } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
@@ -61,20 +61,45 @@ function Where({ game }: { game: Game }) {
   return label ? <div className="where" data-testid="where">{label}</div> : null;
 }
 
+/** How far the throw is wound up, shown under the crosshair while the throw button is held. */
+function PowerBar({ game }: { game: Game }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const fill = useRef<HTMLDivElement>(null);
+  // Driven straight from the game each frame: it changes too fast to go through React state.
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      if (!bar.current || !fill.current) return;
+      bar.current.style.opacity = game.aiming ? "1" : "0";
+      fill.current.style.width = `${Math.round(game.throwPower * 100)}%`;
+      fill.current.classList.toggle("full", game.throwPower >= 1);
+      bar.current.setAttribute("aria-valuenow", String(Math.round(game.throwPower * 100)));
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [game]);
+  return (
+    <div ref={bar} className="power" role="progressbar" aria-label="Throw power" aria-valuemin={0} aria-valuemax={100} data-testid="power">
+      <div ref={fill} className="power-fill" />
+    </div>
+  );
+}
+
 function Prompt({ game }: { game: Game }) {
   const snow = useHud((s) => s.snow);
   const onSnow = useHud((s) => s.onSnow);
   useHud((s) => s.bindingsVersion);
   const b = game.input.bindings;
   if (isTouch) {
-    if (snow === SnowState.Holding) return <>Hold Throw to aim, let go to throw</>;
+    if (snow === SnowState.Holding) return <>Hold Throw to wind up, let go to throw</>;
     if (snow === SnowState.Collecting) return <>Packing a snowball...</>;
     return onSnow ? <>Tap Pack to make a snowball</> : <>No snow here. Find some snow.</>;
   }
   if (snow === SnowState.Holding) {
     return (
       <>
-        Hold <Key>Left mouse</Key> or <Key>{keyLabel(b.throw)}</Key> to aim, release to throw
+        Hold <Key>Left mouse</Key> or <Key>{keyLabel(b.throw)}</Key> to wind up, release to throw
       </>
     );
   }
@@ -217,6 +242,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
       <Where game={game} />
       <MiniMap game={game} />
       <div className="crosshair" />
+      <PowerBar game={game} />
       {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
       {toast && <div className="toast" data-testid="toast">{toast}</div>}
       {!showHelp && isTouch && <div className="click-hint">Left stick moves. Drag anywhere else to look around.</div>}

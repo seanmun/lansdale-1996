@@ -8,6 +8,7 @@ import { isLamp } from "./Lamps";
 import { HockeyNet, Prop, SnowPile } from "./Props";
 import { daylight } from "./Sky";
 import { SnowGround } from "./Snow";
+import { tomsHouse } from "./TomsHouse";
 
 const SNOW_COLOR = "#f7fafd";
 /** Streets lie under a thin layer of packed snow, with slush where the tyres run. */
@@ -776,10 +777,13 @@ function buildSection(data: SectionData): Built {
   for (const [x1, z1, x2, z2] of data.lines) {
     flats.add(UNIT_PLANE, "#e8e8e2", (x1 + x2) / 2, 0.045, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1), 1, 0.12, 0, Math.atan2(-(z2 - z1), x2 - x1), 0);
   }
-  for (const b of data.decor) if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
+  for (const b of data.decor) {
+    if (b.variant?.startsWith("tom-")) tomsHouse(solid, glow, text, b);
+    else if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
+  }
   for (const b of data.boxes) {
-    // Banked yards are part of the snow field.
-    if (isSpecial(b) || b.variant === "yard") continue;
+    // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
+    if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part") continue;
     if (b.kind === "house") house(solid, glow, text, b);
     else if (b.kind === "building") building(solid, glow, text, b);
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);

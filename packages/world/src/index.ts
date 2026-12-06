@@ -4,6 +4,8 @@ import { pncBlock } from "./pncBlock";
 import { testStreet } from "./testStreet";
 
 export { lansdale, pncBlock, testStreet };
+export { TOM_HOUSE, houseFrame } from "./tomsHouse";
+export type { Facing, HouseFrame } from "./tomsHouse";
 
 /** Versioned world manifests by id. Server and client must load the same one. */
 export const worlds: Record<string, WorldManifest> = {

@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -34,7 +34,11 @@ export const SNOW = {
   collectTicks: 24,
   /** Moving further than this from where packing started cancels it. */
   collectLeash: 1.5,
+  /** Speed of a throw at full power, and of a quick tap. Holding the throw button winds up from one to the other. */
   throwSpeed: 19,
+  tapSpeed: 9,
+  /** Seconds of holding to reach full power. */
+  chargeSeconds: 0.8,
   throwCooldownTicks: 10,
   /** Snowballs that hit nothing are removed after this long (5 s). */
   lifetimeTicks: 150,
