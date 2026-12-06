@@ -1,4 +1,4 @@
-import { CAR, CarMode, PLOW, TRAFFIC_GAP, type VehicleSpec } from "./constants";
+import { CAR, CarMode, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
 import { isOnSnow, isOnStreet, type WorldManifest } from "./world";
 
 export interface CarSimState {
@@ -55,6 +55,45 @@ export function plowStarts(world: WorldManifest): number[] {
 
 export function createPlows(world: WorldManifest): CarSimState[] {
   return plowStarts(world).map((wp) => createVehicle(world.plowRoute!, wp));
+}
+
+/** Vehicles start at least this far from one another. */
+const START_APART = 30;
+
+/** One of the neighbours' vehicles: what it is, which loop it drives and the waypoint it starts from. */
+export interface TrafficPlan {
+  kind: VehicleKind;
+  route: Route;
+  start: number;
+}
+
+/**
+ * The traffic besides the car and the plows. The same on server and client, so only positions
+ * need sending: the nth vehicle is always the same kind.
+ */
+export function trafficPlan(world: WorldManifest): TrafficPlan[] {
+  const routes = (world.trafficRoutes ?? []).filter((r) => r.length >= 2);
+  if (!routes.length) return [];
+  const lengths = routes.map(routeLengths);
+  const perRoute = Math.ceil(TRAFFIC_FLEET.length / routes.length);
+  // Nobody starts on top of a plow, the car or each other: the loops share their streets.
+  const taken = [world.carRoute[0]!, ...plowStarts(world).map((wp) => world.plowRoute![wp]!)];
+  return TRAFFIC_FLEET.map((kind, i) => {
+    const r = i % routes.length;
+    const route = routes[r]!;
+    const { at, total } = lengths[r]!;
+    // Spread along the loop, and offset from one loop to the next.
+    const want = (total * (Math.floor(i / routes.length) + (r + 0.5) / (routes.length + 1))) / perRoute;
+    let start = Math.max(0, at.findIndex((d) => d >= want % total));
+    const clear = (wp: number) => taken.every((t) => Math.hypot(t.x - route[wp]!.x, t.z - route[wp]!.z) > START_APART);
+    for (let tries = 0; tries < route.length && !clear(start); tries++) start = (start + 1) % route.length;
+    taken.push(route[start]!);
+    return { kind, route, start };
+  });
+}
+
+export function createTraffic(world: WorldManifest): { kind: VehicleKind; state: CarSimState; spec: VehicleSpec; route: Route }[] {
+  return trafficPlan(world).map((p) => ({ kind: p.kind, state: createVehicle(p.route, p.start), spec: VEHICLES[p.kind], route: p.route }));
 }
 
 const plowRoutes = new WeakMap<WorldManifest, { at: number[]; total: number; starts: number[] }>();
@@ -123,11 +162,29 @@ export interface Traffic {
  * crossing in front counts as soon as any of it is in the way.
  */
 export function gapAhead(a: Traffic, b: Traffic, range: number): number {
+  return gapTo(a, b, range, BODY);
+}
+
+/**
+ * The same, for where `b`'s nose will be in a moment: two vehicles arriving at a crossing together
+ * see each other in time to stop.
+ */
+function gapToCome(a: Traffic, b: Traffic, range: number): number {
+  const reach = (b.state.speed * LOOK_AHEAD) / b.spec.halfLength;
+  return reach > 0.05 ? gapTo(a, b, range, [1 + reach / 2, 1 + reach]) : Infinity;
+}
+
+/** Seconds ahead that a vehicle's own motion is counted as being in the way. */
+const LOOK_AHEAD = 0.8;
+const BODY = [-1, 0, 1];
+
+/** `points` are along `b`, in half lengths from its middle toward its nose. */
+function gapTo(a: Traffic, b: Traffic, range: number, points: readonly number[]): number {
   const side = a.spec.halfWidth + b.spec.halfWidth + 0.35;
   const sin = Math.sin(b.state.yaw);
   const cos = Math.cos(b.state.yaw);
   let gap = Infinity;
-  for (const t of [-1, 0, 1]) {
+  for (const t of points) {
     // Yaw 0 faces -Z, so the nose is at -sin, -cos.
     const { lx, lz } = toCarLocal(a.state, b.state.x - sin * b.spec.halfLength * t, b.state.z - cos * b.spec.halfLength * t);
     if (Math.abs(lx) >= side || lz >= 0) continue;
@@ -189,10 +246,23 @@ export function stepVehicle(
   const mine = traffic.indexOf(self);
   for (const [i, other] of traffic.entries()) {
     if (other === self) continue;
-    const gap = gapAhead(self, other, spec.yieldAhead + TRAFFIC_GAP);
-    if (gap === Infinity) continue;
-    if (mine < i && gapAhead(other, self, other.spec.yieldAhead + TRAFFIC_GAP) !== Infinity) continue;
-    limit = Math.min(limit, Math.max(0, gap - TRAFFIC_GAP) * 1.2);
+    const range = spec.yieldAhead + TRAFFIC_GAP;
+    const theirRange = other.spec.yieldAhead + TRAFFIC_GAP;
+    const gap = gapAhead(self, other, range);
+    const inTheirWay = gapAhead(other, self, theirRange) !== Infinity;
+    if (gap !== Infinity) {
+      // Each in the other's way: the one earlier in the traffic drives on, or neither ever would.
+      if (inTheirWay && mine < i) continue;
+      limit = Math.min(limit, Math.max(0, gap - TRAFFIC_GAP) * 1.2);
+      continue;
+    }
+    // It has to stop for this one, so wherever it is heading is no concern.
+    if (inTheirWay) continue;
+    const coming = gapToCome(self, other, range);
+    if (coming === Infinity) continue;
+    // Both heading for the same spot: the earlier one has right of way.
+    if (mine < i && gapToCome(other, self, theirRange) !== Infinity) continue;
+    limit = Math.min(limit, Math.max(0, coming - TRAFFIC_GAP) * 1.2);
   }
 
   if (car.startled > 0) {

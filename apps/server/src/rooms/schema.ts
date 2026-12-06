@@ -73,6 +73,8 @@ export const GameState = schema(
     players: t.map(PlayerState),
     car: CarState,
     plows: t.array(PlowState),
+    /** Pickups, Jeeps and snowmobiles, in the order of the shared traffic plan. */
+    traffic: t.array(CarState),
     snowballs: t.map(SnowballState),
   },
   "GameState",

@@ -6,6 +6,7 @@ import { useHud } from "../game/store";
 import { Avatar } from "./Avatar";
 import { Car } from "./Car";
 import { Plows } from "./Plows";
+import { Traffic } from "./Traffic";
 import { AimArc, Bursts, Snowballs, Snowfall } from "./Effects";
 import { Lamps } from "./Lamps";
 import { DayNight } from "./Sky";
@@ -109,6 +110,7 @@ export function GameCanvas({ game }: { game: Game }) {
       <Lamps game={game} />
       <Car game={game} />
       <Plows game={game} />
+      <Traffic game={game} />
       <Avatars game={game} />
       <Snowballs game={game} />
       <Bursts game={game} />

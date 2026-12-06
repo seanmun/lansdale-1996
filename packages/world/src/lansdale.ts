@@ -102,4 +102,5 @@ export const lansdale: WorldManifest = {
   spawns: pncBlock.spawns,
   carRoute: town.carRoute,
   plowRoute: town.plowRoute,
+  trafficRoutes: town.trafficRoutes,
 };

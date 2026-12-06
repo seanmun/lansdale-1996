@@ -10,6 +10,7 @@ import {
   TICK_RATE,
   INTERP_DELAY_MS,
   canPackAt,
+  trafficPlan,
   type ActionRejected,
   type ImpactEvent,
   type ThrowMessage,
@@ -65,6 +66,8 @@ export interface StateView {
   players: Map<string, PlayerView>;
   car: { x: number; z: number; yaw: number; speed: number; mode: number };
   plows: Iterable<PlowView>;
+  /** The rest of the traffic, in the order of the shared traffic plan. */
+  traffic?: Iterable<{ x: number; z: number; yaw: number; speed: number; mode: number }>;
   snowballs: Map<string, SnowballView>;
 }
 
@@ -87,6 +90,8 @@ export class Game {
   carMode = 0;
   /** Snow plows, in the order the server lists them. */
   readonly plows: { buffer: SnapshotBuffer; odo: number; speed: number; mode: number }[] = [];
+  /** Pickups, Jeeps and snowmobiles, in the order of trafficPlan(world). */
+  readonly traffic: { buffer: SnapshotBuffer; speed: number; mode: number }[] = [];
   snowballs: Map<string, SnowballView> = new Map();
   predictor: Predictor | null = null;
   self: PlayerView | null = null;
@@ -324,6 +329,14 @@ export class Game {
       plow.mode = p.mode;
     }
     this.plows.length = n;
+    n = 0;
+    for (const v of state.traffic ?? []) {
+      const other = (this.traffic[n++] ??= { buffer: new SnapshotBuffer(), speed: 0, mode: 0 });
+      other.buffer.push(now, v.x, 0, v.z, v.yaw);
+      other.speed = v.speed;
+      other.mode = v.mode;
+    }
+    this.traffic.length = n;
 
     this.snowballs = state.snowballs;
     for (const [id, sb] of state.snowballs) {
@@ -354,7 +367,10 @@ export class Game {
       if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
       else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!`);
     } else if (ev.kind === "car" && ev.by === this.selfId) {
-      this.toast(ev.target.startsWith("plow") ? "Direct hit on the plow!" : "Direct hit on the car!");
+      const n = Number(ev.target.slice(ev.target.indexOf("-") + 1)) - 1;
+      const kind = ev.target.startsWith("traffic-") ? trafficPlan(this.world)[n]?.kind : undefined;
+      const what = kind === "jeep" ? "Jeep" : (kind ?? (ev.target.startsWith("plow") ? "plow" : "car"));
+      this.toast(`Direct hit on the ${what}!`);
     }
   }
 }

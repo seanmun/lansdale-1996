@@ -10,10 +10,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const dir = fileURLToPath(new URL("../../apps/web/public/models/", import.meta.url));
-/** Which file each clip comes from. The first file's skeleton is the one the set is made on. */
+/**
+ * Which file each clip comes from. The first file's skeleton is the one the set is made on.
+ * The wave came with the first Tom, whose file has since been replaced by one without clips, so
+ * it is carried over from the set itself. To add a clip, export it on any character and list
+ * that file here.
+ */
 const SOURCES = [
   ["sean.glb", ["Running", "Walking", "Female_Crouch_Pick_Throw_Forward", "Hit_Reaction", "run_fast_2_inplace"]],
-  ["tom.glb", ["Big_Wave_Hello"]],
+  ["animations.glb", ["Big_Wave_Hello"]],
 ];
 const HIPS = /Hips$/;
 

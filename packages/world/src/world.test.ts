@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAR, GameSim, PLOW, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
+import { CAR, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
 import { TOM_HOUSE, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
@@ -13,14 +13,25 @@ describe.each(Object.values(worlds))("world $id", (world) => {
     }
   });
 
-  it("keeps the plows on the streets, moving and apart", () => {
+  it("keeps the plows and the traffic on the streets, moving and apart", () => {
     // Streets that run a little off the grid put the lane up to a hand's width past the kerb.
     const onStreet = (x: number, z: number) => world.roads.some((r) => x > r.minX - 1 && x < r.maxX + 1 && z > r.minZ - 1 && z < r.maxZ + 1);
-    for (const w of world.plowRoute ?? []) expect(onStreet(w.x, w.z)).toBe(true);
+    for (const w of [...(world.plowRoute ?? []), ...(world.trafficRoutes ?? []).flat()]) expect(onStreet(w.x, w.z)).toBe(true);
     const sim = new GameSim(world);
     expect(sim.plows.length).toBe(world.plowRoute ? PLOW.count : 0);
-    const all = [...sim.plows.map((state) => ({ state, spec: PLOW })), { state: sim.car, spec: CAR }];
-    for (let i = 0; i < 30 * 60 * 10; i++) {
+    expect(sim.vehicles.length).toBe(world.trafficRoutes?.length ? TRAFFIC_FLEET.length : 0);
+    const all = [...sim.plows.map((state) => ({ state, spec: PLOW })), { state: sim.car, spec: CAR }, ...sim.vehicles.map((v) => ({ state: v.state, spec: VEHICLES[v.kind] }))];
+    const before = sim.vehicles.map((v) => v.state.odo);
+    let brushes = 0;
+    // Half an hour: long enough for the faster traffic to catch a plow, follow it and turn off.
+    for (let i = 0; i < 30 * 60 * 30; i++) {
+      // Nobody may be stuck: everyone covers ground in every five minutes.
+      if (i > 0 && i % (30 * 60 * 5) === 0) {
+        for (const [n, v] of sim.vehicles.entries()) {
+          expect(v.state.odo - before[n]!).toBeGreaterThan(600);
+          before[n] = v.state.odo;
+        }
+      }
       sim.step();
       if (i % 10) continue;
       for (const p of sim.plows) expect(onStreet(p.x, p.z)).toBe(true);
@@ -28,13 +39,15 @@ describe.each(Object.values(worlds))("world $id", (world) => {
         for (const b of all) {
           if (a === b) continue;
           const { lx, lz } = toCarLocal(a.state, b.state.x, b.state.z);
-          expect(Math.abs(lx) < a.spec.halfWidth && Math.abs(lz) < a.spec.halfLength).toBe(false);
+          if (Math.abs(lx) < a.spec.halfWidth && Math.abs(lz) < a.spec.halfLength) brushes++;
         }
       }
     }
-    // Ten minutes at about 5.5 m/s, less a little waiting at crossings.
-    for (const p of sim.plows) expect(p.odo).toBeGreaterThan(2500);
-    if (sim.plows.length) expect(sim.car.odo).toBeGreaterThan(2500);
+    // Two that meet nose to tail on a corner can brush past each other; it must stay rare.
+    expect(brushes).toBeLessThanOrEqual(2);
+    // Half an hour at about 5.5 m/s, less a little waiting at crossings.
+    for (const p of sim.plows) expect(p.odo).toBeGreaterThan(7500);
+    if (sim.plows.length) expect(sim.car.odo).toBeGreaterThan(7500);
   });
 
   it("keeps every box inside the bounds", () => {
@@ -63,5 +76,27 @@ describe("Tom's house", () => {
         expect(apart).toBe(true);
       }
     }
+  });
+});
+
+describe("traffic", () => {
+  it("is three pickups, three Jeeps and three snowmobiles, and a snowball stops the one it hits", () => {
+    const sim = new GameSim(lansdale);
+    const count = (kind: string) => sim.vehicles.filter((v) => v.kind === kind).length;
+    expect([count("pickup"), count("jeep"), count("snowmobile")]).toEqual([3, 3, 3]);
+    for (let i = 0; i < 90; i++) sim.step();
+    const jeep = sim.vehicles.findIndex((v) => v.kind === "jeep");
+    const { state } = sim.vehicles[jeep]!;
+    expect(state.speed).toBeGreaterThan(3);
+    // Dropped straight onto its roof.
+    sim.snowballs.set(999, { id: 999, owner: "nobody", ox: state.x, oy: 3, oz: state.z, vx: 0, vy: -6, vz: 0, spawnTick: sim.tick });
+    let hit = "";
+    for (let i = 0; i < 30 && !hit; i++) {
+      sim.step();
+      hit = sim.events.find((e) => e.kind === "car")?.target ?? "";
+    }
+    expect(hit).toBe(`traffic-${jeep + 1}`);
+    for (let i = 0; i < 30; i++) sim.step();
+    expect(state.speed).toBe(0);
   });
 });

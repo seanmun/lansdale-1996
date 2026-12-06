@@ -58,6 +58,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     this.state.protocolVersion = PROTOCOL_VERSION;
     this.state.car = new CarState();
     for (const _ of this.sim.plows) this.state.plows.push(new PlowState());
+    for (const _ of this.sim.vehicles) this.state.traffic.push(new CarState());
     this.syncState();
 
     this.onMessage(Msg.Input, (client, raw: unknown) => {
@@ -194,6 +195,14 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       ps.speed = plow.speed;
       ps.mode = plow.mode;
       ps.odo = plow.odo;
+    }
+    for (const [i, v] of sim.vehicles.entries()) {
+      const vs = state.traffic[i]!;
+      vs.x = v.state.x;
+      vs.z = v.state.z;
+      vs.yaw = v.state.yaw;
+      vs.speed = v.state.speed;
+      vs.mode = v.state.mode;
     }
 
     for (const key of [...state.snowballs.keys()]) {

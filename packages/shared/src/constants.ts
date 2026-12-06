@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -98,6 +98,20 @@ export interface VehicleSpec {
   yieldAhead: number;
   yieldSide: number;
 }
+
+/**
+ * The rest of the traffic: neighbours out in what can get through the snow. Each kind's size and
+ * driving, and how long its driver stays stopped after a snowball.
+ */
+export const VEHICLES = {
+  pickup: { halfWidth: 1, halfHeight: 0.95, halfLength: 2.7, cruiseSpeed: 7, accel: 4, brake: 12, yieldAhead: 8, yieldSide: 1.8, startledTicks: 60 },
+  jeep: { halfWidth: 0.9, halfHeight: 0.95, halfLength: 2, cruiseSpeed: 8, accel: 5, brake: 13, yieldAhead: 8, yieldSide: 1.7, startledTicks: 60 },
+  snowmobile: { halfWidth: 0.6, halfHeight: 0.75, halfLength: 1.5, cruiseSpeed: 10.5, accel: 7, brake: 14, yieldAhead: 9, yieldSide: 1.4, startledTicks: 45 },
+} as const;
+export type VehicleKind = keyof typeof VEHICLES;
+
+/** Who is out driving, in order. Each takes the next of the town's traffic loops, spread out along it. */
+export const TRAFFIC_FLEET: readonly VehicleKind[] = ["pickup", "jeep", "snowmobile", "jeep", "pickup", "snowmobile", "pickup", "snowmobile", "jeep"];
 
 /** Vehicles keep at least this much road between them. */
 export const TRAFFIC_GAP = 2.5;
