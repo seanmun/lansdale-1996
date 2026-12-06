@@ -9,6 +9,7 @@ const SELF = "solo";
 function view(p: SimPlayer): PlayerView {
   return {
     name: p.name,
+    character: p.character,
     slot: p.slot,
     x: p.state.x,
     y: p.state.y,
@@ -61,9 +62,9 @@ export class SoloRoom {
   private last = performance.now();
   private acc = 0;
 
-  constructor(name: string, world: string | null) {
+  constructor(name: string, world: string | null, character?: string) {
     this.sim = new GameSim(getWorld(world && hasWorld(world) ? world : DEFAULT_WORLD_ID));
-    const me = this.sim.addPlayer(SELF, name);
+    const me = this.sim.addPlayer(SELF, name, character);
     const start = startPoint(this.sim.world, new URLSearchParams(location.search).get("at"));
     if (start) {
       me.state.x = start.x;

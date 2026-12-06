@@ -37,9 +37,9 @@ const isCodeTaken = (e: unknown) => (e as MatchError)?.code === JoinError.CodeTa
  * so an invite link keeps working even after everyone has left.
  * With no code, start a fresh room and let the server name it.
  */
-export async function joinRoom(name: string, code: string | null, world: string | null = null): Promise<Room> {
+export async function joinRoom(name: string, character: string, code: string | null, world: string | null = null): Promise<Room> {
   const client = new Client(serverUrl());
-  const options: JoinOptions = { name, protocolVersion: PROTOCOL_VERSION };
+  const options: JoinOptions = { name, character, protocolVersion: PROTOCOL_VERSION };
   // The world only matters to whoever creates the room; joiners get the room's world.
   if (world) options.world = world;
   if (!code) return client.create(ROOM_NAME, options);

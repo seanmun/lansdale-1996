@@ -91,13 +91,107 @@ kbd {
   padding: 16px;
   background: linear-gradient(#aebfd2, #dfe8f1 65%, #f4f8fc);
 }
+.lobby {
+  overflow: auto;
+}
+.lobby-box {
+  display: flex;
+  flex-wrap: wrap;
+  width: min(780px, 100%);
+  background: rgba(18, 26, 46, 0.9);
+  overflow: hidden;
+}
+.picker {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 18px 16px;
+  background: linear-gradient(#5d7594, #8fa6bf 55%, #c9d6e3);
+}
+.stage {
+  position: relative;
+  width: 100%;
+  height: min(400px, 46vh);
+  min-height: 220px;
+}
+.stage-note {
+  position: absolute;
+  inset: auto 0 12px;
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink);
+}
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.picker-name {
+  min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--ink);
+}
+.picker-name strong {
+  font-size: 24px;
+  letter-spacing: 1px;
+}
+.picker-name span {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.arrow {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 26px;
+  line-height: 1;
+  padding: 0 0 4px;
+  color: var(--text);
+  background: rgba(18, 26, 46, 0.75);
+}
+.arrow:hover:not(:disabled) {
+  background: rgba(18, 26, 46, 0.95);
+}
+.dots {
+  display: flex;
+  gap: 8px;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(18, 26, 46, 0.6);
+  background: transparent;
+}
+.dot.on {
+  background: var(--ink);
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
 .card {
-  width: min(380px, 100%);
+  flex: 1 1 320px;
   padding: 26px 26px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: rgba(18, 26, 46, 0.9);
 }
 .card h1 {
   margin: 0;
@@ -131,7 +225,12 @@ kbd {
 .card input::placeholder {
   color: #8391a8;
 }
-.card button[type="submit"] {
+.card button.secondary {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px;
+}
+.card button.primary {
   font-size: 16px;
   font-weight: 700;
   padding: 11px;

@@ -1,74 +1,140 @@
-import { useState, type FormEvent } from "react";
-import { MAX_PLAYERS, isValidRoomCode, sanitizeName } from "@lansdale/shared";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { CHARACTERS, MAX_PLAYERS, isValidRoomCode, sanitizeCharacter, sanitizeName } from "@lansdale/shared";
+import { CharacterStage } from "./CharacterStage";
 
 interface Props {
   initialCode: string | null;
   busy: boolean;
   error: string;
-  onJoin: (name: string, code: string | null) => void;
+  /** `code` is a room code, null for a new room, or undefined to play alone. */
+  onJoin: (name: string, character: string, code: string | null | undefined) => void;
 }
 
 const NAME_KEY = "lansdale.name";
+const CHARACTER_KEY = "lansdale.character";
+
+function remembered(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not remembered next time; nothing else depends on it.
+  }
+}
 
 export function Lobby({ initialCode, busy, error, onJoin }: Props) {
-  const [name, setName] = useState(() => {
-    try {
-      return localStorage.getItem(NAME_KEY) ?? "";
-    } catch {
-      return "";
-    }
-  });
+  const [name, setName] = useState(() => remembered(NAME_KEY));
+  const [character, setCharacter] = useState(() => sanitizeCharacter(remembered(CHARACTER_KEY)));
+  /** The character whose model has finished loading, so the stage can say when it is still on its way. */
+  const [shown, setShown] = useState("");
   const [code, setCode] = useState(initialCode ?? "");
+  // ?nostage leaves out the 3D preview: the tests that open four browsers at once do not need four of them.
+  const [showStage] = useState(() => !new URLSearchParams(location.search).has("nostage"));
   const trimmed = code.trim();
   const codeOk = trimmed === "" || isValidRoomCode(trimmed);
+  const index = CHARACTERS.findIndex((c) => c.id === character);
+  const current = CHARACTERS[index]!;
 
+  const turn = useCallback(
+    (by: number) => setCharacter(CHARACTERS[(index + by + CHARACTERS.length) % CHARACTERS.length]!.id),
+    [index],
+  );
+  // Left and right arrows flip through the characters, except while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === "ArrowLeft") turn(-1);
+      else if (e.key === "ArrowRight") turn(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [turn]);
+
+  const go = (target: string | null | undefined) => {
+    if (busy) return;
+    // With no name typed, you go by your character's.
+    const clean = name.trim() ? sanitizeName(name) : current.name;
+    if (name.trim()) remember(NAME_KEY, clean);
+    remember(CHARACTER_KEY, character);
+    onJoin(clean, character, target);
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!codeOk || busy) return;
-    const clean = sanitizeName(name);
-    try {
-      localStorage.setItem(NAME_KEY, clean);
-    } catch {
-      // Not remembered next time; nothing else depends on it.
-    }
-    onJoin(clean, trimmed || null);
+    if (codeOk) go(trimmed || null);
   };
 
   return (
     <div className="lobby">
-      <form className="panel card" onSubmit={submit}>
-        <h1>
-          LANSDALE <span>&rsquo;96</span>
-        </h1>
-        <p className="sub">Snow day. Meet me at the bank.</p>
-        <label>
-          Your name
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={16}
-            placeholder="Player"
-            autoFocus
-            data-testid="name"
-          />
-        </label>
-        <label>
-          Room code
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            maxLength={24}
-            placeholder="Leave empty to start a new room"
-            data-testid="code"
-          />
-        </label>
-        {!codeOk && <p className="error">Room codes are 3-24 letters, numbers, - or _.</p>}
-        {error && <p className="error" data-testid="error">{error}</p>}
-        <button type="submit" disabled={busy || !codeOk} data-testid="join">
-          {busy ? "Joining..." : trimmed ? "Join room" : "Start a room"}
-        </button>
-        <p className="hint">Up to {MAX_PLAYERS} players per room. Share the room link to invite friends.</p>
-      </form>
+      <div className="lobby-box panel">
+        <section className="picker" aria-label="Choose your character">
+          <div className="stage">
+            {showStage && <CharacterStage character={character} onReady={setShown} />}
+            {showStage && shown !== character && <p className="stage-note">Loading {current.name}...</p>}
+          </div>
+          <div className="picker-row">
+            <button type="button" className="arrow" onClick={() => turn(-1)} aria-label="Previous character" data-testid="character-prev">
+              &#8249;
+            </button>
+            <div className="picker-name">
+              <strong data-testid="character-name">{current.name}</strong>
+              <span>
+                {index + 1} of {CHARACTERS.length}
+              </span>
+            </div>
+            <button type="button" className="arrow" onClick={() => turn(1)} aria-label="Next character" data-testid="character-next">
+              &#8250;
+            </button>
+          </div>
+          <div className="dots">
+            {CHARACTERS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={c.id === character ? "dot on" : "dot"}
+                onClick={() => setCharacter(c.id)}
+                aria-label={c.name}
+                aria-pressed={c.id === character}
+              />
+            ))}
+          </div>
+        </section>
+        <form className="card" onSubmit={submit}>
+          <h1>
+            LANSDALE <span>&rsquo;96</span>
+          </h1>
+          <p className="sub">Snow day. Meet me at the bank.</p>
+          <label>
+            Your name
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder={current.name} data-testid="name" />
+          </label>
+          <button type="button" className="primary" disabled={busy} onClick={() => go(undefined)} data-testid="solo">
+            {busy ? "Starting..." : "Play solo"}
+          </button>
+          <div className="or">or play with friends</div>
+          <label>
+            Room code
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              maxLength={24}
+              placeholder="Leave empty to start a new room"
+              data-testid="code"
+            />
+          </label>
+          {!codeOk && <p className="error">Room codes are 3-24 letters, numbers, - or _.</p>}
+          {error && <p className="error" data-testid="error">{error}</p>}
+          <button type="submit" className={initialCode ? "primary" : "secondary"} disabled={busy || !codeOk} data-testid="join">
+            {busy ? "Joining..." : trimmed ? "Join room" : "Start a room"}
+          </button>
+          <p className="hint">Up to {MAX_PLAYERS} players per room. Share the room link to invite friends.</p>
+        </form>
+      </div>
     </div>
   );
 }

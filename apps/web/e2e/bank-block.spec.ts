@@ -12,7 +12,7 @@ test("the bank block loads with the character model", async ({ browser }) => {
     page.on("console", (m) => {
       if (m.type() === "error" && !/status of 522/.test(m.text())) errors.push(`${name} console: ${m.text()}`);
     });
-    await page.goto(`/?room=${code}`);
+    await page.goto(`/?room=${code}&nostage`);
     await page.getByTestId("name").fill(name);
     await page.getByTestId("join").click();
     await expect(page.getByTestId("room-code")).toHaveText(code);

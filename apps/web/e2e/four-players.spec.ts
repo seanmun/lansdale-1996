@@ -24,7 +24,7 @@ test("four browsers share a room, see each other move, and see the same snowball
       // The first player probes for the room before creating it; the browser logs that 522 itself.
       if (m.type() === "error" && !/status of 522/.test(m.text())) errors.push(`P${i + 1} console: ${m.text()}`);
     });
-    await page.goto(`/?room=${code}&world=test-street`);
+    await page.goto(`/?room=${code}&world=test-street&nostage`);
     await expect(page.getByTestId("code")).toHaveValue(code);
     await page.getByTestId("name").fill(`Kid ${i + 1}`);
     await page.getByTestId("join").click();
@@ -39,7 +39,7 @@ test("four browsers share a room, see each other move, and see the same snowball
   }
   // A fifth is told the room is full.
   const extra = await (await browser.newContext()).newPage();
-  await extra.goto(`/?room=${code}`);
+  await extra.goto(`/?room=${code}&nostage`);
   await extra.getByTestId("join").click();
   await expect(extra.getByTestId("error")).toContainText("full");
   await extra.close();

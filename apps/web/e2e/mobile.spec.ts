@@ -9,7 +9,7 @@ test("phone: stick moves, Pack and Throw buttons work", async ({ browser }) => {
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/?solo");
   await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
 
   const stick = page.locator(".stick");

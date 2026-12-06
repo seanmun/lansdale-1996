@@ -15,6 +15,8 @@ export interface AvatarState {
   sinceThrow: number;
   sinceHit: number;
   aiming: boolean;
+  /** Waving hello (the lobby), if the character has a wave. */
+  greeting?: boolean;
 }
 
 const JACKETS = ["#d64545", "#3b7dd8", "#3fa35c", "#e39a2d"];
@@ -99,7 +101,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     <group ref={root}>
       <ModelBoundary fallback={placeholder}>
         <Suspense fallback={placeholder}>
-          <CharacterModel state={state} faded={!entry.connected} onReady={() => (game.modelReady = true)} />
+          <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => (game.modelReady = true)} />
         </Suspense>
       </ModelBoundary>
       {!entry.self && (

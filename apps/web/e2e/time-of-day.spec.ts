@@ -12,7 +12,7 @@ for (const [time, label, file] of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.setViewportSize({ width: 1100, height: 650 });
-    await page.goto(`/?time=${time}`);
+    await page.goto(`/?solo&time=${time}`);
     await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
     await expect(page.locator(".tag").nth(1)).toHaveText(label);
     await page.waitForTimeout(2500);

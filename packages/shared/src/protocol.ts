@@ -1,4 +1,4 @@
-import { SNOW } from "./constants";
+import { CHARACTERS, DEFAULT_CHARACTER, SNOW, type CharacterId } from "./constants";
 import { wrapAngle } from "./car";
 import type { PlayerInput } from "./physics";
 import type { ImpactKind } from "./snowball";
@@ -15,6 +15,8 @@ export const Msg = {
 export interface JoinOptions {
   name: string;
   protocolVersion: number;
+  /** Which kid to play as: an id from CHARACTERS. */
+  character?: string;
   /** Requested room code when creating a room. */
   code?: string;
   /** World to load when creating a room. Defaults to the server's default world. */
@@ -82,6 +84,11 @@ export function sanitizeName(raw: unknown): string {
   // Strip control characters, collapse whitespace, cap the length.
   const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, 16);
   return cleaned || "Player";
+}
+
+/** An untrusted character choice, or the default when it is not one of ours. */
+export function sanitizeCharacter(raw: unknown): CharacterId {
+  return CHARACTERS.find((c) => c.id === raw)?.id ?? DEFAULT_CHARACTER;
 }
 
 /** Short, unambiguous room code (no 0/O/1/I). */

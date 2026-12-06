@@ -3,6 +3,7 @@ import { create } from "zustand";
 export interface RosterEntry {
   id: string;
   name: string;
+  character: string;
   slot: number;
   connected: boolean;
   self: boolean;

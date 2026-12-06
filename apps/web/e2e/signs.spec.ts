@@ -8,7 +8,7 @@ test("signs, number plates and the map", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1100, height: 650 });
   // On E 5th St, a block along from the bank.
-  await page.goto("/?time=12:00&at=-2,150");
+  await page.goto("/?solo&time=12:00&at=-2,150");
   await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   for (const [i, yaw] of [0.6, 2.2, -2.2, -0.6].entries()) {

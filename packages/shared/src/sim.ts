@@ -1,6 +1,7 @@
 import {
   Anim,
   CAR,
+  DEFAULT_CHARACTER,
   PLOW,
   DT,
   INPUT,
@@ -26,6 +27,8 @@ import {
 export interface SimPlayer {
   id: string;
   name: string;
+  /** Which kid they play as: an id from CHARACTERS. */
+  character: string;
   /** 0..MAX_PLAYERS-1: spawn point and avatar colour. */
   slot: number;
   state: PlayerSimState;
@@ -71,7 +74,7 @@ export class GameSim {
     ];
   }
 
-  addPlayer(id: string, name: string): SimPlayer {
+  addPlayer(id: string, name: string, character: string = DEFAULT_CHARACTER): SimPlayer {
     if (this.players.has(id)) throw new Error(`player ${id} already exists`);
     const used = new Set([...this.players.values()].map((p) => p.slot));
     let slot = 0;
@@ -81,6 +84,7 @@ export class GameSim {
     const player: SimPlayer = {
       id,
       name,
+      character,
       slot,
       state: { x: spawn.x, y: 0, z: spawn.z, vy: 0, grounded: true },
       yaw: spawn.yaw,

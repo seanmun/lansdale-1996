@@ -1,7 +1,15 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
+
+/** The kids a player can be. The id names the model file; the first is the default. */
+export const CHARACTERS = [
+  { id: "sean", name: "Sean" },
+  { id: "tom", name: "Tom" },
+] as const;
+export type CharacterId = (typeof CHARACTERS)[number]["id"];
+export const DEFAULT_CHARACTER: CharacterId = CHARACTERS[0].id;
 
 /** Server simulation rate. Clients predict at the same fixed step. */
 export const TICK_RATE = 30;

@@ -3,35 +3,38 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { Anim, PLAYER, SNOW, SnowState } from "@lansdale/shared";
+import { Anim, PLAYER, SNOW, SnowState, sanitizeCharacter } from "@lansdale/shared";
 import type { AvatarState } from "./Avatar";
 
 /**
- * The rigged character (Mixamo skeleton, exported from Meshy with all of its
- * clips in one file). Every player wears it for now; per-player characters come
- * with the avatar system.
+ * The rigged characters (Mixamo skeleton, exported from Meshy with all of a
+ * character's clips in one file). Each player picks one in the lobby.
  */
-export const CHARACTER_URL = "/models/sean.glb";
+export const characterUrl = (id: string) => `/models/${sanitizeCharacter(id)}.glb`;
 
 /** Oversized-head look from the brief, applied to the head bone at runtime. */
 const HEAD_SCALE = 1.35;
 const FPS = 30;
 
-type ActionName = "idle" | "walk" | "run" | "air" | "collect" | "throw" | "hit";
+type ActionName = "idle" | "walk" | "run" | "air" | "collect" | "throw" | "hit" | "wave";
 
 /**
  * Which part of which source clip plays for each game action. Frame ranges are
  * at 30 fps. The combined "crouch, pick up, throw" clip supplies three actions.
+ * Characters do not all come with the same clips, so an action lists the ones
+ * that will do, best first.
  */
-const CLIPS: Record<ActionName, { source: string; from?: number; to?: number; seconds?: number; loop: boolean }> = {
-  idle: { source: "Female_Crouch_Pick_Throw_Forward", from: 0, to: 2, loop: false },
-  walk: { source: "Walking", loop: true },
-  run: { source: "Running", loop: true },
-  air: { source: "run_fast_2_inplace", loop: true },
+const CLIPS: Record<ActionName, { source: string[]; from?: number; to?: number; seconds?: number; loop: boolean }> = {
+  idle: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 0, to: 2, loop: false },
+  walk: { source: ["Walking"], loop: true },
+  run: { source: ["Running"], loop: true },
+  air: { source: ["run_fast_2_inplace", "Running"], loop: true },
   // The crouch-and-gather part, retimed to the time it takes to pack a snowball.
-  collect: { source: "Female_Crouch_Pick_Throw_Forward", from: 10, to: 50, seconds: SNOW.collectTicks / 30, loop: false },
-  throw: { source: "Female_Crouch_Pick_Throw_Forward", from: 62, to: 90, seconds: 0.55, loop: false },
-  hit: { source: "Hit_Reaction", from: 0, to: 30, seconds: 0.7, loop: false },
+  collect: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 10, to: 50, seconds: SNOW.collectTicks / 30, loop: false },
+  throw: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 62, to: 90, seconds: 0.55, loop: false },
+  hit: { source: ["Hit_Reaction", "Block8"], from: 0, to: 30, seconds: 0.7, loop: false },
+  // Saying hello in the lobby.
+  wave: { source: ["Big_Wave_Hello"], loop: true },
 };
 
 /** Keep the character on the spot: the game moves players, so clips must not. */
@@ -50,7 +53,7 @@ function buildClips(source: THREE.AnimationClip[]): Partial<Record<ActionName, {
   const out: Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: number }>> = {};
   for (const name of Object.keys(CLIPS) as ActionName[]) {
     const def = CLIPS[name];
-    const src = source.find((c) => c.name === def.source);
+    const src = def.source.map((wanted) => source.find((c) => c.name === wanted)).find(Boolean);
     if (!src) continue;
     const clip =
       def.from !== undefined && def.to !== undefined
@@ -64,6 +67,7 @@ function buildClips(source: THREE.AnimationClip[]): Partial<Record<ActionName, {
 }
 
 function wantedAction(s: AvatarState): ActionName {
+  if (s.greeting) return "wave";
   if (s.sinceThrow < 0.55) return "throw";
   if (s.sinceHit < 0.7) return "hit";
   if (s.snow === SnowState.Collecting) return "collect";
@@ -74,13 +78,15 @@ function wantedAction(s: AvatarState): ActionName {
 }
 
 interface Props {
+  /** An id from CHARACTERS. */
+  character: string;
   state: RefObject<AvatarState>;
   faded: boolean;
   onReady?: () => void;
 }
 
-export function CharacterModel({ state, faded, onReady }: Props) {
-  const gltf = useLoader(GLTFLoader, CHARACTER_URL);
+export function CharacterModel({ character, state, faded, onReady }: Props) {
+  const gltf = useLoader(GLTFLoader, characterUrl(character));
   const clips = useMemo(() => buildClips(gltf.animations), [gltf]);
 
   const { scene, mixer, actions, ball, scale } = useMemo(() => {

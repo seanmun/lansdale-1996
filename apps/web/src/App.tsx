@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CHARACTERS } from "@lansdale/shared";
 import { sfx } from "./game/audio";
 import { Game } from "./game/Game";
 import { describeJoinError, joinRoom } from "./net/connect";
@@ -14,8 +15,6 @@ declare global {
   }
 }
 
-/** Passed as the room code to play alone, with the game running entirely in the browser. */
-const SOLO = "\u0000solo";
 
 function setRoomInUrl(code: string | null) {
   const url = new URL(location.href);
@@ -40,14 +39,15 @@ export function App() {
   }, []);
 
   const join = useCallback(
-    async (name: string, code: string | null) => {
+    // `code` is a room code, null for a new room, or undefined to play alone in the browser.
+    async (name: string, character: string, code: string | null | undefined) => {
       sfx.resume(); // browsers only allow audio to start from a user gesture
       setBusy(true);
       setError("");
       try {
         const world = new URLSearchParams(location.search).get("world");
-        const solo = code === SOLO;
-        const room = solo ? new SoloRoom(name, world) : await joinRoom(name, code, world);
+        const solo = code === undefined;
+        const room = solo ? new SoloRoom(name, world, character) : await joinRoom(name, character, code, world);
         const next = new Game(room as unknown as ConstructorParameters<typeof Game>[0]);
         next.onClosed = (message) => leave(message);
         await next.ready;
@@ -67,15 +67,17 @@ export function App() {
     [leave],
   );
 
-  // With no invite link, skip the lobby: one player, straight into the game.
-  // Multiplayer is behind ?room=CODE or ?lobby.
+  // Everyone starts in the lobby, to pick a character. ?solo skips it: one player, straight
+  // into the game, as ?character= (Sean unless it says otherwise).
   const params = new URLSearchParams(location.search);
-  const wantsLobby = params.has("room") || params.has("lobby");
+  const wantsLobby = !params.has("solo");
   const started = useRef(false);
   useEffect(() => {
     if (wantsLobby || started.current) return;
     started.current = true;
-    void join("Sean", SOLO);
+    const who = CHARACTERS.find((c) => c.id === params.get("character")) ?? CHARACTERS[0];
+    void join(who.name, who.id, undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [join, wantsLobby]);
 
   // The solo game starts without a click, and browsers only start audio from one.

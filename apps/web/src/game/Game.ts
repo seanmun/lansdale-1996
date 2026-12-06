@@ -26,6 +26,7 @@ import { useHud, type RosterEntry } from "./store";
 /** Client-side views of the replicated state (see apps/server/src/rooms/schema.ts). */
 export interface PlayerView {
   name: string;
+  character: string;
   slot: number;
   x: number;
   y: number;
@@ -264,7 +265,7 @@ export class Game {
     const roster: RosterEntry[] = [];
     for (const [id, view] of state.players) {
       const self = id === this.selfId;
-      roster.push({ id, name: view.name, slot: view.slot, connected: view.connected, self });
+      roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self });
       if (self) {
         if (this.self && this.self.snow !== view.snow && view.snow === SnowState.Collecting) sfx.pack();
         if (!this.predictor) {
@@ -296,7 +297,7 @@ export class Game {
       }
     }
     roster.sort((a, b) => a.slot - b.slot);
-    const key = roster.map((r) => `${r.id}:${r.name}:${r.slot}:${r.connected}`).join("|");
+    const key = roster.map((r) => `${r.id}:${r.name}:${r.character}:${r.slot}:${r.connected}`).join("|");
     if (key !== this.rosterKey) {
       this.rosterKey = key;
       useHud.getState().set({ roster });

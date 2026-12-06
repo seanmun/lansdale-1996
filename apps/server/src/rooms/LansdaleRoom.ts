@@ -10,6 +10,7 @@ import {
   parseInput,
   parseThrow,
   randomRoomCode,
+  sanitizeCharacter,
   sanitizeName,
   type ActionRejected,
   type JoinOptions,
@@ -101,7 +102,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
   }
 
   override onJoin(client: Client, options: Partial<JoinOptions> = {}): void {
-    const p = this.sim.addPlayer(client.sessionId, sanitizeName(options.name));
+    const p = this.sim.addPlayer(client.sessionId, sanitizeName(options.name), sanitizeCharacter(options.character));
     const ps = new PlayerState();
     this.copyPlayer(p, ps);
     this.state.players.set(p.id, ps);
@@ -157,6 +158,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
 
   private copyPlayer(p: SimPlayer, ps: PlayerState): void {
     ps.name = p.name;
+    ps.character = p.character;
     ps.slot = p.slot;
     ps.x = p.state.x;
     ps.y = p.state.y;

@@ -6,7 +6,7 @@ const game = "window.__lansdale";
 test("solo: open the page, run, pack a snowball and throw it", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/?solo");
   await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
   await page.screenshot({ path: "test-results/solo-start.png" });
 

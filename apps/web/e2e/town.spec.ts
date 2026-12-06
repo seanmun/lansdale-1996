@@ -12,7 +12,7 @@ for (const [at, street, file, time] of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.setViewportSize({ width: 1100, height: 650 });
-    await page.goto(`/?time=${time}&at=${encodeURIComponent(at)}`);
+    await page.goto(`/?solo&time=${time}&at=${encodeURIComponent(at)}`);
     await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
     await expect(page.getByTestId("where")).toContainText(/ (St|Ave)/);
     await page.waitForTimeout(2000);

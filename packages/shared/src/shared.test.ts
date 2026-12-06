@@ -484,3 +484,11 @@ describe("plowed lanes", () => {
     expect(isPlowed(town, [{ odo: far }], 0, 0)).toBe(false);
   });
 });
+
+describe("characters", () => {
+  it("accepts the characters on the list and falls back to the first for anything else", async () => {
+    const { CHARACTERS, sanitizeCharacter } = await import("./index");
+    expect(sanitizeCharacter("tom")).toBe("tom");
+    for (const raw of [undefined, 7, "", "../etc/passwd", "TOM"]) expect(sanitizeCharacter(raw)).toBe(CHARACTERS[0].id);
+  });
+});
