@@ -91,10 +91,15 @@ kbd {
   padding: 16px;
   background: linear-gradient(#aebfd2, #dfe8f1 65%, #f4f8fc);
 }
+/* The box is centred when it fits. When the screen is too small for it, it starts at the top and the
+   page scrolls, so the top of the box (the character's head) is never pushed out of reach. */
 .lobby {
+  display: flex;
   overflow: auto;
 }
 .lobby-box {
+  margin: auto;
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   width: min(780px, 100%);
@@ -240,6 +245,67 @@ kbd {
 }
 .card button[type="submit"]:hover:not(:disabled) {
   background: #ffe07a;
+}
+
+/* Phones held upright: the picker sits above the form, so keep it short enough to see both. */
+@media (max-width: 700px) {
+  .lobby {
+    padding: 8px;
+  }
+  .picker {
+    padding: 10px 14px 12px;
+    gap: 6px;
+  }
+  .stage {
+    height: 30vh;
+    min-height: 170px;
+  }
+  .card {
+    padding: 16px 18px 12px;
+    gap: 9px;
+  }
+  .card h1 {
+    font-size: 28px;
+  }
+}
+/* Short screens (a phone on its side): drop what is not needed to pick and play. */
+@media (max-height: 520px) {
+  .lobby {
+    padding: 8px;
+  }
+  .picker {
+    padding: 8px 14px 10px;
+    gap: 4px;
+  }
+  .stage {
+    height: 46vh;
+    min-height: 130px;
+  }
+  .picker-name strong {
+    font-size: 19px;
+  }
+  .arrow {
+    width: 38px;
+    height: 38px;
+  }
+  .card {
+    padding: 12px 18px 10px;
+    gap: 7px;
+  }
+  .card h1 {
+    font-size: 22px;
+  }
+  .card .sub,
+  .card .hint {
+    display: none;
+  }
+  .card input {
+    padding: 6px 10px;
+  }
+  .card button.primary,
+  .card button.secondary {
+    padding: 7px;
+  }
 }
 
 /* In game */
