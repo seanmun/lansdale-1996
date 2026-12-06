@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -7,6 +7,8 @@ export const MAX_PLAYERS = 4;
 export const CHARACTERS = [
   { id: "sean", name: "Sean" },
   { id: "tom", name: "Tom" },
+  { id: "matt", name: "Matt" },
+  { id: "anthony", name: "Anthony" },
 ] as const;
 export type CharacterId = (typeof CHARACTERS)[number]["id"];
 export const DEFAULT_CHARACTER: CharacterId = CHARACTERS[0].id;

@@ -7,10 +7,12 @@ import { Anim, PLAYER, SNOW, SnowState, sanitizeCharacter } from "@lansdale/shar
 import type { AvatarState } from "./Avatar";
 
 /**
- * The rigged characters (Mixamo skeleton, exported from Meshy with all of a
- * character's clips in one file). Each player picks one in the lobby.
+ * The rigged characters (Mixamo skeleton, exported from Meshy). Each player picks one in the lobby.
+ * A character file is the model alone: they all share one skeleton, so they all play the one set
+ * of clips in animations.glb (see tools/characters/build-animations.mjs).
  */
 export const characterUrl = (id: string) => `/models/${sanitizeCharacter(id)}.glb`;
+const ANIMATIONS_URL = "/models/animations.glb";
 
 /** Oversized-head look from the brief, applied to the head bone at runtime. */
 const HEAD_SCALE = 1.35;
@@ -21,36 +23,30 @@ type ActionName = "idle" | "walk" | "run" | "air" | "collect" | "throw" | "hit" 
 /**
  * Which part of which source clip plays for each game action. Frame ranges are
  * at 30 fps. The combined "crouch, pick up, throw" clip supplies three actions.
- * Characters do not all come with the same clips, so an action lists the ones
- * that will do, best first.
  */
 const CLIPS: Record<ActionName, { source: string[]; from?: number; to?: number; seconds?: number; loop: boolean }> = {
   idle: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 0, to: 2, loop: false },
   walk: { source: ["Walking"], loop: true },
   run: { source: ["Running"], loop: true },
-  air: { source: ["run_fast_2_inplace", "Running"], loop: true },
+  air: { source: ["run_fast_2_inplace"], loop: true },
   // The crouch-and-gather part, retimed to the time it takes to pack a snowball.
   collect: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 10, to: 50, seconds: SNOW.collectTicks / 30, loop: false },
   throw: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 62, to: 90, seconds: 0.55, loop: false },
-  hit: { source: ["Hit_Reaction", "Block8"], from: 0, to: 30, seconds: 0.7, loop: false },
+  hit: { source: ["Hit_Reaction"], from: 0, to: 30, seconds: 0.7, loop: false },
   // Saying hello in the lobby.
   wave: { source: ["Big_Wave_Hello"], loop: true },
 };
 
-/** Keep the character on the spot: the game moves players, so clips must not. */
-function stripRootMotion(clip: THREE.AnimationClip): void {
-  for (const track of clip.tracks) {
-    if (!/Hips\.position$/.test(track.name)) continue;
-    const v = track.values;
-    for (let i = 3; i < v.length; i += 3) {
-      v[i] = v[0]!;
-      v[i + 2] = v[2]!;
-    }
-  }
-}
+type Clips = Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: number }>>;
 
-function buildClips(source: THREE.AnimationClip[]): Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: number }>> {
-  const out: Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: number }>> = {};
+/**
+ * The shared clips, fitted to one character. The clips were made on a skeleton whose hips stand
+ * `madeAt` above the ground; this character's stand at `hips`, so the hips' travel is scaled to
+ * match, and pinned in place: the game moves players, so clips must not.
+ */
+function buildClips(source: THREE.AnimationClip[], madeAt: number, hips: number): Clips {
+  const out: Clips = {};
+  const fit = madeAt > 0 && hips > 0 ? hips / madeAt : 1;
   for (const name of Object.keys(CLIPS) as ActionName[]) {
     const def = CLIPS[name];
     const src = def.source.map((wanted) => source.find((c) => c.name === wanted)).find(Boolean);
@@ -60,10 +56,27 @@ function buildClips(source: THREE.AnimationClip[]): Partial<Record<ActionName, {
         ? THREE.AnimationUtils.subclip(src, name, def.from, def.to, FPS)
         : src.clone();
     clip.name = name;
-    stripRootMotion(clip);
+    for (const track of clip.tracks) {
+      if (!/Hips\.position$/.test(track.name)) continue;
+      const v = track.values;
+      for (let i = 0; i < v.length; i += 3) {
+        v[i] = v[0]!;
+        v[i + 1] = v[i + 1]! * fit;
+        v[i + 2] = v[2]!;
+      }
+    }
     out[name] = { clip, timeScale: def.seconds ? clip.duration / def.seconds : 1 };
   }
   return out;
+}
+
+/** How high a skeleton's hips stand in its rest pose. */
+function hipsHeight(root: THREE.Object3D): number {
+  let y = 0;
+  root.traverse((o) => {
+    if (/Hips$/.test(o.name)) y = o.position.y;
+  });
+  return y;
 }
 
 function wantedAction(s: AvatarState): ActionName {
@@ -87,7 +100,8 @@ interface Props {
 
 export function CharacterModel({ character, state, faded, onReady }: Props) {
   const gltf = useLoader(GLTFLoader, characterUrl(character));
-  const clips = useMemo(() => buildClips(gltf.animations), [gltf]);
+  const shared = useLoader(GLTFLoader, ANIMATIONS_URL);
+  const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), hipsHeight(gltf.scene)), [shared, gltf]);
 
   const { scene, mixer, actions, ball, scale } = useMemo(() => {
     const scene = cloneSkinned(gltf.scene);
