@@ -7,7 +7,7 @@ export const ACTIONS: { action: Action; label: string }[] = [
   { action: "left", label: "Move left" },
   { action: "right", label: "Move right" },
   { action: "sprint", label: "Sprint" },
-  { action: "jump", label: "Jump" },
+  { action: "jump", label: "Jump (hold against a fence to climb)" },
   { action: "collect", label: "Pack a snowball" },
   { action: "throw", label: "Aim / throw (or left mouse)" },
   { action: "help", label: "Show controls" },

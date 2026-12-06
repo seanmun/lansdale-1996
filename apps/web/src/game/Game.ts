@@ -212,7 +212,8 @@ export class Game {
           mz = 1;
         }
         this.room.send(Msg.Input, p.step({ mx, mz, jump: axes.jump, sprint: axes.sprint, yaw: this.facing }));
-        if (!p.state.grounded) this.selfAnim = Anim.Air;
+        if (p.state.climbing) this.selfAnim = Anim.Climb;
+        else if (!p.state.grounded) this.selfAnim = Anim.Air;
         else if (moving) this.selfAnim = axes.sprint ? Anim.Run : Anim.Walk;
         else this.selfAnim = Anim.Idle;
         // Keyboard-only play: the camera drifts round behind a player running sideways,

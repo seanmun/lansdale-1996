@@ -228,7 +228,8 @@ export class GameSim {
       stepPlayer(p.state, { seq: 0, mx: 0, mz: 0, yaw: p.yaw, jump: false, sprint: false }, this.world, DT);
     }
 
-    if (!p.state.grounded) p.anim = Anim.Air;
+    if (p.state.climbing) p.anim = Anim.Climb;
+    else if (!p.state.grounded) p.anim = Anim.Air;
     else if (last && (last.mx !== 0 || last.mz !== 0)) p.anim = last.sprint ? Anim.Run : Anim.Walk;
     else if (last || p.starve > INPUT.starveGraceTicks) p.anim = Anim.Idle;
 

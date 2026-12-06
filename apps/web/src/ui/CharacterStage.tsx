@@ -5,10 +5,13 @@ import { Anim, SnowState } from "@lansdale/shared";
 import type { AvatarState } from "../scene/Avatar";
 import { CharacterModel } from "../scene/CharacterModel";
 
+/** How often a character says hello when it comes up; the rest of the time it just stands there. */
+const WAVE_CHANCE = 0.15;
+
 /** The character on a little mound of snow, turning slowly from side to side. */
 function Figure({ character, onReady }: { character: string; onReady: () => void }) {
   const root = useRef<THREE.Group>(null!);
-  const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false, greeting: true });
+  const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false, greeting: Math.random() < WAVE_CHANCE });
   useFrame(({ clock }) => {
     // Players face -Z; half a turn brings them round to the camera.
     root.current.rotation.y = Math.PI + Math.sin(clock.elapsedTime * 0.6) * 0.5;

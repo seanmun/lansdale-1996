@@ -18,7 +18,7 @@ const ANIMATIONS_URL = "/models/animations.glb";
 const HEAD_SCALE = 1.35;
 const FPS = 30;
 
-type ActionName = "idle" | "walk" | "run" | "air" | "collect" | "throw" | "hit" | "wave";
+type ActionName = "idle" | "walk" | "run" | "air" | "climb" | "collect" | "throw" | "hit" | "wave";
 
 /**
  * Which part of which source clip plays for each game action. Frame ranges are
@@ -29,6 +29,8 @@ const CLIPS: Record<ActionName, { source: string[]; from?: number; to?: number; 
   walk: { source: ["Walking"], loop: true },
   run: { source: ["Running"], loop: true },
   air: { source: ["run_fast_2_inplace"], loop: true },
+  // Hand over hand up a fence.
+  climb: { source: ["climbing_up_wall"], loop: true },
   // The crouch-and-gather part, retimed to the time it takes to pack a snowball.
   collect: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 10, to: 50, seconds: SNOW.collectTicks / 30, loop: false },
   throw: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 62, to: 90, seconds: 0.55, loop: false },
@@ -84,6 +86,7 @@ function wantedAction(s: AvatarState): ActionName {
   if (s.sinceThrow < 0.55) return "throw";
   if (s.sinceHit < 0.7) return "hit";
   if (s.snow === SnowState.Collecting) return "collect";
+  if (s.anim === Anim.Climb) return "climb";
   if (s.anim === Anim.Air) return "air";
   if (s.anim === Anim.Run) return "run";
   if (s.anim === Anim.Walk) return "walk";

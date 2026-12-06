@@ -40,6 +40,9 @@ const world: WorldManifest = {
   boxes: [
     { id: "house", kind: "house", x: 0, y: 3, z: -15, hx: 5, hy: 3, hz: 4 },
     { id: "fence", kind: "fence", x: 20, y: 0.45, z: 10, hx: 4, hy: 0.45, hz: 0.1 },
+    // A wood fence too tall to jump, and a shed.
+    { id: "tall", kind: "fence", x: 35, y: 0.75, z: 10, hx: 4, hy: 0.75, hz: 0.06 },
+    { id: "shed", kind: "prop", x: 35, y: 1.05, z: 20, hx: 1.2, hy: 1.05, hz: 1.2 },
     // Two stair treads and a porch deck, climbing toward -Z.
     { id: "tread1", kind: "prop", x: -30, y: 0.125, z: 15, hx: 1, hy: 0.125, hz: 0.175 },
     { id: "tread2", kind: "prop", x: -30, y: 0.25, z: 14.65, hx: 1, hy: 0.25, hz: 0.175 },
@@ -135,6 +138,53 @@ describe("player physics", () => {
     run(s, input({ mz: 1 }), 30);
     expect(s.y).toBe(0);
     expect(s.z).toBeLessThan(9.5);
+  });
+
+  it("climbs up and over a fence too tall to jump, by holding jump against it", () => {
+    // A jump alone does not clear it.
+    const hop = start(35, 12);
+    stepPlayer(hop, input({ mz: 1, jump: true }), world, DT);
+    run(hop, input({ mz: 1 }), 60);
+    expect(hop.z).toBeCloseTo(10.06 + PLAYER.radius, 5);
+
+    const s = start(35, 12);
+    let climbed = 0;
+    let highest = 0;
+    for (let i = 0; i < 60; i++) {
+      stepPlayer(s, input({ mz: 1, jump: i < 40 }), world, DT);
+      if (s.climbing) climbed++;
+      highest = Math.max(highest, s.y);
+    }
+    expect(climbed).toBeGreaterThan(3);
+    expect(highest).toBeGreaterThan(1.45);
+    expect(highest).toBeLessThan(2.2);
+    expect(s.z).toBeLessThan(9.5);
+    expect(s.y).toBe(0);
+    expect(s.climbing).toBe(false);
+  });
+
+  it("climbs onto a shed, but not up a house, and not without pushing into the wall", () => {
+    const s = start(35, 22.5);
+    run(s, input({ mz: 1, jump: true }), 40);
+    run(s, input(), 20);
+    expect(s.y).toBeCloseTo(2.1, 5);
+    expect(s.grounded).toBe(true);
+
+    const house = start(0, -9);
+    let top = 0;
+    for (let i = 0; i < 90; i++) {
+      stepPlayer(house, input({ mz: 1, jump: true }), world, DT);
+      top = Math.max(top, house.y);
+    }
+    expect(top).toBeLessThan(1.2);
+    expect(house.z).toBeCloseTo(-11 + PLAYER.radius, 5);
+
+    // Standing beside the fence and jumping is only a jump.
+    const idle = start(35, 10.06 + PLAYER.radius);
+    for (let i = 0; i < 40; i++) {
+      stepPlayer(idle, input({ jump: true }), world, DT);
+      expect(idle.climbing).toBe(false);
+    }
   });
 
   it("walks up stairs without jumping, but not up a taller wall", () => {

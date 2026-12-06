@@ -8,6 +8,8 @@ export interface PlayerSimState {
   z: number;
   vy: number;
   grounded: boolean;
+  /** Set by each step: whether the player was climbing in it. Only for choosing an animation. */
+  climbing?: boolean;
 }
 
 export interface PlayerInput {
@@ -36,6 +38,7 @@ export function copyState(from: PlayerSimState, to: PlayerSimState): void {
   to.z = from.z;
   to.vy = from.vy;
   to.grounded = from.grounded;
+  to.climbing = from.climbing;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -65,6 +68,8 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   // Everything the player could touch this step; one step moves well under a meter.
   const near = boxesAt(world, s.x, s.z);
   const reach = TOP_EPS + (s.grounded ? STEP_UP : 0);
+  // Whether the player is pushing against something low enough to climb.
+  let hold = false;
   for (let pass = 0; pass < 2; pass++) {
     for (const b of near) {
       const top = b.y + b.hy;
@@ -80,6 +85,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
       const dz = nz - pz;
       const d2 = dx * dx + dz * dz;
       if (d2 >= r * r) continue;
+      if (top - s.y <= PLAYER.climbReach) hold = true;
       if (d2 > 1e-12) {
         const d = Math.sqrt(d2);
         nx = px + (dx / d) * r;
@@ -117,6 +123,8 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   let y = s.y;
   let vy = s.vy;
   let grounded = s.grounded;
+  // Up and over: holding jump against a fence or a shed hauls the player up it.
+  const climbing = hold && inp.jump && (mx !== 0 || mz !== 0);
   if (grounded && inp.jump) {
     vy = PLAYER.jumpSpeed;
     grounded = false;
@@ -128,6 +136,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
     vy = 0;
   } else {
     vy -= PLAYER.gravity * dt;
+    if (climbing && vy < PLAYER.climbSpeed) vy = PLAYER.climbSpeed;
     y += vy * dt;
     if (vy <= 0 && y <= floor) {
       y = floor;
@@ -141,4 +150,5 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   s.y = y;
   s.vy = vy;
   s.grounded = grounded;
+  s.climbing = climbing && !grounded;
 }

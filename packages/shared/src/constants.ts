@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -29,6 +29,10 @@ export const PLAYER = {
   runSpeed: 7.5,
   jumpSpeed: 7,
   gravity: 22,
+  /** Holding jump while pushing against something climbs it at this speed... */
+  climbSpeed: 2.6,
+  /** ...if its top is no more than this far above the feet: a fence, a shed, a porch. Not a house. */
+  climbReach: 2.3,
 } as const;
 
 export const SNOW = {
@@ -128,5 +132,5 @@ export const INPUT = {
 } as const;
 
 export const SnowState = { None: 0, Collecting: 1, Holding: 2 } as const;
-export const Anim = { Idle: 0, Walk: 1, Run: 2, Air: 3 } as const;
+export const Anim = { Idle: 0, Walk: 1, Run: 2, Air: 3, Climb: 4 } as const;
 export const CarMode = { Driving: 0, Yielding: 1, Startled: 2 } as const;
