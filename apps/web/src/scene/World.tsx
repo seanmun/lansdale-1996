@@ -657,6 +657,13 @@ function shed(solid: Mesher, box: WorldBox): void {
   }
 }
 
+/** A round bush under a cap of snow. */
+function bush(solid: Mesher, box: WorldBox): void {
+  const h = box.hy * 2;
+  solid.add(SNOW_CLUMP, box.color ?? "#44603f", box.x, box.y - box.hy + h * 0.5, box.z, box.hx * 1.12, h * 0.58, box.hz * 1.12);
+  solid.add(SNOW_CLUMP, SNOW_COLOR, box.x, box.y - box.hy + h * 0.92, box.z, box.hx * 0.9, h * 0.22, box.hz * 0.9);
+}
+
 function fence(solid: Mesher, box: WorldBox): void {
   solid.box(box.color ?? "#8a6a4a", box.x, box.y, box.z, box.hx * 2, box.hy * 2, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.04, box.z, box.hx * 2 + 0.06, 0.08, box.hz * 2 + 0.06);
@@ -792,6 +799,7 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) porch(solid, text, b);
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
+    else if (b.variant === "bush") bush(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };

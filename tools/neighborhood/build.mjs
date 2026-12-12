@@ -769,6 +769,8 @@ const backyards = []; // { id, rect, dir }: for the map
   });
 }
 const allProps = [...extraProps, ...yardProps];
+// Hand-planted trees from edits.json.
+for (const t of edits.trees ?? []) trees.push({ x: t.at[0], z: t.at[1], h: t.height ?? 5 });
 
 // ------------------------------------------------------------------ car route
 // Round the bank's block, keeping right: up Broad, along 6th, down Chestnut, back along 5th.
@@ -1056,7 +1058,7 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
 }
 
 console.log(
-  JSON.stringify({ shear: +SHEAR.toFixed(4), offset: { x: r1(OFF.x), z: r1(OFF.z) }, bounds, roads: roads.length, alleys: alleys.length, sidewalks: sidewalks.length, footprints: footprints.length, boxes: buildings.length, homes: buildings.filter((b) => b.porch).length, rowHomes: buildings.filter((b) => b.porch && b.row).length, twins, brickTwins, porches: porches.length, raised: porches.filter((p) => p.raised).length, lamps: lamps.length, trees: trees.length, backyards: backyards.length, yardFences: yardProps.filter((p) => p.kind === "fence").length, sheds: yardProps.filter((p) => p.kind !== "fence").length, carRoute, plowRoute: { ...plowRoute, pts: plowRoute.pts.length, traffic: plowRoute.traffic.map((r) => ({ pts: r.pts.length, turnRounds: r.turns })) }, bytes: ts.length }),
+  JSON.stringify({ shear: +SHEAR.toFixed(4), turn: { x: r1(TURN.x), z: r1(TURN.z) }, offset: { x: r1(OFF.x), z: r1(OFF.z) }, bounds, roads: roads.length, alleys: alleys.length, sidewalks: sidewalks.length, footprints: footprints.length, boxes: buildings.length, homes: buildings.filter((b) => b.porch).length, rowHomes: buildings.filter((b) => b.porch && b.row).length, twins, brickTwins, porches: porches.length, raised: porches.filter((p) => p.raised).length, lamps: lamps.length, trees: trees.length, backyards: backyards.length, yardFences: yardProps.filter((p) => p.kind === "fence").length, sheds: yardProps.filter((p) => p.kind !== "fence").length, carRoute, plowRoute: { ...plowRoute, pts: plowRoute.pts.length, traffic: plowRoute.traffic.map((r) => ({ pts: r.pts.length, turnRounds: r.turns })) }, bytes: ts.length }),
 );
 if (process.argv[2] === "--near") {
   // node build.mjs --near minX maxX minZ maxZ  (map coordinates): what is generated there.

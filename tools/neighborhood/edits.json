@@ -1,5 +1,12 @@
 {
- "remove": [],
+ "remove": [
+  "b0266",
+  "b0269",
+  "b0271",
+  "b0273",
+  "b0276"
+ ],
+ "removeNote": "19 to 27 E 5th St: the row was not there in 1996. The lot was the field where we played football.",
  "backyards": [
   "Fairview Ave"
  ],
@@ -1404,6 +1411,21 @@
    "variant": "play-seesaw",
    "color": "#c8322b",
    "note": ""
+  },
+  {
+   "id": "field-bush",
+   "footprint": [
+    78.2,
+    79.8,
+    -229.9,
+    -228.3
+   ],
+   "height": 1.1,
+   "kind": "prop",
+   "color": "#44603f",
+   "base": 0,
+   "variant": "bush",
+   "note": "the bush in the middle of the football field"
   }
  ],
  "spotlights": [
@@ -1432,6 +1454,16 @@
    ],
    "height": 8,
    "note": "east side of mid court, aimed at the south basket"
+  }
+ ],
+ "trees": [
+  {
+   "at": [
+    65.5,
+    -218.6
+   ],
+   "height": 5.5,
+   "note": "corner of the football field, where 19 E 5th St stands today"
   }
  ]
 }
