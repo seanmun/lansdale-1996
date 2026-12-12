@@ -271,6 +271,45 @@ function stoop(box: WorldBox, face: Facing, along: number): [number, number, num
   return oz !== 0 ? [box.x + along, 0.08, box.z + oz * (box.hz + 0.35)] : [box.x + ox * (box.hx + 0.35), 0.08, box.z + along];
 }
 
+const SIDES: Record<Facing, Facing[]> = { n: ["e", "w"], s: ["e", "w"], e: ["n", "s"], w: ["n", "s"] };
+
+/** The side walls of each house that have open air beside them, and so can have windows. */
+const openSides = new Map<string, Facing[]>();
+
+function findOpenSides(boxes: WorldBox[]): void {
+  openSides.clear();
+  const walls = boxes.filter((b) => b.kind === "house" || b.kind === "building");
+  for (const box of walls) {
+    const face = box.kind === "house" ? facingOf(box) : null;
+    if (!face || box.variant?.startsWith("garage") || box.variant === "tom-part") continue;
+    const open = SIDES[face].filter((side) => {
+      const [ox, oz] = OUT[side];
+      // A strip of ground just outside the wall: anything built there hides it.
+      const x = box.x + ox * (box.hx + 0.75);
+      const z = box.z + oz * (box.hz + 0.75);
+      const hx = ox ? 0.7 : box.hx - 0.3;
+      const hz = oz ? 0.7 : box.hz - 0.3;
+      return !walls.some((o) => o !== box && Math.abs(o.x - x) < o.hx + hx && Math.abs(o.z - z) < o.hz + hz);
+    });
+    if (open.length) openSides.set(box.id, open);
+  }
+}
+
+/** Windows down the open sides of a house: one to a room, on each floor. */
+function sideWalls(solid: Mesher, glow: Mesher, box: WorldBox, front: Facing, up: number): void {
+  const h = box.hy * 2;
+  for (const face of openSides.get(box.id) ?? []) {
+    const long = (face === "n" || face === "s" ? box.hx : box.hz) * 2;
+    const rooms = Math.max(1, Math.min(4, Math.floor(long / 3.6)));
+    const rnd = seeded(`${box.id}/${face}`);
+    for (let i = 0; i < rooms; i++) {
+      const along = ((i + 0.5) / rooms - 0.5) * long;
+      panel(rnd() < 0.5 ? glow : solid, box, face, "#9fb6c9", along, up + 1.9, 1.1, 1.3);
+      if (h >= up + 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", along, Math.min(up + 4.4, h - 1.1), 1.1, 1.2);
+    }
+  }
+}
+
 /** How far a row home's porch deck, and so its front door, sits above the street. */
 const RAISE = 1.75;
 const BAY_OUT = 0.55;
@@ -304,6 +343,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
     panel(rnd() < 0.7 ? glow : solid, box, face, "#9fb6c9", side * width, up + 1.9, Math.min(1.5, width * 0.5), 1.3);
     if (!flat && h >= up + 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", side * width, Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
   }
+  sideWalls(solid, glow, box, face, up);
   if (!flat) return;
 
   const [ox, oz] = OUT[face];
@@ -761,6 +801,7 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
   for (const line of world.lines ?? []) at((line[0] + line[2]) / 2, (line[1] + line[3]) / 2).lines.push(line);
   for (const b of world.decor ?? []) at(b.x, b.z).decor.push(b);
   for (const b of world.boxes) if (!isLamp(b)) at(b.x, b.z).boxes.push(b);
+  findOpenSides(world.boxes);
   return [...map.values()];
 }
 
