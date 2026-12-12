@@ -3,7 +3,7 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { Anim, PLAYER, SNOW, SnowState, sanitizeCharacter } from "@lansdale/shared";
+import { Anim, CHARACTER_SIZE, PLAYER, SNOW, SnowState, sanitizeCharacter } from "@lansdale/shared";
 import type { AvatarState } from "./Avatar";
 
 /**
@@ -139,8 +139,8 @@ export function CharacterModel({ character, state, faded, onReady }: Props) {
       }
       actions[name] = action;
     }
-    return { scene, mixer, actions, ball, scale: PLAYER.height / height };
-  }, [gltf, clips]);
+    return { scene, mixer, actions, ball, scale: (PLAYER.height * (CHARACTER_SIZE[character] ?? 1)) / height };
+  }, [gltf, clips, character]);
 
   // Each player needs their own materials to be faded independently.
   useEffect(() => {

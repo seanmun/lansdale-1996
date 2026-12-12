@@ -17,7 +17,7 @@ test("lobby: flip through the characters, pick Tom and play solo as him", async 
   await page.waitForTimeout(1200);
   await page.screenshot({ path: "test-results/lobby-tom.png" });
   // On through the rest from the keyboard and round to the start, then back to Tom.
-  for (const name of ["Matt", "Anthony", "Sean"]) {
+  for (const name of ["Matt", "Anthony", "Kevin", "Tommy", "Sean"]) {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("character-name")).toHaveText(name);
   }
