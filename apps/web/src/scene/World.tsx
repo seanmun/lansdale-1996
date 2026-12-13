@@ -729,7 +729,10 @@ function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): 
   };
   const rnd = seeded(box.id);
   const lit = (chance: number) => (rnd() < chance ? glow : solid);
-  const eave = 5.6;
+  // The house stands on a rise, its porch up a flight of steps.
+  const raised = /up-[nsew]$/.test(box.variant ?? "");
+  const floor = raised ? RAISE : 0.3;
+  const eave = floor + 5.1;
   put(solid, UNIT_BOX, OLD_BRICK, 0, eave / 2, D / 2, W, eave, D);
 
   // The main roof, its ridge along the street, with brick gable ends: slate at the edges, snow above.
@@ -776,13 +779,12 @@ function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): 
     put(lit(chance), UNIT_BOX, "#9fb6c9", along, y, -0.07, 0.84, 1.58, 0.08);
     put(solid, UNIT_BOX, PORCH_TRIM, along, y, -0.09, 0.84, 0.06, 0.08);
   };
-  for (const side of [-0.33, 0, 0.33]) tallWindow(side * W, 4.05, 0.35);
-  const floor = 0.3;
+  for (const side of [-0.33, 0, 0.33]) tallWindow(side * W, floor + 3.75, 0.35);
   for (const side of [-0.33, 0.33]) tallWindow(side * W, floor + 1.6, 0.7);
   put(solid, UNIT_BOX, "#3d2b22", 0, floor + 1.05, -0.04, 1.1, 2.1, 0.08);
 
-  backWall(solid, glow, box, face, 1, 0);
-  sideWalls(solid, glow, box, face, 0);
+  backWall(solid, glow, box, face, 1, raised ? RAISE : 0);
+  sideWalls(solid, glow, box, face, raised ? RAISE : 0);
 }
 
 const TWIGS = ["#4a5a3e", "#56614a", "#3f4d38"];

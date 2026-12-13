@@ -495,7 +495,7 @@ pending.forEach((entry, index) => {
   const twin = row && homesIn.get(runOf(index)) === 2;
   const brick = row && (!twin || lead >= 50);
   // Attached homes stand on a bank with the porch a few steps up, so they need two full storeys above it.
-  if (row && !small) h = Math.max(h, 7.8);
+  if ((row || set.raised) && !small) h = Math.max(h, 7.8);
   if (twin) twins++;
   if (twin && brick) brickTwins++;
   const palette = small ? BLOCK : kind === "building" || brick ? BRICK : SIDING;
@@ -518,6 +518,7 @@ pending.forEach((entry, index) => {
       address: i === 0 ? address : "",
       row,
       twin,
+      raised: row || set.raised === true,
       run: runOf(index),
       street: first ? first.street : "",
       porch: i === 0 && !small && kind === "house" && set.porch !== false ? front : null,
@@ -588,7 +589,7 @@ for (const b of buildings) {
   // for a house whose nearest street turns out to be behind it.
   const walls = [[b.rect, front], ...wings.map((w) => [w, front]), ...[OPPOSITE[front], ..."nsew".split("").filter((d) => d !== front && d !== OPPOSITE[front])].map((d) => [b.rect, d])];
   // An attached home with too little yard for the bank and stairs keeps its porch on the ground.
-  const tries = b.row ? [...walls.map((w) => [...w, true]), ...walls.map((w) => [...w, false])] : walls.map((w) => [...w, false]);
+  const tries = b.raised ? [...walls.map((w) => [...w, true]), ...walls.map((w) => [...w, false])] : walls.map((w) => [...w, false]);
   for (const [wall, dir, raised] of tries) {
     const fit = porchAt(wall, dir, raised);
     if (!fit) continue;

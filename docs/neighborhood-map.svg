@@ -1052,8 +1052,7 @@
 <circle cx="165" cy="507" r="1.2" fill="#8aa08a"/>
 <circle cx="219" cy="506" r="1.2" fill="#8aa08a"/>
 <circle cx="100.2" cy="522.2" r="1.2" fill="#8aa08a"/>
-<circle cx="166.6" cy="521" r="1.2" fill="#8aa08a"/>
-<circle cx="223" cy="521.7" r="1.2" fill="#8aa08a"/>
+<circle cx="199" cy="521.8" r="1.2" fill="#8aa08a"/>
 <circle cx="263.5" cy="504.3" r="1.2" fill="#8aa08a"/>
 <circle cx="298.6" cy="504.5" r="1.2" fill="#8aa08a"/>
 <circle cx="332.1" cy="505.3" r="1.2" fill="#8aa08a"/>
@@ -4611,6 +4610,16 @@
 <rect x="159" y="522.3" width="1.4" height="1.5" fill="#bdb8ae"/>
 <rect x="159" y="524.1" width="1.4" height="0.3" fill="#bdb8ae"/>
 <rect x="159" y="523.8" width="1.4" height="0.4" fill="#bdb8ae"/>
+<rect x="163.7" y="522.6" width="9.3" height="4.6" fill="#e6ebf0"/>
+<rect x="163.7" y="521.8" width="9.3" height="0.8" fill="#e6ebf0"/>
+<rect x="167.7" y="521.8" width="1.4" height="0.8" fill="#bdb8ae"/>
+<rect x="163.7" y="521" width="9.3" height="0.8" fill="#e6ebf0"/>
+<rect x="167.7" y="521" width="1.4" height="0.8" fill="#bdb8ae"/>
+<rect x="163.7" y="520.2" width="9.3" height="0.8" fill="#e6ebf0"/>
+<rect x="167.7" y="520.2" width="1.4" height="0.8" fill="#bdb8ae"/>
+<rect x="167.7" y="522.6" width="1.4" height="1.7" fill="#bdb8ae"/>
+<rect x="167.7" y="524.6" width="1.4" height="0.3" fill="#bdb8ae"/>
+<rect x="167.7" y="524.3" width="1.4" height="0.4" fill="#bdb8ae"/>
 <rect x="179.1" y="522.2" width="5.6" height="4.2" fill="#e6ebf0"/>
 <rect x="179.1" y="521.4" width="5.6" height="0.8" fill="#e6ebf0"/>
 <rect x="181.2" y="521.4" width="1.4" height="0.8" fill="#bdb8ae"/>

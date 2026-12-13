@@ -11,6 +11,10 @@
   "Fairview Ave"
  ],
  "set": {
+  "b0604": {
+   "raised": true,
+   "note": "32 E 4th St: the porch stood up a flight of steps"
+  },
   "b0220": {
    "kind": "building",
    "color": "#8a4a3a",
