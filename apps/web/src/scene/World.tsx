@@ -8,6 +8,7 @@ import { isLamp } from "./Lamps";
 import { HockeyNet, Prop, SnowPile } from "./Props";
 import { daylight } from "./Sky";
 import { SnowGround } from "./Snow";
+import { FAIRVIEW } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
 
 const SNOW_COLOR = "#f7fafd";
@@ -314,8 +315,15 @@ function sideWalls(solid: Mesher, glow: Mesher, box: WorldBox, front: Facing, up
 const RAISE = 1.75;
 const BAY_OUT = 0.55;
 
+/** The Fairview Ave row, from photographs: red tin roofs, white trim, and a parapet that steps down the street. */
+const TIN_RED = "#8c3b33";
+const AWNING = "#5e1c22";
+const IRON = "#23262b";
+
 function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
-  const h = box.hy * 2;
+  const fv = FAIRVIEW.get(box.id);
+  // The row was built in runs of eight, and every second home's parapet is a step lower.
+  const h = box.hy * 2 + (fv === undefined ? 0 : 0.9 - 0.3 * Math.floor((fv % 8) / 2));
   const face = facingOf(box);
   const variant = box.variant ?? "";
   const garage = variant.startsWith("garage");
@@ -323,7 +331,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   const flat = variant.startsWith("row") || variant === "wing-flat";
   const up = /up-[nsew]$/.test(variant) ? RAISE : 0;
   const rise = garage ? 1.1 : 2.2;
-  solid.box(box.color ?? "#a9744f", box.x, box.hy, box.z, box.hx * 2, h, box.hz * 2);
+  solid.box(box.color ?? "#a9744f", box.x, h / 2, box.z, box.hx * 2, h, box.hz * 2);
   if (flat) solid.box(SNOW_COLOR, box.x, h + 0.1, box.z, box.hx * 2 - 0.5, 0.2, box.hz * 2 - 0.5);
   else solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
   if (!face) return;
@@ -335,17 +343,6 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
     return;
   }
   if (!flat) solid.box("#7a4a3a", box.x + box.hx * 0.55, h + 1.6, box.z, 0.8, 2, 0.8);
-  panel(solid, box, face, "#3d2b22", 0, up + 1.05, 1.1, 2.1);
-  backWall(solid, glow, box, face, flat ? Math.max(1, Math.round((width * 2) / 6)) : 1, up);
-  const rnd = seeded(box.id);
-  for (const side of [-0.6, 0.6]) {
-    // Most families are home on a snow day, but not every window is lit.
-    panel(rnd() < 0.7 ? glow : solid, box, face, "#9fb6c9", side * width, up + 1.9, Math.min(1.5, width * 0.5), 1.3);
-    if (!flat && h >= up + 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", side * width, Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
-  }
-  sideWalls(solid, glow, box, face, up);
-  if (!flat) return;
-
   const [ox, oz] = OUT[face];
   const alongX = oz !== 0;
   const wall = alongX ? box.hz : box.hx;
@@ -355,6 +352,38 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
     const z = alongX ? box.z + oz * (wall + d) : box.z + along;
     out.add(shape, color, x, y, z, alongX ? w : deep, tall, alongX ? deep : w);
   };
+  /** The white head of a shallow brick arch over a door or window. */
+  const arch = (along: number, y: number, half: number) => {
+    const x = alongX ? box.x + along : box.x + ox * (wall + 0.04);
+    const z = alongX ? box.z + oz * (wall + 0.04) : box.z + along;
+    if (alongX) solid.add(DISC, PORCH_TRIM, x, y, z, half, 0.08, 0.24, Math.PI / 2, 0, 0);
+    else solid.add(DISC, PORCH_TRIM, x, y, z, 0.24, 0.08, half, 0, 0, Math.PI / 2);
+  };
+  const rnd = seeded(box.id);
+  backWall(solid, glow, box, face, flat ? Math.max(1, Math.round((width * 2) / 6)) : 1, up);
+  if (fv !== undefined) {
+    // A white door with a dark light in it, and white sashes, each under its arch.
+    arch(0, up + 2.1, 0.6);
+    front(solid, UNIT_BOX, PORCH_TRIM, 0, up + 1.05, 0.04, 1.2, 2.1, 0.08);
+    front(solid, UNIT_BOX, "#2b3138", 0, up + 1.45, 0.06, 0.72, 0.95, 0.08);
+    for (const side of [-0.6, 0.6]) {
+      const along = side * width;
+      arch(along, up + 2.62, 0.72);
+      front(solid, UNIT_BOX, PORCH_TRIM, along, up + 1.9, 0.04, 1.44, 1.56, 0.08);
+      front(rnd() < 0.7 ? glow : solid, UNIT_BOX, "#9fb6c9", along, up + 1.9, 0.07, 1.16, 1.3, 0.08);
+      front(solid, UNIT_BOX, PORCH_TRIM, along, up + 1.9, 0.09, 1.16, 0.07, 0.08);
+    }
+  } else {
+    panel(solid, box, face, "#3d2b22", 0, up + 1.05, 1.1, 2.1);
+    for (const side of [-0.6, 0.6]) {
+      // Most families are home on a snow day, but not every window is lit.
+      panel(rnd() < 0.7 ? glow : solid, box, face, "#9fb6c9", side * width, up + 1.9, Math.min(1.5, width * 0.5), 1.3);
+      if (!flat && h >= up + 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", side * width, Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
+    }
+  }
+  sideWalls(solid, glow, box, face, up);
+  if (!flat) return;
+
   // White coping along the top of the parapet.
   front(solid, UNIT_BOX, PORCH_TRIM, 0, h - 0.09, 0.03, width * 2, 0.18, 0.1);
   // One bay for each home in the outline.
@@ -366,6 +395,11 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
     front(solid, UNIT_BOX, PORCH_TRIM, along, y, BAY_OUT / 2, bay, 1.8, BAY_OUT);
     front(solid, ROOF, SNOW_COLOR, along, y + 0.9 + 0.22, 0.05, bay + 0.3, 0.45, BAY_OUT * 2 + 0.3);
     for (const side of [-0.24, 0.24]) front(rnd() < 0.3 ? glow : solid, UNIT_BOX, "#9fb6c9", along + side * bay, y + 0.05, BAY_OUT + 0.03, bay * 0.36, 1.2, 0.08);
+    if (fv === undefined) continue;
+    // The red tin of the bay's little hipped roof shows below the snow.
+    front(solid, UNIT_BOX, TIN_RED, along, y + 0.94, BAY_OUT / 2 + 0.04, bay + 0.4, 0.09, BAY_OUT + 0.3);
+    // Number 21, at the alley end, kept dark red awnings over its windows.
+    if (fv === 0) for (const side of [-0.24, 0.24]) front(solid, UNIT_BOX, AWNING, along + side * bay, y + 0.52, BAY_OUT + 0.2, bay * 0.42, 0.42, 0.36);
   }
 }
 
@@ -389,9 +423,15 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
     solid.add(UNIT_BOX, color, x, y, z, alongX ? w : d, h, alongX ? d : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
   };
   const raised = box.variant?.startsWith("porch-hi") ?? false;
+  const fv = FAIRVIEW.get(box.id);
+  const pick = seeded(`${box.id}/life`);
+  // On Fairview some porches kept their turned wooden rails and others had black iron put in.
+  const iron = fv !== undefined && fv > 1 && (fv === 4 || pick() < 0.45);
+  const railColor = iron ? IRON : PORCH_TRIM;
+  const railThick = iron ? 0.04 : 0.07;
   if (raised) {
-    // White lattice below a deck of grey boards; the stairs are boxes of their own.
-    part("#e2ded4", 0, (top - 0.12) / 2, 0, width, top - 0.12, depth);
+    // White lattice (brick on Fairview) below a deck of grey boards; the stairs are boxes of their own.
+    part(fv === undefined ? "#e2ded4" : "#6d372d", 0, (top - 0.12) / 2, 0, width, top - 0.12, depth);
     part("#8f8a82", 0, top - 0.06, 0.04, width, 0.12, depth + 0.08);
   } else {
     part(box.color ?? "#8f8a82", 0, box.y, 0, width, box.hy * 2, depth);
@@ -408,25 +448,160 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
   const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
   const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, -gap], [gap, span / 2]];
   for (const y of [top + 0.85, top + (raised ? 0.12 : 0.42)]) {
-    for (const [from, to] of runs) if (to - from > 0.1) part(PORCH_TRIM, (from + to) / 2, y, edge, to - from, 0.07, 0.06);
+    for (const [from, to] of runs) if (to - from > 0.1) part(railColor, (from + to) / 2, y, edge, to - from, railThick, railThick - 0.01);
     // Rails down both ends, which also part one row home's porch from the next.
-    for (const end of [-1, 1]) part(PORCH_TRIM, (end * span) / 2, y, 0, 0.06, 0.07, depth - 0.16);
+    for (const end of [-1, 1]) part(railColor, (end * span) / 2, y, 0, railThick - 0.01, railThick, depth - 0.16);
   }
   if (raised) {
     for (const [from, to] of runs) {
-      const n = Math.floor((to - from) / 0.28);
-      for (let i = 1; i < n; i++) part(PORCH_TRIM, from + ((to - from) * i) / n, top + 0.48, edge, 0.05, 0.7, 0.05);
+      const n = Math.floor((to - from) / (iron ? 0.2 : 0.28));
+      for (let i = 1; i < n; i++) part(railColor, from + ((to - from) * i) / n, top + 0.48, edge, iron ? 0.025 : 0.05, 0.7, iron ? 0.025 : 0.05);
     }
   }
 
   const roofDepth = depth + 0.35;
   const roofY = top + PORCH_CLEAR + 0.08 + (PORCH_PITCH * roofDepth) / 2;
   part(PORCH_TRIM, 0, top + PORCH_CLEAR - 0.07, edge, width, 0.14, 0.14);
-  part(PORCH_TRIM, 0, roofY, 0.17, width + 0.3, 0.14, roofDepth, PORCH_PITCH);
-  part(SNOW_COLOR, 0, roofY + 0.13, 0.12, width + 0.2, 0.13, roofDepth - 0.15, PORCH_PITCH);
+  if (fv === undefined) {
+    part(PORCH_TRIM, 0, roofY, 0.17, width + 0.3, 0.14, roofDepth, PORCH_PITCH);
+    part(SNOW_COLOR, 0, roofY + 0.13, 0.12, width + 0.2, 0.13, roofDepth - 0.15, PORCH_PITCH);
+  } else {
+    // Red tin, bare along the eave where the snow has slid back.
+    part(TIN_RED, 0, roofY, 0.17, width + 0.3, 0.14, roofDepth, PORCH_PITCH);
+    part(SNOW_COLOR, 0, roofY + 0.13, -0.05, width + 0.2, 0.13, roofDepth - 0.5, PORCH_PITCH);
+    fairviewPorch(solid, text, box, face, fv, part, pick, { top, width, depth, edge });
+    return;
+  }
 
   const plate = 0.42;
   numberPlate(solid, text, box, face, box.x + ox * (alongX ? 0 : edge + 0.08), top + PORCH_CLEAR - 0.14 - (plate + 0.2) / 2, box.z + oz * (alongX ? edge + 0.08 : 0), plate);
+}
+
+type PorchPart = (color: string, along: number, y: number, out: number, w: number, h: number, d: number, pitch?: number) => void;
+
+/** What the photographs show on the Fairview porches: the number by the steps, and what was kept out there. */
+function fairviewPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Facing, fv: number, part: PorchPart, pick: () => number, size: { top: number; width: number; depth: number; edge: number }): void {
+  const { top, width, depth, edge } = size;
+  const [ox, oz] = OUT[face];
+  const alongX = oz !== 0;
+  /** A point given by metres along the house wall and metres out from the middle of the deck. */
+  const at = (along: number, out: number): [number, number] => [alongX ? box.x + along : box.x + ox * out, alongX ? box.z + oz * out : box.z + along];
+  /** A disc standing on edge, its flat sides facing along the wall or out from it. */
+  const wheel = (color: string, along: number, y: number, out: number, r: number, thick: number) => {
+    const [x, z] = at(along, out);
+    if (alongX) solid.add(DISC, color, x, y, z, r, thick, r, Math.PI / 2, 0, 0);
+    else solid.add(DISC, color, x, y, z, r, thick, r, 0, 0, Math.PI / 2);
+  };
+
+  // The number is on the white board below the deck, beside the steps.
+  const plate = 0.34;
+  const [px, pz] = at(1.06, depth / 2 + 0.06);
+  part(PORCH_TRIM, 0, top - 0.3, depth / 2 + 0.02, width, 0.5, 0.04);
+  numberPlate(solid, text, box, face, px, top - 0.3, pz, plate);
+
+  // Number 21 had a dark red awning along the porch as well.
+  if (fv === 0) part(AWNING, 0, top + PORCH_CLEAR - 0.42, edge + 0.16, width - 0.3, 0.07, 0.75, 0.75);
+
+  const photo = fv === 4; // number 29: bikes, lawn chairs and wind chimes
+  const wallSide = -depth / 2 + 0.3;
+  if (photo || pick() < 0.3) {
+    // A bike leaning on the house wall.
+    const mid = -width / 2 + 1.05;
+    const paint = photo || pick() < 0.5 ? "#b3322c" : "#2f62a8";
+    for (const end of [-0.5, 0.5]) {
+      wheel("#1b1c1f", mid + end, top + 0.31, wallSide, 0.31, 0.05);
+      wheel("#9aa0a6", mid + end, top + 0.31, wallSide, 0.25, 0.055);
+    }
+    part(paint, mid, top + 0.58, wallSide, 0.95, 0.05, 0.05);
+    part(paint, mid - 0.2, top + 0.44, wallSide, 0.05, 0.3, 0.05);
+    part("#1b1c1f", mid - 0.22, top + 0.78, wallSide, 0.24, 0.06, 0.12);
+    part("#c9ccd0", mid + 0.42, top + 0.72, wallSide, 0.05, 0.4, 0.05);
+    part("#1b1c1f", mid + 0.42, top + 0.92, wallSide, 0.05, 0.05, 0.46);
+  }
+  if (photo || pick() < 0.4) {
+    // A folding lawn chair in yellow and white webbing, its back to the wall.
+    const mid = width / 2 - 0.85;
+    const out = -depth / 2 + 0.5;
+    part("#d9b84a", mid, top + 0.4, out, 0.52, 0.05, 0.5);
+    part("#ece8dd", mid, top + 0.4, out, 0.18, 0.06, 0.5);
+    part("#d9b84a", mid, top + 0.72, out - 0.27, 0.52, 0.6, 0.05, -0.2);
+    part("#ece8dd", mid, top + 0.72, out - 0.275, 0.18, 0.6, 0.06, -0.2);
+    for (const a of [-0.25, 0.25]) for (const o of [-0.22, 0.22]) part("#c9ccd0", mid + a, top + 0.2, out + o, 0.03, 0.4, 0.03);
+  }
+  if (photo || pick() < 0.3) {
+    // Wind chimes under the edge of the roof.
+    for (let i = 0; i < 4; i++) part("#e8eaec", 0.95 + i * 0.05, top + PORCH_CLEAR - 0.5 - i * 0.04, edge - 0.3, 0.025, 0.45 + i * 0.08, 0.025);
+  }
+}
+
+const HEDGE = "#2f4a33";
+
+/** A clipped hedge with snow on its flat top. */
+function hedge(solid: Mesher, box: WorldBox): void {
+  solid.box(HEDGE, box.x, box.y - 0.04, box.z, box.hx * 2, box.hy * 2 - 0.08, box.hz * 2);
+  solid.box(SNOW_COLOR, box.x, box.y + box.hy - 0.03, box.z, box.hx * 2 - 0.1, 0.12, box.hz * 2 - 0.1);
+}
+
+/**
+ * A car at the kerb, snowed on: a minivan with wood-grain sides or a station wagon. The box is the
+ * car's outline, longer along the street; the variant ends with the way its nose points.
+ */
+function parkedCar(solid: Mesher, box: WorldBox): void {
+  const van = box.variant?.startsWith("parked-minivan") ?? false;
+  const face = (/-(n|s|e|w)$/.exec(box.variant ?? "")?.[1] ?? "n") as Facing;
+  const [fx, fz] = OUT[face];
+  const alongX = fx !== 0;
+  const long = (alongX ? box.hx : box.hz) * 2;
+  const wide = (alongX ? box.hz : box.hx) * 2;
+  const top = box.hy * 2;
+  const paint = box.color ?? "#1f2440";
+  /** A box by metres toward the nose from the middle, and metres to one side. */
+  const put = (shape: THREE.BufferGeometry, color: string, fwd: number, y: number, side: number, l: number, h: number, w: number) => {
+    const x = box.x + fx * fwd + (alongX ? 0 : side);
+    const z = box.z + fz * fwd + (alongX ? side : 0);
+    solid.add(shape, color, x, y, z, alongX ? l : w, h, alongX ? w : l);
+  };
+  const sill = van ? 0.95 : 0.85;
+  const hood = van ? 0.95 : 1.25;
+  const cabin = long - hood - (van ? 0.05 : 0.15);
+  const cabinMid = -long / 2 + (van ? 0.05 : 0.15) + cabin / 2;
+  // Body, then the cabin with a band of dark glass round it.
+  put(UNIT_BOX, paint, 0, 0.28 + (sill - 0.28) / 2, 0, long, sill - 0.28, wide);
+  put(UNIT_BOX, paint, cabinMid, (sill + top) / 2, 0, cabin, top - sill, wide - 0.14);
+  put(UNIT_BOX, "#232a33", cabinMid, sill + (top - sill) * 0.48, 0, cabin + 0.04, (top - sill) * 0.62, wide - 0.1);
+  put(UNIT_BOX, paint, cabinMid, sill + (top - sill) * 0.48, 0, 0.09, (top - sill) * 0.66, wide - 0.08);
+  put(UNIT_BOX, paint, cabinMid - cabin * 0.3, sill + (top - sill) * 0.48, 0, 0.09, (top - sill) * 0.66, wide - 0.08);
+  // Wood-grain panels down the sides, as on the family minivans of the time.
+  if (van) put(UNIT_BOX, "#6b4423", -0.1, 0.62, 0, long - 0.9, 0.36, wide + 0.03);
+  put(UNIT_BOX, "#b9bec4", long / 2 - 0.02, 0.38, 0, 0.1, 0.16, wide - 0.05);
+  put(UNIT_BOX, "#b9bec4", -long / 2 + 0.02, 0.38, 0, 0.1, 0.16, wide - 0.05);
+  for (const s of [-1, 1]) {
+    put(UNIT_BOX, "#e9e4c8", long / 2 + 0.01, 0.7, s * (wide / 2 - 0.28), 0.06, 0.14, 0.36);
+    put(UNIT_BOX, "#8f1f1f", -long / 2 - 0.01, 0.75, s * (wide / 2 - 0.2), 0.06, 0.2, 0.24);
+    for (const end of [-1, 1]) {
+      const x = box.x + fx * end * (long / 2 - 0.85) + (alongX ? 0 : s * (wide / 2 - 0.08));
+      const z = box.z + fz * end * (long / 2 - 0.85) + (alongX ? s * (wide / 2 - 0.08) : 0);
+      solid.add(DISC, "#17181a", x, 0.32, z, 0.32, 0.2, 0.32, alongX ? Math.PI / 2 : 0, 0, alongX ? 0 : Math.PI / 2);
+    }
+  }
+  // Snow on the roof and the hood.
+  put(UNIT_BOX, SNOW_COLOR, cabinMid, top + 0.07, 0, cabin - 0.15, 0.14, wide - 0.3);
+  put(UNIT_BOX, SNOW_COLOR, long / 2 - hood / 2 - 0.05, sill + 0.05, 0, hood - 0.2, 0.1, wide - 0.25);
+}
+
+/** The ONE WAY sign: black, with the white arrow pointing down the street (-Z). Read from either side. */
+function oneWay(solid: Mesher, text: Lettering, box: WorldBox): void {
+  const y = box.y + box.hy - 0.25;
+  solid.box("#6c7178", box.x, box.y, box.z, 0.06, box.hy * 2, 0.06);
+  solid.box("#15171a", box.x, y, box.z, 0.05, 0.36, 1.1);
+  for (const side of [-1, 1]) {
+    const x = box.x + side * 0.03;
+    // The arrow: a white bar above and below the words, closing to a point at one end.
+    for (const dy of [-0.11, 0.11]) solid.box("#f2f2ee", x, y + dy, box.z + 0.08, 0.01, 0.025, 0.8);
+    solid.box("#f2f2ee", x, y, box.z + 0.48, 0.01, 0.245, 0.025);
+    solid.add(UNIT_BOX, "#f2f2ee", x, y, box.z - 0.36, 0.01, 0.2, 0.2, Math.PI / 4, 0, 0);
+    text.write("ONE WAY", box.x + side * 0.04, y, box.z + 0.08, 0.15, side < 0 ? "w" : "e");
+  }
 }
 
 function building(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
@@ -827,6 +1002,7 @@ function buildSection(data: SectionData): Built {
   }
   for (const b of data.decor) {
     if (b.variant?.startsWith("tom-")) tomsHouse(solid, glow, text, b);
+    else if (b.variant === "one-way") oneWay(solid, text, b);
     else if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   for (const b of data.boxes) {
@@ -841,6 +1017,8 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("porch-")) porch(solid, text, b);
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else if (b.variant === "bush") bush(solid, b);
+    else if (b.variant === "hedge") hedge(solid, b);
+    else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };

@@ -5,6 +5,7 @@ import { testStreet } from "./testStreet";
 
 export { lansdale, pncBlock, testStreet };
 export { TOM_HOUSE, houseFrame } from "./tomsHouse";
+export { FAIRVIEW } from "./fairview";
 export type { Facing, HouseFrame } from "./tomsHouse";
 
 /** Versioned world manifests by id. Server and client must load the same one. */
