@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -13,9 +13,10 @@ export const CHARACTERS = [
   { id: "tommy", name: "Tommy" },
   { id: "jason", name: "Jason" },
   { id: "lisa", name: "Lisa" },
+  { id: "hanna", name: "Hanna" },
 ] as const;
-/** Anthony's little brothers stand shorter and Jason is the tallest. Looks only: every player has the same hit box. */
-export const CHARACTER_SIZE: Record<string, number> = { kevin: 0.92, tommy: 0.85, jason: 1.08 };
+/** Anthony's little brothers stand shorter and Jason and Hanna are the tallest. Looks only: every player has the same hit box. */
+export const CHARACTER_SIZE: Record<string, number> = { kevin: 0.92, tommy: 0.85, jason: 1.08, hanna: 1.08 };
 export type CharacterId = (typeof CHARACTERS)[number]["id"];
 export const DEFAULT_CHARACTER: CharacterId = CHARACTERS[0].id;
 
