@@ -325,6 +325,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   // The row was built in runs of eight, and every second home's parapet is a step lower.
   const h = box.hy * 2 + (fv === undefined ? 0 : 0.9 - 0.3 * Math.floor((fv % 8) / 2));
   const face = facingOf(box);
+  if (face && box.address === DUTCH_COLONIAL) return dutchColonial(solid, glow, box, face);
   const variant = box.variant ?? "";
   const garage = variant.startsWith("garage");
   // Row homes: brick to a flat parapet, with a bay window upstairs.
@@ -422,6 +423,7 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
     // The roof falls away from the house.
     solid.add(UNIT_BOX, color, x, y, z, alongX ? w : d, h, alongX ? d : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
   };
+  if (box.address === DUTCH_COLONIAL) return brickPierPorch(solid, text, box, face, part, { top, width, depth });
   const raised = box.variant?.startsWith("porch-hi") ?? false;
   const fv = FAIRVIEW.get(box.id);
   const pick = seeded(`${box.id}/life`);
@@ -532,6 +534,161 @@ function fairviewPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Faci
     // Wind chimes under the edge of the roof.
     for (let i = 0; i < 4; i++) part("#e8eaec", 0.95 + i * 0.05, top + PORCH_CLEAR - 0.5 - i * 0.04, edge - 0.3, 0.025, 0.45 + i * 0.08, 0.025);
   }
+}
+
+/** 108 E 3rd St, from a photograph: a Dutch colonial, brick below and siding above, behind a porch on brick piers. */
+const DUTCH_COLONIAL = "108 E 3rd St";
+const SHINGLE = "#3b3a38";
+const SIDING_TAN = "#a59c88";
+const PIER_BRICK = "#7c3d31";
+const GAMBREL_FOOT = 3;
+const GAMBREL_HEAD = 6;
+/** How far the steep lower roof leans back between its foot and the top of the upper floor. */
+const GAMBREL_LEAN = 1.2;
+
+function dutchColonial(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): void {
+  const [ox, oz] = OUT[face];
+  const alongX = oz !== 0;
+  const W = (alongX ? box.hx : box.hz) * 2;
+  const D = (alongX ? box.hz : box.hx) * 2;
+  // Which way is right for someone looking at the front from the street.
+  const right = alongX ? oz : -ox;
+  /** A box by metres along the front, and metres back from the front wall to its middle. */
+  const put = (out: Mesher, shape: THREE.BufferGeometry, color: string, along: number, y: number, back: number, w: number, tall: number, deep: number, pitch = 0) => {
+    const off = D / 2 - back;
+    const x = alongX ? box.x + along : box.x + ox * off;
+    const z = alongX ? box.z + oz * off : box.z + along;
+    out.add(shape, color, x, y, z, alongX ? w : deep, tall, alongX ? deep : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
+  };
+  const rnd = seeded(box.id);
+  const lit = (chance: number) => (rnd() < chance ? glow : solid);
+
+  // Brick to the top of the ground floor.
+  put(solid, UNIT_BOX, PIER_BRICK, 0, GAMBREL_FOOT / 2, D / 2, W, GAMBREL_FOOT, D);
+  // The sided upper floor, stepped back in thin slices so its ends follow the lean of the roof.
+  const tall = GAMBREL_HEAD - GAMBREL_FOOT;
+  const slices = 6;
+  for (let i = 0; i < slices; i++) {
+    const inset = Math.min(GAMBREL_LEAN, (((i + 1) / slices) * tall * GAMBREL_LEAN) / 2.5) + 0.06;
+    put(solid, UNIT_BOX, SIDING_TAN, 0, GAMBREL_FOOT + ((i + 0.5) * tall) / slices, (inset + D) / 2, W, tall / slices, D - inset);
+  }
+  // The steep lower slope of the gambrel across the front.
+  put(solid, UNIT_BOX, SHINGLE, 0, GAMBREL_FOOT + 1.25, GAMBREL_LEAN / 2, W + 0.3, 0.12, Math.hypot(GAMBREL_LEAN, 2.5) + 0.2, Math.atan2(2.5, GAMBREL_LEAN));
+
+  // The long dormer that breaks through it, with its two windows.
+  const dormer = W * 0.74;
+  const faceBack = 0.3;
+  put(solid, UNIT_BOX, SIDING_TAN, 0, (GAMBREL_FOOT + 0.25 + GAMBREL_HEAD) / 2, faceBack + 0.5, dormer, GAMBREL_HEAD - GAMBREL_FOOT - 0.25, 1);
+  for (const side of [-0.28, 0.28]) {
+    put(solid, UNIT_BOX, PORCH_TRIM, side * dormer, 4.65, faceBack - 0.02, 1.16, 1.5, 0.08);
+    put(lit(0.4), UNIT_BOX, "#9fb6c9", side * dormer, 4.65, faceBack - 0.05, 0.96, 1.3, 0.08);
+    put(solid, UNIT_BOX, PORCH_TRIM, side * dormer, 4.65, faceBack - 0.07, 0.96, 0.06, 0.08);
+  }
+  put(solid, UNIT_BOX, PORCH_TRIM, right * (dormer / 2 - 0.25), 4.6, faceBack - 0.05, 0.1, 2.7, 0.1);
+
+  // A low roof over the lot, its ridge along the street, white at the eaves.
+  const pitch = 0.18;
+  const half = (D + 0.4) / 2;
+  const mid = (D + 0.2) / 2;
+  const eave = GAMBREL_HEAD + 0.05;
+  for (let k = 0; k < 3; k++) {
+    const top = eave + 0.25 + k * 0.3;
+    const reach = half - (top - eave) / Math.tan(pitch);
+    if (reach > 0.2) put(solid, UNIT_BOX, SIDING_TAN, 0, top - 0.15 - 0.03, mid, W, 0.3, reach * 2);
+  }
+  for (const dir of [-1, 1]) {
+    const y = eave + (Math.tan(pitch) * half) / 2 + 0.05;
+    put(solid, UNIT_BOX, SHINGLE, 0, y, mid + (dir * half) / 2, W + 0.7, 0.1, half / Math.cos(pitch) + 0.05, -dir * pitch);
+    put(solid, UNIT_BOX, SNOW_COLOR, 0, y + 0.11, mid + dir * (half / 2 - 0.1), W + 0.6, 0.13, half / Math.cos(pitch) - 0.2, -dir * pitch);
+  }
+  put(solid, UNIT_BOX, PORCH_TRIM, 0, GAMBREL_HEAD, -0.12, W + 0.7, 0.18, 0.1);
+  put(solid, UNIT_BOX, "#7a4a3a", -right * W * 0.3, 7.3, D * 0.62, 0.7, 1.6, 0.7);
+
+  // Ground floor, under the porch: a wide window on the left and the door on the right, each under an arch.
+  const floor = 0.3;
+  const arch = (along: number, y: number, half: number) => {
+    const off = D / 2 + 0.04;
+    const x = alongX ? box.x + along : box.x + ox * off;
+    const z = alongX ? box.z + oz * off : box.z + along;
+    if (alongX) solid.add(DISC, PORCH_TRIM, x, y, z, half, 0.08, 0.26, Math.PI / 2, 0, 0);
+    else solid.add(DISC, PORCH_TRIM, x, y, z, 0.26, 0.08, half, 0, 0, Math.PI / 2);
+  };
+  const door = right * W * 0.15;
+  arch(door, floor + 2.05, 0.5);
+  put(solid, UNIT_BOX, PORCH_TRIM, door, floor + 1.03, -0.04, 1, 2.06, 0.08);
+  for (const y of [0.55, 1.45]) for (const side of [-0.22, 0.22]) put(solid, UNIT_BOX, "#d6d2c6", door + side, floor + y, -0.07, 0.3, 0.62, 0.06);
+  const win = -right * W * 0.14;
+  arch(win, floor + 2.25, 0.88);
+  put(solid, UNIT_BOX, PORCH_TRIM, win, floor + 1.55, -0.04, 1.76, 1.5, 0.08);
+  for (const side of [-0.42, 0.42]) put(lit(0.7), UNIT_BOX, "#9fb6c9", win + side, floor + 1.55, -0.07, 0.74, 1.3, 0.08);
+  put(solid, UNIT_BOX, PORCH_TRIM, win, floor + 1.55, -0.09, 1.6, 0.06, 0.08);
+  // The black mailbox beside the door.
+  put(solid, UNIT_BOX, "#1b1c1f", door - right * 0.85, floor + 1.4, -0.07, 0.22, 0.32, 0.12);
+
+  backWall(solid, glow, box, face, 1, 0);
+  sideWalls(solid, glow, box, face, 0);
+}
+
+/** The porch at 108 E 3rd St: brick piers with clustered white posts, white rails, and steps to the right. */
+function brickPierPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Facing, part: PorchPart, size: { top: number; width: number; depth: number }): void {
+  const { top, width, depth } = size;
+  const [ox, oz] = OUT[face];
+  const alongX = oz !== 0;
+  const right = alongX ? oz : -ox;
+  const edge = depth / 2 - 0.3;
+  part("#8f8a82", 0, box.y, 0, width, box.hy * 2, depth);
+
+  const pier = 0.85;
+  const middle = -0.02 * width;
+  const ends = width / 2 - pier / 2;
+  for (const at of [-ends, middle, ends]) {
+    const a = right * at;
+    part(PIER_BRICK, a, (top + 0.9) / 2, edge, pier, top + 0.9, 0.6);
+    part("#b9b3a6", a, top + 0.94, edge, pier + 0.1, 0.08, 0.7);
+    for (const o of [-0.24, 0, 0.24]) part(PORCH_TRIM, a + o, top + 0.98 + (PORCH_CLEAR - 0.98) / 2, edge, 0.09, PORCH_CLEAR - 0.98, 0.09);
+    for (const y of [top + 1.03, top + PORCH_CLEAR - 0.2]) part(PORCH_TRIM, a, y, edge, 0.62, 0.1, 0.13);
+  }
+  part(PORCH_TRIM, 0, top + PORCH_CLEAR - 0.07, edge, width, 0.14, 0.3);
+
+  // White rails between the piers, open at the steps in front of the door.
+  const stepFrom = 0.09 * width;
+  const stepTo = 0.34 * width;
+  const runs: [number, number][] = [[-ends + pier / 2, middle - pier / 2], [middle + pier / 2, stepFrom], [stepTo, ends - pier / 2]];
+  for (const [from, to] of runs) {
+    if (to - from < 0.15) continue;
+    const mid = (right * (from + to)) / 2;
+    part(PORCH_TRIM, mid, top + 0.85, edge, to - from, 0.08, 0.07);
+    part(PORCH_TRIM, mid, top + 0.14, edge, to - from, 0.07, 0.06);
+    const n = Math.max(2, Math.round((to - from) / 0.15));
+    for (let i = 1; i < n; i++) part(PORCH_TRIM, right * (from + ((to - from) * i) / n), top + 0.5, edge, 0.045, 0.66, 0.045);
+  }
+  for (const at of [stepFrom, stepTo]) part(PORCH_TRIM, right * at, top + 0.48, edge, 0.11, 0.96, 0.11);
+  for (const end of [-1, 1]) {
+    part(PORCH_TRIM, end * (width / 2 - 0.06), top + 0.85, -0.3, 0.07, 0.08, depth - 0.6);
+    part(PORCH_TRIM, end * (width / 2 - 0.06), top + 0.14, -0.3, 0.06, 0.07, depth - 0.6);
+  }
+  part("#8f8a82", (right * (stepFrom + stepTo)) / 2, top / 4, depth / 2 + 0.2, stepTo - stepFrom, top / 2, 0.4);
+
+  // The main roof sweeps down over the porch: dark shingle at the eave, snow further up.
+  const pitch = 0.22;
+  const roofDepth = depth + 0.45;
+  const eave = top + PORCH_CLEAR + 0.07;
+  const roofY = eave + (Math.tan(pitch) * roofDepth) / 2 + 0.03;
+  part(SHINGLE, 0, roofY, 0.2, width + 0.4, 0.12, roofDepth / Math.cos(pitch), pitch);
+  part(SNOW_COLOR, 0, roofY + 0.16, -0.1, width + 0.3, 0.13, roofDepth / Math.cos(pitch) - 0.6, pitch);
+  part(PORCH_TRIM, 0, eave - 0.04, depth / 2 + 0.42, width + 0.4, 0.14, 0.06);
+
+  // The number runs down the posts between the window and the door.
+  const digits = (box.address ?? "").split(" ")[0] ?? "";
+  const size0 = 0.26;
+  const a = right * middle;
+  const out = edge + 0.07;
+  part(PLATE, a, top + 1.72, out, 0.3, digits.length * size0 + 0.14, 0.04);
+  [...digits].forEach((d, i) => {
+    const x = alongX ? box.x + a : box.x + ox * (out + 0.03);
+    const z = alongX ? box.z + oz * (out + 0.03) : box.z + a;
+    text.write(d, x, top + 1.72 + ((digits.length - 1) / 2 - i) * size0, z, size0 - 0.03, face);
+  });
 }
 
 const HEDGE = "#2f4a33";
