@@ -65,6 +65,18 @@ export const SnowballState = schema(
 );
 export type SnowballState = SchemaType<typeof SnowballState>;
 
+/** Where a snowball struck a wall. Clients work out which window, if any, that broke. */
+export const WallHitState = schema(
+  {
+    x: t.float32(),
+    y: t.float32(),
+    z: t.float32(),
+    tick: t.uint32(),
+  },
+  "WallHitState",
+);
+export type WallHitState = SchemaType<typeof WallHitState>;
+
 export const GameState = schema(
   {
     tick: t.uint32(),
@@ -76,6 +88,8 @@ export const GameState = schema(
     /** Pickups, Jeeps and snowmobiles, in the order of the shared traffic plan. */
     traffic: t.array(CarState),
     snowballs: t.map(SnowballState),
+    /** Oldest first, capped at WINDOWS.maxHits. */
+    wallHits: t.array(WallHitState),
   },
   "GameState",
 );

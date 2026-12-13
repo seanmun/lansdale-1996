@@ -7,7 +7,7 @@ import { Avatar } from "./Avatar";
 import { Car } from "./Car";
 import { Plows } from "./Plows";
 import { Traffic } from "./Traffic";
-import { AimArc, Bursts, Snowballs, Snowfall } from "./Effects";
+import { AimArc, Bursts, Shards, Snowballs, Snowfall } from "./Effects";
 import { Lamps } from "./Lamps";
 import { DayNight } from "./Sky";
 import { World } from "./World";
@@ -114,6 +114,7 @@ export function GameCanvas({ game }: { game: Game }) {
       <Avatars game={game} />
       <Snowballs game={game} />
       <Bursts game={game} />
+      <Shards game={game} />
       <AimArc game={game} />
       <Snowfall />
     </Canvas>

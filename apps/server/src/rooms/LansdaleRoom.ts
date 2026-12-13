@@ -17,7 +17,7 @@ import {
 } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import { GameSim, type SimPlayer } from "../sim/GameSim";
-import { CarState, GameState, PlayerState, PlowState, SnowballState } from "./schema";
+import { CarState, GameState, PlayerState, PlowState, SnowballState, WallHitState } from "./schema";
 
 /**
  * One shared street. The room owns the authoritative GameSim, feeds it
@@ -34,6 +34,8 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
   override state = new GameState();
 
   private sim!: GameSim;
+  /** How many of the simulation's wall hits have been copied into the state. */
+  private syncedWallHits = 0;
   /** Counters for tests and diagnostics. */
   readonly stats = { malformed: 0, rejected: 0, unknown: 0, errors: 0 };
 
@@ -204,6 +206,19 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       vs.speed = v.state.speed;
       vs.mode = v.state.mode;
     }
+
+    while (this.syncedWallHits < sim.wallHitCount) {
+      const hit = sim.wallHits[sim.wallHits.length - (sim.wallHitCount - this.syncedWallHits)];
+      this.syncedWallHits++;
+      if (!hit) continue;
+      const hs = new WallHitState();
+      hs.x = hit.x;
+      hs.y = hit.y;
+      hs.z = hit.z;
+      hs.tick = hit.tick;
+      state.wallHits.push(hs);
+    }
+    while (state.wallHits.length > sim.wallHits.length) state.wallHits.shift();
 
     for (const key of [...state.snowballs.keys()]) {
       if (!sim.snowballs.has(Number(key))) state.snowballs.delete(key);

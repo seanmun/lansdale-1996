@@ -58,6 +58,27 @@ class Sfx {
     for (let i = 0; i < 3; i++) this.burst("bandpass", 2600, 0.07, 0.18, i * 0.22);
   }
 
+  /** A window going: a sharp crack, then the pieces ringing as they land. */
+  shatter(distance: number): void {
+    const ctx = this.ctx;
+    const gain = this.gainFor(distance, 0.5);
+    if (!ctx || ctx.state !== "running" || gain < 0.004) return;
+    this.burst("highpass", 4200, 0.09, gain);
+    this.burst("bandpass", 6500, 0.3, gain * 0.6, 0.03);
+    for (let i = 0; i < 7; i++) {
+      const t = ctx.currentTime + 0.05 + Math.random() * 0.4;
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.value = 2600 + Math.random() * 4200;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gain * 0.22, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09 + Math.random() * 0.12);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.25);
+    }
+  }
+
   /** Two-tone car horn. */
   honk(distance: number): void {
     const ctx = this.ctx;

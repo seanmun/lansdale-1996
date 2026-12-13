@@ -53,13 +53,37 @@ const quat = new THREE.Quaternion();
 const scl = new THREE.Vector3();
 const euler = new THREE.Euler();
 
+/** Every window pane is this colour, which is how the mesher knows a pane when it is given one. */
+const GLASS = "#9fb6c9";
+const BROKEN = "#10151c";
+const SHARD = "#c3d3df";
+
+/** One pane of glass as it was drawn: enough to tell whether a snowball struck it, and to draw it broken. */
+interface Pane {
+  shape: THREE.BufferGeometry;
+  matrix: THREE.Matrix4;
+  inverse: THREE.Matrix4;
+  /** The shape's own bounds, before the matrix. */
+  min: THREE.Vector3;
+  max: THREE.Vector3;
+  scale: THREE.Vector3;
+  /** 0, 1 or 2: the axis the pane is thin along. */
+  thin: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
 /** Collects many small coloured shapes and merges them into one mesh's geometry. */
 class Mesher {
   private parts: THREE.BufferGeometry[] = [];
+  /** The window panes among them. */
+  readonly panes: Pane[] = [];
 
   add(shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0): void {
     const g = shape.clone();
     g.applyMatrix4(m4.compose(pos.set(x, y, z), quat.setFromEuler(euler.set(rx, ry, rz)), scl.set(sx, sy, sz)));
+    if (color === GLASS) this.notePane(shape, m4.clone(), new THREE.Vector3(sx, sy, sz));
     const c = colorOf(color);
     const n = g.attributes.position!.count;
     const data = new Float32Array(n * 3);
@@ -74,6 +98,26 @@ class Mesher {
 
   box(color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number): void {
     this.add(UNIT_BOX, color, x, y, z, sx, sy, sz);
+  }
+
+  /** A shape placed by a ready-made matrix. */
+  place(shape: THREE.BufferGeometry, color: string, matrix: THREE.Matrix4): void {
+    const g = shape.clone();
+    g.applyMatrix4(matrix);
+    const c = colorOf(color);
+    const n = g.attributes.position!.count;
+    const data = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(data, i * 3);
+    g.setAttribute("color", new THREE.BufferAttribute(data, 3));
+    this.parts.push(g);
+  }
+
+  private notePane(shape: THREE.BufferGeometry, matrix: THREE.Matrix4, scale: THREE.Vector3): void {
+    if (!shape.boundingBox) shape.computeBoundingBox();
+    const { min, max } = shape.boundingBox!;
+    const size = [(max.x - min.x) * scale.x, (max.y - min.y) * scale.y, (max.z - min.z) * scale.z];
+    const centre = new THREE.Vector3().addVectors(min, max).multiplyScalar(0.5).applyMatrix4(matrix);
+    this.panes.push({ shape, matrix, inverse: matrix.clone().invert(), min, max, scale, thin: size.indexOf(Math.min(...size)), x: centre.x, y: centre.y, z: centre.z });
   }
 
   flat(color: string, r: Rect, y: number): void {
@@ -1268,7 +1312,53 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
   return [...map.values()];
 }
 
+const probe = new THREE.Vector3();
+const AXES = ["x", "y", "z"] as const;
+
+/** Whether a snowball that struck a wall at this point went through the pane. */
+function struck(pane: Pane, x: number, y: number, z: number): boolean {
+  probe.set(x, y, z).applyMatrix4(pane.inverse);
+  for (let k = 0; k < 3; k++) {
+    const axis = AXES[k]!;
+    // The ball stops at the wall, and a bay window stands well out from it; in the pane's own plane it must be on the glass.
+    const reach = (k === pane.thin ? 0.95 : 0.14) / Math.abs(pane.scale[axis]);
+    if (probe[axis] < pane.min[axis] - reach || probe[axis] > pane.max[axis] + reach) return false;
+  }
+  return true;
+}
+
+const paneMatrix = new THREE.Matrix4();
+const piece = new THREE.Matrix4();
+const pieceQuat = new THREE.Quaternion();
+/** Glass left in the corners of a broken sash: where across and up the pane (half-units), how big, and which way up. */
+const LEFT_IN: [number, number, number, number, number][] = [
+  [-0.3, -0.31, 0.4, 0.38, 0],
+  [0.31, -0.37, 0.38, 0.26, 0],
+  [0.33, 0.33, 0.34, 0.34, Math.PI],
+  [-0.38, 0.38, 0.24, 0.24, Math.PI],
+];
+
+/** The broken panes of a section: a dark hole over each, with jagged glass left in the corners. */
+function brokenGeometry(panes: Pane[], broken: Iterable<number>): THREE.BufferGeometry | null {
+  const out = new Mesher();
+  for (const i of broken) {
+    const pane = panes[i]!;
+    const grow = new THREE.Vector3(1.01, 1.01, 1.01).setComponent(pane.thin, 1.7);
+    out.place(pane.shape, BROKEN, paneMatrix.copy(pane.matrix).scale(grow));
+    if (pane.shape !== UNIT_BOX || pane.thin === 1) continue;
+    for (const [across, up, w, h, turn] of LEFT_IN) {
+      // The gable shape is a triangle in X and Y, run along Z: turned to lie in the plane of the pane.
+      const alongX = pane.thin === 2;
+      pieceQuat.setFromEuler(euler.set(alongX ? 0 : 0, alongX ? 0 : Math.PI / 2, 0)).multiply(quat.setFromEuler(euler.set(0, 0, turn)));
+      piece.compose(pos.set(alongX ? across : 0, up, alongX ? 0 : across), pieceQuat, scl.set(w, h, 2.1));
+      out.place(GABLE, SHARD, paneMatrix.copy(pane.matrix).multiply(piece));
+    }
+  }
+  return out.build();
+}
+
 interface Built {
+  panes: Pane[];
   flats: THREE.BufferGeometry | null;
   solid: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
@@ -1311,7 +1401,7 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
-  return { flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { panes: [...solid.panes, ...glow.panes], flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -1322,10 +1412,37 @@ interface Materials {
   wire: THREE.MeshStandardMaterial;
 }
 
-function Section({ data, materials }: { data: SectionData; materials: Materials }) {
+/** How long after a hit a window breaking is still news: older ones were broken before this section was drawn. */
+const FRESH_TICKS = 45;
+
+function Section({ data, materials, game }: { data: SectionData; materials: Materials; game: Game }) {
   const built = useMemo(() => buildSection(data), [data]);
+  const holes = useRef<THREE.Mesh>(null);
+  const seen = useRef(-1);
+  const broken = useRef(new Set<number>());
+  useFrame(() => {
+    if (!built.panes.length || seen.current === game.wallHitsVersion || !holes.current) return;
+    seen.current = game.wallHitsVersion;
+    const now = game.serverTick(performance.now());
+    const next = new Set<number>();
+    for (const hit of game.wallHits) {
+      // A house belongs to the section its middle is in, and can reach a little way out of it.
+      if (hit.x < data.minX - 30 || hit.x > data.maxX + 30 || hit.z < data.minZ - 30 || hit.z > data.maxZ + 30) continue;
+      for (const [i, pane] of built.panes.entries()) {
+        if (Math.abs(pane.x - hit.x) > 4 || Math.abs(pane.z - hit.z) > 4 || !struck(pane, hit.x, hit.y, hit.z)) continue;
+        if (!next.has(i) && !broken.current.has(i) && now - hit.tick < FRESH_TICKS) game.shatter(pane.x, pane.y, pane.z);
+        next.add(i);
+      }
+    }
+    if (next.size === broken.current.size && [...next].every((i) => broken.current.has(i))) return;
+    broken.current = next;
+    const old = holes.current.geometry;
+    holes.current.geometry = brokenGeometry(built.panes, next) ?? new THREE.BufferGeometry();
+    old.dispose();
+  });
   useEffect(
     () => () => {
+      holes.current?.geometry.dispose();
       built.flats?.dispose();
       built.solid?.dispose();
       built.glow?.dispose();
@@ -1339,6 +1456,7 @@ function Section({ data, materials }: { data: SectionData; materials: Materials 
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
+      <mesh ref={holes} material={materials.solid} />
       {built.text && <mesh geometry={built.text} material={materials.text} />}
       {built.wire && <mesh geometry={built.wire} material={materials.wire} renderOrder={2} />}
       {[...data.boxes, ...data.decor].filter(isSpecial).map((box) => {
@@ -1408,7 +1526,7 @@ export function World({ game }: { game: Game }) {
       </mesh>
       <SnowGround game={game} />
       {active.map((s) => (
-        <Section key={s.key} data={s} materials={materials} />
+        <Section key={s.key} data={s} materials={materials} game={game} />
       ))}
     </group>
   );

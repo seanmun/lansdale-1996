@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -60,6 +60,14 @@ export const SNOW = {
   maxActive: 32,
   minPitch: -1.2,
   maxPitch: 1.3,
+} as const;
+
+/** Snowballs break windows. The room remembers where walls were hit; each client works out which panes that broke. */
+export const WINDOWS = {
+  /** Wall hits a room remembers. Past this the oldest is forgotten, and its window is whole again. */
+  maxHits: 600,
+  /** A hit this close to one already remembered adds nothing new. */
+  mergeRadius: 0.3,
 } as const;
 
 export const CAR = {

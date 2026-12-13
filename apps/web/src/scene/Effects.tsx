@@ -97,6 +97,68 @@ export function Bursts({ game }: { game: Game }) {
   );
 }
 
+const MAX_SHARDS = 240;
+const PER_WINDOW = 22;
+
+/** Glass flying from a window that has just been broken. Local and cosmetic, like the snow bursts. */
+export function Shards({ game }: { game: Game }) {
+  const mesh = useRef<THREE.InstancedMesh>(null!);
+  const parts = useMemo(
+    () => Array.from({ length: MAX_SHARDS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, life: 0 })),
+    [],
+  );
+  const cursor = useRef(0);
+  const euler = useMemo(() => new THREE.Euler(), []);
+  const quat = useMemo(() => new THREE.Quaternion(), []);
+  const pos = useMemo(() => new THREE.Vector3(), []);
+  const scale = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((_, dt) => {
+    for (const s of game.takeShatters()) {
+      for (let n = 0; n < PER_WINDOW; n++) {
+        const p = parts[cursor.current]!;
+        cursor.current = (cursor.current + 1) % MAX_SHARDS;
+        const a = Math.random() * Math.PI * 2;
+        const speed = 0.4 + Math.random() * 2.2;
+        p.x = s.x + (Math.random() - 0.5) * 0.7;
+        p.y = s.y + (Math.random() - 0.5) * 0.9;
+        p.z = s.z + (Math.random() - 0.5) * 0.7;
+        p.vx = Math.cos(a) * speed;
+        p.vz = Math.sin(a) * speed;
+        p.vy = Math.random() * 2;
+        p.spin = (Math.random() - 0.5) * 14;
+        p.life = 1.1 + Math.random() * 0.6;
+      }
+    }
+    let i = 0;
+    for (const p of parts) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      p.vy -= 14 * dt;
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      p.y += p.vy * dt;
+      if (p.y < 0.03) {
+        // Lying in the snow.
+        p.y = 0.03;
+        p.vx = p.vz = p.spin = 0;
+      }
+      const s = Math.min(1, p.life * 3);
+      m.compose(pos.set(p.x, p.y, p.z), quat.setFromEuler(euler.set(p.life * p.spin, p.life * p.spin * 0.7, 0)), scale.set(s, s, s));
+      mesh.current.setMatrixAt(i++, m);
+    }
+    mesh.current.count = i;
+    mesh.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, MAX_SHARDS]} frustumCulled={false}>
+      <boxGeometry args={[0.16, 0.012, 0.1]} />
+      <meshStandardMaterial color="#cfe0ec" roughness={0.25} metalness={0.1} />
+    </instancedMesh>
+  );
+}
+
 const ARC_POINTS = 40;
 
 /** Dotted preview of where a throw will go, shown while the throw button is held. */

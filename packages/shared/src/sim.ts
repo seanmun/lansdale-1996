@@ -8,6 +8,7 @@ import {
   MAX_PLAYERS,
   SNOW,
   SnowState,
+  WINDOWS,
   createCar,
   createPlows,
   createTraffic,
@@ -51,6 +52,14 @@ export interface SimPlayer {
   nextThrowTick: number;
 }
 
+/** Where a snowball struck the wall of a house or building, and when. */
+export interface WallHit {
+  x: number;
+  y: number;
+  z: number;
+  tick: number;
+}
+
 /**
  * The authoritative game simulation. Knows nothing about networking or
  * rendering, so it can be stepped directly in tests.
@@ -67,10 +76,16 @@ export class GameSim {
   private readonly traffic: Traffic[];
   /** Impacts produced by the latest step(); the room broadcasts and clears them. */
   readonly events: ImpactEvent[] = [];
+  /** Snowballs that struck a house or building, oldest first: what windows are broken follows from these. */
+  readonly wallHits: WallHit[] = [];
+  /** How many wall hits have ever been recorded, including ones since forgotten. */
+  wallHitCount = 0;
+  private readonly walls = new Set<string>();
   private nextSnowballId = 1;
   private nextEventId = 1;
 
   constructor(readonly world: WorldManifest) {
+    for (const b of world.boxes) if (b.kind === "house" || b.kind === "building") this.walls.add(b.id);
     this.car = createCar(world);
     this.plows = createPlows(world);
     const others = createTraffic(world);
@@ -193,6 +208,7 @@ export class GameSim {
           else if (plow) plow.startled = PLOW.startledTicks;
           else this.car.startled = CAR.startledTicks;
         }
+        if (hit.kind === "object" && this.walls.has(hit.target)) this.recordWallHit(hit.x, hit.y, hit.z);
         this.events.push({
           eventId: this.nextEventId++,
           snowballId: sb.id,
@@ -207,6 +223,15 @@ export class GameSim {
         this.snowballs.delete(sb.id);
       }
     }
+  }
+
+  private recordWallHit(x: number, y: number, z: number): void {
+    const r = WINDOWS.mergeRadius;
+    if (this.wallHits.some((h) => Math.abs(h.x - x) < r && Math.abs(h.y - y) < r && Math.abs(h.z - z) < r)) return;
+    // Rounded to float32 so every client places the hit exactly where the server did.
+    this.wallHits.push({ x: Math.fround(x), y: Math.fround(y), z: Math.fround(z), tick: this.tick });
+    this.wallHitCount++;
+    if (this.wallHits.length > WINDOWS.maxHits) this.wallHits.shift();
   }
 
   private stepPlayer(p: SimPlayer): void {

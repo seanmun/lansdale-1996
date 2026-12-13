@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Anim, CAR, CarMode, DT, INPUT, MAX_PLAYERS, PLAYER, SNOW, SnowState, inRect, type PlayerInput } from "@lansdale/shared";
+import { Anim, CAR, CarMode, DT, INPUT, MAX_PLAYERS, PLAYER, SNOW, SnowState, WINDOWS, inRect, type PlayerInput } from "@lansdale/shared";
 import { testStreet } from "@lansdale/world";
 import { GameSim } from "../src/sim/GameSim";
 
@@ -269,5 +269,51 @@ describe("GameSim soak", () => {
     for (let i = 0; i <= SNOW.lifetimeTicks; i++) sim.step();
     expect(sim.snowballs.size).toBe(0);
     console.log(`soak: ${ticks} ticks, ${throws} throws, ${impacts} impacts (${[...kinds].sort().join(", ")}), peak ${maxSnowballs} snowballs in flight`);
+  });
+});
+
+describe("GameSim windows", () => {
+  /** Stand a player a few meters from a house wall and throw at it. */
+  function throwAtHouse(sim: GameSim, id: string, pitch: number) {
+    const house = sim.world.boxes.find((b) => b.kind === "house")!;
+    const p = sim.players.get(id) ?? sim.addPlayer(id, id);
+    // South of the house, facing north (-Z) at its wall.
+    p.state.x = house.x;
+    p.state.z = house.z + house.hz + 4;
+    p.snow = SnowState.Holding;
+    p.nextThrowTick = 0;
+    expect(sim.requestThrow(id, 0, pitch)).toBeNull();
+    for (let i = 0; i < SNOW.lifetimeTicks && sim.snowballs.size; i++) sim.step();
+    return house;
+  }
+
+  it("remembers where a snowball struck a house, and not where one struck the ground", () => {
+    const sim = new GameSim(testStreet);
+    const house = throwAtHouse(sim, "a", 0.1);
+    expect(sim.wallHits).toHaveLength(1);
+    const hit = sim.wallHits[0]!;
+    expect(Math.abs(hit.z - (house.z + house.hz))).toBeLessThan(0.3);
+    expect(hit.y).toBeGreaterThan(0.5);
+
+    const p = sim.players.get("a")!;
+    p.snow = SnowState.Holding;
+    p.nextThrowTick = 0;
+    sim.requestThrow("a", Math.PI, -0.6); // away from the house, into the snow
+    for (let i = 0; i < SNOW.lifetimeTicks && sim.snowballs.size; i++) sim.step();
+    expect(sim.wallHits).toHaveLength(1);
+  });
+
+  it("counts a second hit on the same spot once, and forgets the oldest hits past the cap", () => {
+    const sim = new GameSim(testStreet);
+    throwAtHouse(sim, "a", 0.1);
+    throwAtHouse(sim, "a", 0.1);
+    expect(sim.wallHits).toHaveLength(1);
+    throwAtHouse(sim, "a", 0.3);
+    expect(sim.wallHits).toHaveLength(2);
+    expect(sim.wallHitCount).toBe(2);
+
+    for (let i = 0; i < WINDOWS.maxHits + 5; i++) (sim as any).recordWallHit(i * 2, 3, 500);
+    expect(sim.wallHits).toHaveLength(WINDOWS.maxHits);
+    expect(sim.wallHits.some((h) => h.z < 400)).toBe(false);
   });
 });

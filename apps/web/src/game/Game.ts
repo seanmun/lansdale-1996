@@ -69,6 +69,15 @@ export interface StateView {
   /** The rest of the traffic, in the order of the shared traffic plan. */
   traffic?: Iterable<{ x: number; z: number; yaw: number; speed: number; mode: number }>;
   snowballs: Map<string, SnowballView>;
+  /** Where snowballs have struck walls, oldest first. */
+  wallHits?: Iterable<WallHitView>;
+}
+
+export interface WallHitView {
+  x: number;
+  y: number;
+  z: number;
+  tick: number;
 }
 
 export interface Remote {
@@ -118,6 +127,11 @@ export class Game {
   readonly ready: Promise<void>;
   onClosed: ((message: string) => void) | null = null;
 
+  /** Wall hits the room remembers, and a number that changes whenever the list does. */
+  wallHits: WallHitView[] = [];
+  wallHitsVersion = 0;
+  private wallHitsKey = "";
+  private pendingShatters: { x: number; y: number; z: number }[] = [];
   private pendingImpacts: ImpactEvent[] = [];
   private seenEvents: number[] = [];
   private knownSnowballs = new Set<string>();
@@ -177,6 +191,19 @@ export class Game {
   takeImpacts(): ImpactEvent[] {
     const out = this.pendingImpacts;
     this.pendingImpacts = [];
+    return out;
+  }
+
+  /** A window just broke here: glass flies and everyone in earshot hears it. */
+  shatter(x: number, y: number, z: number): void {
+    this.pendingShatters.push({ x, y, z });
+    sfx.shatter(this.distanceTo(x, z));
+  }
+
+  /** Windows broken since the last call; the scene turns them into flying glass. */
+  takeShatters(): { x: number; y: number; z: number }[] {
+    const out = this.pendingShatters;
+    this.pendingShatters = [];
     return out;
   }
 
@@ -338,6 +365,21 @@ export class Game {
       other.mode = v.mode;
     }
     this.traffic.length = n;
+
+    if (state.wallHits) {
+      let n = 0;
+      let last: WallHitView | undefined;
+      for (const h of state.wallHits) {
+        n++;
+        last = h;
+      }
+      const key = `${n}:${last?.tick}:${last?.x}:${last?.z}`;
+      if (key !== this.wallHitsKey) {
+        this.wallHitsKey = key;
+        this.wallHits = Array.from(state.wallHits, (h) => ({ x: h.x, y: h.y, z: h.z, tick: h.tick }));
+        this.wallHitsVersion++;
+      }
+    }
 
     this.snowballs = state.snowballs;
     for (const [id, sb] of state.snowballs) {
