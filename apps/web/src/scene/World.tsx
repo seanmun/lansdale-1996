@@ -31,6 +31,14 @@ const LIMB = new THREE.CylinderGeometry(0.07, 0.13, 2.4, 5);
 const SNOW_CLUMP = new THREE.SphereGeometry(0.95, 7, 5);
 const FIR = new THREE.ConeGeometry(1, 1, 8);
 const DISC = new THREE.CylinderGeometry(1, 1, 1, 20);
+/** A triangular prism one unit wide, tall and long, its ridge along Z: a gable. */
+const GABLE = (() => {
+  const g = new THREE.CylinderGeometry(2 / 3, 2 / 3, 1, 3).rotateX(-Math.PI / 2).scale(Math.sqrt(3) / 2, 1, 1).translate(0, -1 / 6, 0).toNonIndexed();
+  g.computeVertexNormals();
+  // Indexed like every other shape here, so they merge into one mesh.
+  g.setIndex([...Array(g.attributes.position!.count).keys()]);
+  return g;
+})();
 
 const colors = new Map<string, THREE.Color>();
 function colorOf(hex: string): THREE.Color {
@@ -326,6 +334,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   const h = box.hy * 2 + (fv === undefined ? 0 : 0.9 - 0.3 * Math.floor((fv % 8) / 2));
   const face = facingOf(box);
   if (face && box.address === DUTCH_COLONIAL) return dutchColonial(solid, glow, box, face);
+  if (face && box.address === GOTHIC_BRICK) return gothicBrick(solid, glow, box, face);
   const variant = box.variant ?? "";
   const garage = variant.startsWith("garage");
   // Row homes: brick to a flat parapet, with a bay window upstairs.
@@ -689,6 +698,126 @@ function brickPierPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Fac
     const z = alongX ? box.z + oz * (out + 0.03) : box.z + a;
     text.write(d, x, top + 1.72 + ((digits.length - 1) / 2 - i) * size0, z, size0 - 0.03, face);
   });
+}
+
+/** 32 E 4th St, from a photograph: old brick under a slate roof, with a steep pointed gable over the middle window. */
+const GOTHIC_BRICK = "32 E 4th St";
+const SLATE = "#4b4d52";
+const OLD_BRICK = "#7a3a30";
+
+function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): void {
+  const [ox, oz] = OUT[face];
+  const alongX = oz !== 0;
+  const W = (alongX ? box.hx : box.hz) * 2;
+  const D = (alongX ? box.hz : box.hx) * 2;
+  /**
+   * A shape by metres along the front, and metres back from the front wall to its middle.
+   * `pitch` tips it down toward the street, `roll` tips it down toward the +along end.
+   */
+  const put = (out: Mesher, shape: THREE.BufferGeometry, color: string, along: number, y: number, back: number, w: number, tall: number, deep: number, pitch = 0, roll = 0) => {
+    const off = D / 2 - back;
+    const x = alongX ? box.x + along : box.x + ox * off;
+    const z = alongX ? box.z + oz * off : box.z + along;
+    out.add(shape, color, x, y, z, alongX ? w : deep, tall, alongX ? deep : w, alongX ? oz * pitch : roll, 0, alongX ? -roll : -ox * pitch);
+  };
+  /** A gable whose triangle faces the street: `w` wide, `deep` from front to back. */
+  const gable = (out: Mesher, color: string, along: number, y: number, back: number, w: number, tall: number, deep: number) => {
+    const off = D / 2 - back;
+    const x = alongX ? box.x + along : box.x + ox * off;
+    const z = alongX ? box.z + oz * off : box.z + along;
+    out.add(GABLE, color, x, y, z, w, tall, deep, 0, alongX ? 0 : Math.PI / 2, 0);
+  };
+  const rnd = seeded(box.id);
+  const lit = (chance: number) => (rnd() < chance ? glow : solid);
+  const eave = 5.6;
+  put(solid, UNIT_BOX, OLD_BRICK, 0, eave / 2, D / 2, W, eave, D);
+
+  // The main roof, its ridge along the street, with brick gable ends: slate at the edges, snow above.
+  const pitch = 0.42;
+  const rise = Math.tan(pitch) * (D / 2);
+  solid.add(GABLE, OLD_BRICK, box.x, eave + rise / 2, box.z, alongX ? W : D, rise, alongX ? D : W, 0, alongX ? Math.PI / 2 : 0, 0);
+  const slope = D / 2 / Math.cos(pitch);
+  for (const dir of [-1, 1]) {
+    const back = D / 2 + (dir * D) / 4;
+    put(solid, UNIT_BOX, SLATE, 0, eave + rise / 2 + 0.06, back + dir * 0.15, W + 0.5, 0.1, slope + 0.35, -dir * pitch);
+    put(solid, UNIT_BOX, SNOW_COLOR, 0, eave + rise / 2 + 0.2, back - dir * 0.2, W + 0.1, 0.14, slope - 0.5, -dir * pitch);
+  }
+  put(solid, UNIT_BOX, PORCH_TRIM, 0, eave - 0.06, -0.06, W + 0.4, 0.16, 0.1);
+
+  // The steep gable over the middle of the front, white along its edges.
+  const gw = 3.2;
+  const gh = 3.3;
+  const gd = 3.6;
+  const steep = Math.atan2(gh, gw / 2);
+  const run = Math.hypot(gh, gw / 2);
+  gable(solid, OLD_BRICK, 0, eave + gh / 2, gd / 2 - 0.04, gw, gh, gd);
+  for (const side of [-1, 1]) {
+    put(solid, UNIT_BOX, SLATE, (side * gw) / 4 + side * 0.1, eave + gh / 2 + 0.02, gd / 2 - 0.02, run + 0.5, 0.1, gd + 0.2, 0, side * steep);
+    put(solid, UNIT_BOX, PORCH_TRIM, (side * gw) / 4 + side * 0.11, eave + gh / 2 + 0.01, -0.12, run + 0.52, 0.2, 0.12, 0, side * steep);
+  }
+  // Its window comes to a point.
+  put(solid, UNIT_BOX, PORCH_TRIM, 0, eave + 1.15, -0.07, 0.8, 0.9, 0.08);
+  gable(solid, PORCH_TRIM, 0, eave + 1.9, -0.07, 0.8, 0.6, 0.08);
+  put(lit(0.3), UNIT_BOX, "#9fb6c9", 0, eave + 1.17, -0.1, 0.58, 0.74, 0.08);
+  gable(solid, "#9fb6c9", 0, eave + 1.75, -0.1, 0.58, 0.42, 0.08);
+  put(solid, UNIT_BOX, "#b9b3a6", 0, eave + 0.66, -0.1, 0.96, 0.08, 0.16);
+
+  // Tall windows under shallow brick arches, three upstairs and two beside the door.
+  const arch = (along: number, y: number, half: number) => {
+    const off = D / 2 + 0.04;
+    const ax = alongX ? box.x + along : box.x + ox * off;
+    const az = alongX ? box.z + oz * off : box.z + along;
+    if (alongX) solid.add(DISC, PORCH_TRIM, ax, y, az, half, 0.08, 0.2, Math.PI / 2, 0, 0);
+    else solid.add(DISC, PORCH_TRIM, ax, y, az, 0.2, 0.08, half, 0, 0, Math.PI / 2);
+  };
+  const tallWindow = (along: number, y: number, chance: number) => {
+    arch(along, y + 0.85, 0.52);
+    put(solid, UNIT_BOX, PORCH_TRIM, along, y, -0.04, 1.04, 1.76, 0.08);
+    put(lit(chance), UNIT_BOX, "#9fb6c9", along, y, -0.07, 0.84, 1.58, 0.08);
+    put(solid, UNIT_BOX, PORCH_TRIM, along, y, -0.09, 0.84, 0.06, 0.08);
+  };
+  for (const side of [-0.33, 0, 0.33]) tallWindow(side * W, 4.05, 0.35);
+  const floor = 0.3;
+  for (const side of [-0.33, 0.33]) tallWindow(side * W, floor + 1.6, 0.7);
+  put(solid, UNIT_BOX, "#3d2b22", 0, floor + 1.05, -0.04, 1.1, 2.1, 0.08);
+
+  backWall(solid, glow, box, face, 1, 0);
+  sideWalls(solid, glow, box, face, 0);
+}
+
+const TWIGS = ["#4a5a3e", "#56614a", "#3f4d38"];
+
+/** A big old shrub in winter: a thicket of twigs taller than a kid, loaded with snow. */
+function bigBush(solid: Mesher, box: WorldBox): void {
+  const rnd = seeded(box.id);
+  const base = box.y - box.hy;
+  const h = box.hy * 2;
+  const n = Math.max(5, Math.round((box.hx * box.hz * 4) / 1.6));
+  for (let i = 0; i < n; i++) {
+    const r = 0.95 + rnd() * 0.45;
+    const x = box.x + (rnd() * 2 - 1) * Math.max(0, box.hx - r * 0.8);
+    const z = box.z + (rnd() * 2 - 1) * Math.max(0, box.hz - r * 0.8);
+    const tall = h * (0.72 + rnd() * 0.28);
+    solid.add(SNOW_CLUMP, TWIGS[i % TWIGS.length]!, x, base + tall / 2, z, r, tall / 2 / 0.95, r);
+    solid.add(SNOW_CLUMP, SNOW_COLOR, x, base + tall * 0.93, z, r * 0.78, 0.26, r * 0.78);
+  }
+}
+
+/** Where two shrubs meet overhead: branches arching over the walk between them. */
+function bushArch(solid: Mesher, box: WorldBox): void {
+  const alongZ = box.hz >= box.hx;
+  const half = alongZ ? box.hz : box.hx;
+  const wide = (alongZ ? box.hx : box.hz) * 0.95;
+  const base = box.y - box.hy;
+  for (let i = 0; i < 5; i++) {
+    const t = (i - 2) / 2;
+    const at = t * (half - 0.3);
+    const y = base + 0.55 + (1 - t * t) * 0.35;
+    const x = alongZ ? box.x : box.x + at;
+    const z = alongZ ? box.z + at : box.z;
+    solid.add(SNOW_CLUMP, TWIGS[i % TWIGS.length]!, x, y, z, alongZ ? wide : 0.62, 0.52, alongZ ? 0.62 : wide);
+    solid.add(SNOW_CLUMP, SNOW_COLOR, x, y + 0.42, z, alongZ ? wide * 0.8 : 0.5, 0.2, alongZ ? 0.5 : wide * 0.8);
+  }
 }
 
 const HEDGE = "#2f4a33";
@@ -1160,6 +1289,7 @@ function buildSection(data: SectionData): Built {
   for (const b of data.decor) {
     if (b.variant?.startsWith("tom-")) tomsHouse(solid, glow, text, b);
     else if (b.variant === "one-way") oneWay(solid, text, b);
+    else if (b.variant === "bush-arch") bushArch(solid, b);
     else if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   for (const b of data.boxes) {
@@ -1175,6 +1305,7 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else if (b.variant === "bush") bush(solid, b);
     else if (b.variant === "hedge") hedge(solid, b);
+    else if (b.variant === "bigbush") bigBush(solid, b);
     else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }

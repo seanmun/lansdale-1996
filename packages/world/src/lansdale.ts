@@ -2,6 +2,7 @@ import type { PavedRect, Rect, RoadRect, WorldBox, WorldManifest } from "@lansda
 import { lansdaleGenerated as town } from "./lansdaleGenerated";
 import { pncBlock } from "./pncBlock";
 import { fairviewRow } from "./fairview";
+import { secretGarden } from "./fourth";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
 
 /**
@@ -81,6 +82,7 @@ const notTom = (b: WorldBox) => !tom || b.address !== TOM_HOUSE.address;
 
 // The Fairview Ave row, dressed from photographs.
 const fairview = fairviewRow(buildings, porches);
+const garden = secretGarden(porches);
 
 const roads: RoadRect[] = town.roads.map(([minX, maxX, minZ, maxZ, name]) => ({ minX, maxX, minZ, maxZ, ...(name ? { name } : {}) }));
 const alleys: PavedRect[] = town.alleys.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ, color: "#77736c" }));
@@ -101,8 +103,8 @@ export const lansdale: WorldManifest = {
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
   paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...buildings.filter(notTom).map(fairview.dress), ...(tom?.boxes ?? []), ...terrain.map(fairview.dress), ...porches.filter(notTom).map(fairview.dress), ...props, ...fairview.boxes, ...spotlights, ...lamps, ...trees],
-  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...fairview.decor],
+  boxes: [...bankBoxes, ...buildings.filter(notTom).map(fairview.dress), ...(tom?.boxes ?? []), ...terrain.map(fairview.dress), ...porches.filter(notTom).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
+  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...fairview.decor, ...garden.decor],
   spawns: pncBlock.spawns,
   carRoute: town.carRoute,
   plowRoute: town.plowRoute,
