@@ -32,7 +32,7 @@ The map and the game show each building's real house number where the address da
 
 Row homes (three or more houses sharing walls) are brick, one shade per run. Half the twins are brick too; the other half, like detached houses, get siding. `"color"` in `set` overrides either.
 
-Every house gets a front porch on its street side, up to 2.2 m deep and cut short where the sidewalk or a neighbour is closer. If the street side has no room, the porch goes on a wing in front or on another side, and the front door moves with it. `"porch": false` in `set` leaves a house without one.
+Every house gets a front porch on its street side, up to 2.2 m deep and cut short where the sidewalk or a neighbour is closer. If the street side has no room, the porch goes on a wing in front or on another side, and the front door moves with it. `"porch": false` in `set` leaves a house without one. `"front": "n"`, `"s"`, `"e"` or `"w"` (map directions) in `set` says which side is the street side when the importer picks the wrong street, as it can on a corner.
 
 Row homes and twins stand on a small hill: the front lawn climbs a meter from the sidewalk to the house, with concrete steps cut into the bank, a walk across the lawn, and the porch up two more treads at 1.75 m. Every rise is a quarter meter, low enough to walk up without jumping. An attached home with under about 3.2 m of front yard keeps its porch on the ground. `"raised": true` in `set` gives a detached house the same hill and raised porch. Rows of three or more also get a flat parapet roof and a bay window upstairs.
 

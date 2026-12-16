@@ -500,7 +500,7 @@ pending.forEach((entry, index) => {
   if (twin && brick) brickTwins++;
   const palette = small ? BLOCK : kind === "building" || brick ? BRICK : SIDING;
   const color = set.color ?? palette[(brick ? lead : pick) % palette.length];
-  const front = frontOf(rects[0]);
+  const front = set.front ?? frontOf(rects[0]);
   // A building with several addresses (flats, a shop row) shows the lowest number.
   const own = (f.addresses ?? []).sort((p, q) => p.d - q.d || parseInt(p.number) - parseInt(q.number));
   const first = own.filter((a) => a.street === own[0].street).sort((p, q) => parseInt(p.number) - parseInt(q.number))[0];

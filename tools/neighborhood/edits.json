@@ -20,6 +20,18 @@
    "color": "#8a4a3a",
    "height": 7,
    "note": "533 N Line St: the Korean school"
+  },
+  "b0812": {
+   "address": "206 E 3rd St",
+   "note": "the address data skipped this home in the row"
+  },
+  "b0835": {
+   "front": "s",
+   "note": "233 E 3rd St faces 3rd like the rest of its row, not N Line St"
+  },
+  "b0838": {
+   "front": "s",
+   "note": "235 E 3rd St, the end of the row, also faces 3rd"
   }
  },
  "add": [],

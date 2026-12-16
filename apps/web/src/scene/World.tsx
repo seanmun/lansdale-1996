@@ -379,6 +379,8 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   const face = facingOf(box);
   if (face && box.address === DUTCH_COLONIAL) return dutchColonial(solid, glow, box, face);
   if (face && box.address === GOTHIC_BRICK) return gothicBrick(solid, glow, box, face);
+  const third = THIRD_ROW.indexOf(box.id);
+  if (face && third >= 0) return brickRow(solid, glow, text, box, face, third);
   const variant = box.variant ?? "";
   const garage = variant.startsWith("garage");
   // Row homes: brick to a flat parapet, with a bay window upstairs.
@@ -477,6 +479,7 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
     solid.add(UNIT_BOX, color, x, y, z, alongX ? w : d, h, alongX ? d : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
   };
   if (box.address === DUTCH_COLONIAL) return brickPierPorch(solid, text, box, face, part, { top, width, depth });
+  if (THIRD_ROW.includes(box.id.replace(/-porch$/, ""))) return openStoop(part, { top, width, depth });
   const raised = box.variant?.startsWith("porch-hi") ?? false;
   const fv = FAIRVIEW.get(box.id);
   const pick = seeded(`${box.id}/life`);
@@ -829,6 +832,96 @@ function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): 
 
   backWall(solid, glow, box, face, 1, raised ? RAISE : 0);
   sideWalls(solid, glow, box, face, raised ? RAISE : 0);
+}
+
+/** The 200 block of E 3rd St, from a photograph: plain brick rows up a bank, with stoops and no porch roofs. */
+const THIRD_ROW = [
+  // 200 to 216, then 211 to 235 across the street. Each run starts on an even place, so its doors pair up.
+  ...["b0805", "b0807", "b0809", "b0812", "b0815", "b0818", "b0821", "b0824", "b0827", ""],
+  ...["b0810", "b0813", "b0816", "b0819", "b0822", "b0825", "b0828", "b0829", "b0830", "b0832", "b0833", "b0835", "b0838"],
+];
+const FIRE_WALL = "#c9c2b4";
+const AIR_CON = "#d8d6cf";
+
+function brickRow(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, face: Facing, n: number): void {
+  const [ox, oz] = OUT[face];
+  const alongX = oz !== 0;
+  const right = alongX ? oz : -ox;
+  const W = (alongX ? box.hx : box.hz) * 2;
+  const D = (alongX ? box.hz : box.hx) * 2;
+  const h = box.hy * 2;
+  const floor = RAISE;
+  /** A box by metres along the front (to the viewer's right), and metres back from the front wall to its middle. */
+  const put = (out: Mesher, color: string, along: number, y: number, back: number, w: number, tall: number, deep: number) => {
+    const off = D / 2 - back;
+    const a = right * along;
+    out.box(color, alongX ? box.x + a : box.x + ox * off, y, alongX ? box.z + oz * off : box.z + a, alongX ? w : deep, tall, alongX ? deep : w);
+  };
+  const rnd = seeded(box.id);
+  const lit = (chance: number) => (rnd() < chance ? glow : solid);
+  put(solid, box.color ?? "#7b3f33", 0, h / 2, D / 2, W, h, D);
+  put(solid, SNOW_COLOR, 0, h + 0.1, D / 2 + 0.2, W - 0.4, 0.2, D - 0.8);
+
+  // A strip of dark shingles along the roofline, and the fire walls that stand up through it between homes.
+  put(solid, SHINGLE, 0, h - 0.36, -0.05, W, 0.8, 0.14);
+  put(solid, SNOW_COLOR, 0, h + 0.08, 0.02, W, 0.12, 0.34);
+  put(solid, PORCH_TRIM, 0, h - 0.8, -0.07, W, 0.1, 0.2);
+  for (const end of [-1, 1]) {
+    put(solid, FIRE_WALL, (end * W) / 2, h - 0.2, 0.05, 0.24, 1.3, 0.6);
+    put(solid, SNOW_COLOR, (end * W) / 2, h + 0.5, 0.05, 0.3, 0.1, 0.66);
+  }
+
+  // Floor plans mirror down the row, so front doors come in pairs either side of a shared wall.
+  const side = n % 2 ? 1 : -1;
+  const door = side * 0.27 * W;
+  put(solid, PORCH_TRIM, door, floor + 1.1, -0.03, 1.12, 2.2, 0.08);
+  put(solid, "#e4e1d8", door, floor + 1.03, -0.06, 0.92, 2.06, 0.08);
+  put(lit(0.5), GLASS, door, floor + 1.72, -0.09, 0.5, 0.26, 0.08);
+  put(glow, "#ffe7a8", door - side * 0.82, floor + 1.95, -0.1, 0.13, 0.2, 0.13);
+  put(solid, IRON, door - side * 0.82, floor + 2.08, -0.1, 0.17, 0.06, 0.17);
+  if (box.address) numberPlate(solid, text, box, face, (alongX ? box.x + right * door : box.x + ox * (D / 2 + 0.07)), floor + 2.5, alongX ? box.z + oz * (D / 2 + 0.07) : box.z + right * door, 0.3);
+
+  /** Twin sashes in one white frame. */
+  const twin = (along: number, y: number, tall: number, chance: number) => {
+    put(solid, PORCH_TRIM, along, y, -0.03, 1.96, tall + 0.16, 0.08);
+    for (const half of [-0.47, 0.47]) {
+      put(lit(chance), GLASS, along + half, y, -0.06, 0.84, tall, 0.08);
+      put(solid, PORCH_TRIM, along + half, y, -0.08, 0.84, 0.05, 0.08);
+    }
+    put(solid, "#b9b3a6", along, y - tall / 2 - 0.12, -0.08, 2.1, 0.08, 0.16);
+  };
+  const lower = -side * 0.2 * W;
+  const upper = side * 0.03 * W;
+  twin(lower, floor + 1.75, 1.25, 0.65);
+  twin(upper, floor + 4.4, 1.3, 0.35);
+  // Window air conditioners, left in all winter.
+  if (rnd() < 0.6) put(solid, AIR_CON, upper + (rnd() < 0.5 ? -0.47 : 0.47), floor + 4.4 - 0.43, -0.22, 0.62, 0.4, 0.4);
+  if (rnd() < 0.4) put(solid, AIR_CON, lower + 0.47, floor + 1.75 - 0.4, -0.22, 0.62, 0.4, 0.4);
+
+  backWall(solid, glow, box, face, 1, RAISE);
+  sideWalls(solid, glow, box, face, RAISE);
+}
+
+/** The landing outside a row home's front door: brick with a concrete top and black iron rails, open to the sky. */
+function openStoop(part: PorchPart, size: { top: number; width: number; depth: number }): void {
+  const { top, width, depth } = size;
+  part("#733a30", 0, (top - 0.1) / 2, 0, width, top - 0.1, depth);
+  part("#b5b0a6", 0, top - 0.05, 0.03, width, 0.1, depth + 0.06);
+  // Snow lies where nobody has walked, either side of the path to the door.
+  for (const end of [-1, 1]) part(SNOW_COLOR, end * (width / 4 + 0.45), top + 0.03, -0.1, width / 2 - 1.1, 0.06, depth - 0.5);
+  const edge = depth / 2 - 0.06;
+  const gap = 0.75;
+  for (const end of [-1, 1]) {
+    const from = gap;
+    const to = width / 2 - 0.04;
+    for (const y of [top + 0.9, top + 0.14]) {
+      part(IRON, (end * (from + to)) / 2, y, edge, to - from, 0.04, 0.04);
+      part(IRON, end * to, y, 0, 0.04, 0.04, depth - 0.12);
+    }
+    const bars = Math.floor((to - from) / 0.2);
+    for (let i = 0; i <= bars; i++) part(IRON, end * (from + ((to - from) * i) / bars), top + 0.52, edge, 0.025, 0.76, 0.025);
+    part(IRON, end * from, top + 0.47, edge, 0.05, 0.94, 0.05);
+  }
 }
 
 const TWIGS = ["#4a5a3e", "#56614a", "#3f4d38"];
