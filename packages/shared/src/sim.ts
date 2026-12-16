@@ -4,6 +4,8 @@ import {
   DEFAULT_CHARACTER,
   PLOW,
   DT,
+  FIGHT,
+  FightPhase,
   INPUT,
   MAX_PLAYERS,
   SNOW,
@@ -50,6 +52,10 @@ export interface SimPlayer {
   collectX: number;
   collectZ: number;
   nextThrowTick: number;
+  /** Hits landed in the current snowball fight, or the last one. */
+  score: number;
+  /** Until this tick the player is shaking off a hit: no packing, and no points for hitting them. */
+  dazedUntil: number;
 }
 
 /** Where a snowball struck the wall of a house or building, and when. */
@@ -80,6 +86,9 @@ export class GameSim {
   readonly wallHits: WallHit[] = [];
   /** How many wall hits have ever been recorded, including ones since forgotten. */
   wallHitCount = 0;
+  /** The snowball fight: one of FightPhase, and the tick the current phase ends (0 when idle). */
+  phase: number = FightPhase.Idle;
+  phaseEndTick = 0;
   private readonly walls = new Set<string>();
   private nextSnowballId = 1;
   private nextEventId = 1;
@@ -123,6 +132,8 @@ export class GameSim {
       collectX: 0,
       collectZ: 0,
       nextThrowTick: 0,
+      score: 0,
+      dazedUntil: 0,
     };
     this.players.set(id, player);
     return player;
@@ -149,6 +160,7 @@ export class GameSim {
     const p = this.players.get(id);
     if (!p) return "unknown player";
     if (p.snow !== SnowState.None) return "already holding or packing a snowball";
+    if (this.tick < p.dazedUntil) return "still shaking off that hit";
     if (!p.state.grounded || p.state.y > 0.01) return "must be standing on the ground";
     if (!canPackAt(this.world, this.plows, p.state.x, p.state.z)) return "no snow here";
     p.snow = SnowState.Collecting;
@@ -185,9 +197,50 @@ export class GameSim {
     return null;
   }
 
+  /** Start a snowball fight: a countdown, then a timed round. Returns null on success or why not. */
+  requestStartFight(id: string): string | null {
+    if (!this.players.has(id)) return "unknown player";
+    if (this.phase === FightPhase.Countdown || this.phase === FightPhase.Playing) return "a snowball fight is already on";
+    if (this.players.size < FIGHT.minPlayers) return `it takes ${FIGHT.minPlayers} to have a snowball fight`;
+    for (const p of this.players.values()) {
+      p.score = 0;
+      p.dazedUntil = 0;
+    }
+    this.phase = FightPhase.Countdown;
+    this.phaseEndTick = this.tick + FIGHT.countdownTicks;
+    return null;
+  }
+
+  private stepFight(): void {
+    if (this.phase === FightPhase.Idle || this.tick < this.phaseEndTick) return;
+    if (this.phase === FightPhase.Countdown) {
+      this.phase = FightPhase.Playing;
+      this.phaseEndTick = this.tick + FIGHT.roundTicks;
+    } else if (this.phase === FightPhase.Playing) {
+      this.phase = FightPhase.Over;
+      this.phaseEndTick = this.tick + FIGHT.resultsTicks;
+    } else {
+      this.phase = FightPhase.Idle;
+      this.phaseEndTick = 0;
+    }
+  }
+
+  /** A snowball from `by` struck `target`. In a fight that scores, unless the target is still dazed from the last one. */
+  private scoreHit(by: string, target: string): number | undefined {
+    if (this.phase !== FightPhase.Playing) return undefined;
+    const thrower = this.players.get(by);
+    const hit = this.players.get(target);
+    if (!hit || this.tick < hit.dazedUntil) return undefined;
+    hit.dazedUntil = this.tick + FIGHT.dazedTicks;
+    hit.snow = SnowState.None;
+    // The thrower may have left the room while the snowball was in the air.
+    return thrower ? ++thrower.score : undefined;
+  }
+
   step(): void {
     this.tick++;
     this.events.length = 0;
+    this.stepFight();
 
     for (const p of this.players.values()) this.stepPlayer(p);
 
@@ -209,6 +262,7 @@ export class GameSim {
           else this.car.startled = CAR.startledTicks;
         }
         if (hit.kind === "object" && this.walls.has(hit.target)) this.recordWallHit(hit.x, hit.y, hit.z);
+        const score = hit.kind === "player" ? this.scoreHit(sb.owner, hit.target) : undefined;
         this.events.push({
           eventId: this.nextEventId++,
           snowballId: sb.id,
@@ -218,6 +272,7 @@ export class GameSim {
           x: hit.x,
           y: hit.y,
           z: hit.z,
+          ...(score === undefined ? {} : { score }),
         });
       } else if (age >= SNOW.lifetimeTicks) {
         this.snowballs.delete(sb.id);

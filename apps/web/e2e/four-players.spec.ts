@@ -12,6 +12,8 @@ interface DebugGame {
 const game = "window.__lansdale";
 
 test("four browsers share a room, see each other move, and see the same snowball land", async ({ browser }) => {
+  // Pages an earlier test left running would share this one CPU with the four here.
+  for (const context of browser.contexts()) await context.close();
   const code = `E2E-${Date.now().toString(36)}`;
   const pages: Page[] = [];
   const errors: string[] = [];

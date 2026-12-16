@@ -599,3 +599,78 @@ kbd {
   width: min(86vmin, 760px);
   z-index: 5;
 }
+
+/* The snowball fight: countdown, clock and scores, results. */
+.fight {
+  position: absolute;
+  left: 50%;
+  top: 52px;
+  transform: translateX(-50%);
+  min-width: 170px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+/* While it is on, the clock and scores sit under the mini map, out of the way of the aim. */
+.fight-live {
+  left: auto;
+  transform: none;
+  top: calc(max(10px, env(safe-area-inset-top)) + 34px + clamp(120px, 22vmin, 190px) + 10px);
+  right: max(12px, env(safe-area-inset-right));
+  width: clamp(120px, 22vmin, 190px);
+  min-width: 0;
+  padding: 6px 10px;
+}
+.fight .clock {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.fight.last .clock {
+  color: var(--danger);
+}
+.fight-big {
+  top: 28%;
+  font-size: 22px;
+  font-weight: 700;
+}
+.fight-big strong {
+  font-size: 34px;
+  margin-left: 6px;
+}
+.fight-over {
+  top: 24%;
+  min-width: 240px;
+  padding: 16px 22px;
+}
+.fight-over h2 {
+  margin: 0 0 10px;
+}
+.scores {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+.scores li {
+  display: flex;
+  align-items: center;
+}
+.scores .who {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: 14px;
+}
+.scores .me .who {
+  font-weight: 700;
+}
+.scores strong {
+  font-variant-numeric: tabular-nums;
+}

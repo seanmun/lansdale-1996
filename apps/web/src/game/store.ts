@@ -7,6 +7,8 @@ export interface RosterEntry {
   slot: number;
   connected: boolean;
   self: boolean;
+  /** Hits landed in the current snowball fight, or the last one. */
+  score: number;
 }
 
 export type ConnectionStatus = "connected" | "reconnecting";
@@ -24,6 +26,9 @@ interface HudState {
   pointerLocked: boolean;
   toast: string;
   showHelp: boolean;
+  /** The snowball fight: one of FightPhase, and whole seconds left in that phase. */
+  fightPhase: number;
+  fightSeconds: number;
   /** Bumped when key bindings change so prompts show the new keys. */
   bindingsVersion: number;
   set: (patch: Partial<Omit<HudState, "set">>) => void;
@@ -38,6 +43,8 @@ export const useHud = create<HudState>((set) => ({
   pointerLocked: false,
   toast: "",
   showHelp: false,
+  fightPhase: 0,
+  fightSeconds: 0,
   bindingsVersion: 0,
   set: (patch) => set(patch),
 }));

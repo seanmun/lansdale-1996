@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MAX_PLAYERS, SnowState, boxesIn } from "@lansdale/shared";
+import { FIGHT, FightPhase, MAX_PLAYERS, SnowState, boxesIn } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
@@ -114,6 +114,53 @@ function Prompt({ game }: { game: Game }) {
   return <>The sidewalks and plowed lanes are cleared. Find some snow.</>;
 }
 
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** The snowball fight: the countdown, then the clock and scores, then who won. */
+function Fight() {
+  const phase = useHud((s) => s.fightPhase);
+  const seconds = useHud((s) => s.fightSeconds);
+  const roster = useHud((s) => s.roster);
+  if (phase === FightPhase.Idle) return null;
+  if (phase === FightPhase.Countdown) {
+    return (
+      <div className="fight fight-big" data-testid="fight">
+        Snowball fight in <strong>{seconds}</strong>
+      </div>
+    );
+  }
+  const ranked = [...roster].sort((a, b) => b.score - a.score || a.slot - b.slot);
+  const scores = (
+    <ol className="scores" data-testid="scores">
+      {ranked.map((p) => (
+        <li key={p.id} className={p.self ? "me" : ""}>
+          <span className="dot" style={{ background: DOTS[p.slot % DOTS.length] }} />
+          <span className="who">{p.name}</span>
+          <strong>{p.score}</strong>
+        </li>
+      ))}
+    </ol>
+  );
+  if (phase === FightPhase.Playing) {
+    return (
+      <div className={`fight fight-live${seconds <= 10 ? " last" : ""}`} data-testid="fight">
+        <div className="clock">{mmss(seconds)}</div>
+        {scores}
+      </div>
+    );
+  }
+  const best = ranked[0]?.score ?? 0;
+  const winners = ranked.filter((p) => p.score === best);
+  const headline =
+    best === 0 ? "Nobody landed a hit" : winners.length > 1 ? `Tie: ${winners.map((p) => p.name).join(" and ")}` : winners[0]!.self ? "You win!" : `${winners[0]!.name} wins!`;
+  return (
+    <div className="fight fight-over panel" data-testid="fight">
+      <h2>{headline}</h2>
+      {scores}
+    </div>
+  );
+}
+
 function Controls({ game, onClose }: { game: Game; onClose: () => void }) {
   const [bindings, setBindings] = useState(game.input.bindings);
   const [capturing, setCapturing] = useState<Action | null>(null);
@@ -189,6 +236,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
   const toast = useHud((s) => s.toast);
   const showHelp = useHud((s) => s.showHelp);
   const set = useHud((s) => s.set);
+  const fightPhase = useHud((s) => s.fightPhase);
   useHud((s) => s.bindingsVersion);
   const [copied, setCopied] = useState(false);
   const solo = roomCode === "SOLO";
@@ -230,6 +278,18 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
         <div className="count">
           {roster.length} / {MAX_PLAYERS} players
         </div>
+        {(fightPhase === FightPhase.Idle || fightPhase === FightPhase.Over) && (
+          <div className="row">
+            <button
+              data-testid="start-fight"
+              disabled={roster.length < FIGHT.minPlayers}
+              title={roster.length < FIGHT.minPlayers ? "Needs at least two players in the room" : `Free-for-all, ${FIGHT.roundTicks / 1800} minutes, one point per hit`}
+              onClick={() => game.startFight()}
+            >
+              {fightPhase === FightPhase.Over ? "Play again" : "Start snowball fight"}
+            </button>
+          </div>
+        )}
 </>
 )}
         <div className="row">
@@ -243,6 +303,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
       <MiniMap game={game} />
       <div className="crosshair" />
       <PowerBar game={game} />
+      <Fight />
       {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
       {toast && <div className="toast" data-testid="toast">{toast}</div>}
       {!showHelp && isTouch && <div className="click-hint">Left stick moves. Drag anywhere else to look around.</div>}

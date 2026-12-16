@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Server } from "@colyseus/core";
-import { DT, JoinError, Msg, PLAYER, PROTOCOL_VERSION, SNOW, SnowState } from "@lansdale/shared";
+import { DT, FightPhase, JoinError, Msg, PLAYER, PROTOCOL_VERSION, SNOW, SnowState } from "@lansdale/shared";
 import { startServer } from "../src/app";
 import { LansdaleRoom } from "../src/rooms/LansdaleRoom";
 import { Bot, sleep, waitFor } from "./support/bot";
@@ -199,6 +199,24 @@ describe("snowballs", () => {
     await waitFor(() => a.rejections.length === 1, "second throw to be refused");
     await sleep(SNOW.lifetimeTicks * DT * 200);
     for (const b of all) expect(b.impacts).toHaveLength(1);
+  });
+});
+
+describe("the snowball fight", () => {
+  it("refuses to start with one player, then starts for everyone in the room", async () => {
+    const [alone] = await party(1);
+    alone!.room.send(Msg.StartFight);
+    await waitFor(() => alone!.rejections.some((r) => r.action === "startFight"), "the refusal");
+    expect((alone!.state as any).phase).toBe(FightPhase.Idle);
+
+    const [a, b] = await party(2);
+    b!.room.send(Msg.StartFight);
+    await waitFor(() => (a!.state as any).phase === FightPhase.Countdown && (b!.state as any).phase === FightPhase.Countdown, "the countdown");
+    expect((a!.state as any).phaseEndTick).toBeGreaterThan(a!.state.tick);
+    expect((a!.me as any).score).toBe(0);
+    a!.room.send(Msg.StartFight);
+    await waitFor(() => a!.rejections.some((r) => r.action === "startFight"), "the second start to be refused");
+    await waitFor(() => (a!.state as any).phase === FightPhase.Playing, "the round to begin", 5000);
   });
 });
 

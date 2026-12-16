@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 4;
 
@@ -146,6 +146,25 @@ export const INPUT = {
   /** Ticks without input before the server simulates the player as standing still. */
   starveGraceTicks: 10,
 } as const;
+
+/** The snowball fight: a timed free-for-all any player in a room can start. One point per hit. */
+export const FIGHT = {
+  /** Players it takes to start one. */
+  minPlayers: 2,
+  /** "3, 2, 1" before hits count (3 s). */
+  countdownTicks: 90,
+  /** Length of a round (5 min). */
+  roundTicks: 9000,
+  /** The final scores stay up this long before the room goes back to free play (20 s). */
+  resultsTicks: 600,
+  /**
+   * A hit knocks the snowball out of your hands, and for this long (1.5 s) you cannot pack another
+   * or be scored on again.
+   */
+  dazedTicks: 45,
+} as const;
+/** Where a room's snowball fight stands. */
+export const FightPhase = { Idle: 0, Countdown: 1, Playing: 2, Over: 3 } as const;
 
 export const SnowState = { None: 0, Collecting: 1, Holding: 2 } as const;
 export const Anim = { Idle: 0, Walk: 1, Run: 2, Air: 3, Climb: 4 } as const;

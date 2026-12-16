@@ -3,11 +3,12 @@ import { wrapAngle } from "./car";
 import type { PlayerInput } from "./physics";
 import type { ImpactKind } from "./snowball";
 
-/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball. Server -> client: the rest. */
+/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight. Server -> client: the rest. */
 export const Msg = {
   Input: "input",
   CollectSnow: "collectSnow",
   ThrowSnowball: "throwSnowball",
+  StartFight: "startFight",
   SnowballImpact: "snowballImpact",
   ActionRejected: "actionRejected",
 } as const;
@@ -40,10 +41,12 @@ export interface ImpactEvent {
   x: number;
   y: number;
   z: number;
+  /** Set when the hit scored in a snowball fight: the thrower's new score. */
+  score?: number;
 }
 
 export interface ActionRejected {
-  action: "collectSnow" | "throwSnowball";
+  action: "collectSnow" | "throwSnowball" | "startFight";
   reason: string;
 }
 

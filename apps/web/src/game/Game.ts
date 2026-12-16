@@ -3,6 +3,7 @@ import {
   wrapAngle,
   Anim,
   DT,
+  FightPhase,
   Msg,
   Predictor,
   SNOW,
@@ -40,6 +41,9 @@ export interface PlayerView {
   snow: number;
   seq: number;
   connected: boolean;
+  /** Hits landed in the current snowball fight, or the last one. */
+  score?: number;
+  dazedUntil?: number;
 }
 export interface SnowballView {
   owner: string;
@@ -71,6 +75,9 @@ export interface StateView {
   snowballs: Map<string, SnowballView>;
   /** Where snowballs have struck walls, oldest first. */
   wallHits?: Iterable<WallHitView>;
+  /** The snowball fight: one of FightPhase, and the tick the current phase ends. */
+  phase?: number;
+  phaseEndTick?: number;
 }
 
 export interface WallHitView {
@@ -140,6 +147,8 @@ export class Game {
   private connected = true;
   private disposed = false;
   private rosterKey = "";
+  private fightKey = "";
+  private phase: number = FightPhase.Idle;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(readonly room: Room<any, StateView>) {
@@ -152,6 +161,7 @@ export class Game {
     });
     room.onMessage(Msg.SnowballImpact, (ev: ImpactEvent) => this.onImpact(ev));
     room.onMessage(Msg.ActionRejected, (r: ActionRejected) => {
+      if (r.action === "startFight") this.toast(`${r.reason[0]!.toUpperCase()}${r.reason.slice(1)}.`);
       if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn or an unplowed street." : `Can't pack snow: ${r.reason}.`);
     });
     room.onDrop(() => {
@@ -169,7 +179,7 @@ export class Game {
     });
 
     this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
-    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [] });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0 });
   }
 
   get selfId(): string {
@@ -211,6 +221,11 @@ export class Game {
     useHud.getState().set({ toast: text });
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => useHud.getState().set({ toast: "" }), 2600);
+  }
+
+  /** Ask the room to start a snowball fight. The server decides. */
+  startFight(): void {
+    if (this.connected) this.room.send(Msg.StartFight);
   }
 
   /** Advance the local simulation. Called once per rendered frame. */
@@ -308,7 +323,7 @@ export class Game {
     const roster: RosterEntry[] = [];
     for (const [id, view] of state.players) {
       const self = id === this.selfId;
-      roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self });
+      roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self, score: view.score ?? 0 });
       if (self) {
         if (this.self && this.self.snow !== view.snow && view.snow === SnowState.Collecting) sfx.pack();
         if (!this.predictor) {
@@ -340,10 +355,23 @@ export class Game {
       }
     }
     roster.sort((a, b) => a.slot - b.slot);
-    const key = roster.map((r) => `${r.id}:${r.name}:${r.character}:${r.slot}:${r.connected}`).join("|");
+    const key = roster.map((r) => `${r.id}:${r.name}:${r.character}:${r.slot}:${r.connected}:${r.score}`).join("|");
     if (key !== this.rosterKey) {
       this.rosterKey = key;
       useHud.getState().set({ roster });
+    }
+
+    const phase = state.phase ?? FightPhase.Idle;
+    const seconds = phase === FightPhase.Idle ? 0 : Math.max(0, Math.ceil(((state.phaseEndTick ?? 0) - state.tick) / TICK_RATE));
+    const fightKey = `${phase}:${seconds}`;
+    if (fightKey !== this.fightKey) {
+      this.fightKey = fightKey;
+      useHud.getState().set({ fightPhase: phase, fightSeconds: seconds });
+      if (phase === FightPhase.Countdown) sfx.pack();
+    }
+    if (phase !== this.phase) {
+      if (phase === FightPhase.Playing) this.toast("Snowball fight! Go!");
+      this.phase = phase;
     }
 
     this.carBuffer.push(now, state.car.x, 0, state.car.z, state.car.yaw);
@@ -407,8 +435,11 @@ export class Game {
     if (ev.kind === "car") sfx.honk(d);
     if (ev.kind === "player") {
       this.hitAt.set(ev.target, performance.now());
+      // In a fight a hit only scores if the target was not still shaking off the last one.
+      const fighting = this.phase === FightPhase.Playing;
+      const points = ev.score === undefined ? (fighting ? " No point: too soon." : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
       if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
-      else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!`);
+      else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!${points}`);
     } else if (ev.kind === "car" && ev.by === this.selfId) {
       const n = Number(ev.target.slice(ev.target.indexOf("-") + 1)) - 1;
       const kind = ev.target.startsWith("traffic-") ? trafficPlan(this.world)[n]?.kind : undefined;

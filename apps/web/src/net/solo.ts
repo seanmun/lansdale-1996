@@ -21,6 +21,8 @@ function view(p: SimPlayer): PlayerView {
     snow: p.snow,
     seq: p.lastSeq,
     connected: true,
+    score: p.score,
+    dazedUntil: p.dazedUntil,
   };
 }
 
@@ -100,6 +102,8 @@ export class SoloRoom {
     } else if (type === Msg.ThrowSnowball) {
       const msg = parseThrow(payload);
       if (msg) this.reject("throwSnowball", this.sim.requestThrow(SELF, msg.yaw, msg.pitch, msg.power));
+    } else if (type === Msg.StartFight) {
+      this.reject("startFight", this.sim.requestStartFight(SELF));
     }
   }
 
@@ -135,6 +139,8 @@ export class SoloRoom {
       traffic: sim.vehicles.map(({ state: v }) => ({ x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, mode: v.mode })),
       snowballs,
       wallHits: sim.wallHits,
+      phase: sim.phase,
+      phaseEndTick: sim.phaseEndTick,
     });
   }
 }

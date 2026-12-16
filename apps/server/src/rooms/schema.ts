@@ -18,6 +18,10 @@ export const PlayerState = schema(
     /** Last input sequence number the server applied for this player. */
     seq: t.uint32(),
     connected: t.boolean(),
+    /** Hits landed in the current snowball fight, or the last one. */
+    score: t.uint16(),
+    /** Shaking off a hit until this tick. */
+    dazedUntil: t.uint32(),
   },
   "PlayerState",
 );
@@ -90,6 +94,9 @@ export const GameState = schema(
     snowballs: t.map(SnowballState),
     /** Oldest first, capped at WINDOWS.maxHits. */
     wallHits: t.array(WallHitState),
+    /** The snowball fight: one of FightPhase, and the tick the current phase ends. */
+    phase: t.uint8(),
+    phaseEndTick: t.uint32(),
   },
   "GameState",
 );

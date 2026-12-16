@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Anim, CAR, CarMode, DT, INPUT, MAX_PLAYERS, PLAYER, SNOW, SnowState, WINDOWS, inRect, type PlayerInput } from "@lansdale/shared";
+import { Anim, CAR, CarMode, DT, FIGHT, FightPhase, INPUT, MAX_PLAYERS, PLAYER, SNOW, SnowState, WINDOWS, inRect, type PlayerInput } from "@lansdale/shared";
 import { testStreet } from "@lansdale/world";
 import { GameSim } from "../src/sim/GameSim";
 
@@ -196,6 +196,109 @@ describe("GameSim snowballs", () => {
     steps(sim, SNOW.lifetimeTicks + 1);
     expect(sim.snowballs.size).toBe(0);
     expect(p.snow).toBe(SnowState.None);
+  });
+});
+
+describe("GameSim snowball fight", () => {
+  /** Two players facing each other across the lawn: b throws south at a. */
+  function pair() {
+    const sim = new GameSim(testStreet);
+    const a = onLawn(sim, "a");
+    const b = sim.addPlayer("b", "b");
+    b.state.x = 0;
+    b.state.z = 15;
+    return { sim, a, b };
+  }
+  /** b packs a snowball and throws it at a. Returns the impact on a player, if any. */
+  function bHitsA(sim: GameSim) {
+    expect(sim.requestCollect("b")).toBeNull();
+    steps(sim, SNOW.collectTicks);
+    expect(sim.requestThrow("b", 0, 0.05)).toBeNull();
+    for (let i = 0; i < SNOW.lifetimeTicks; i++) {
+      sim.step();
+      const ev = sim.events.find((e) => e.kind === "player");
+      if (ev) return ev;
+    }
+    return null;
+  }
+
+  it("takes two players to start, and cannot be started twice", () => {
+    const sim = new GameSim(testStreet);
+    onLawn(sim, "a");
+    expect(sim.requestStartFight("a")).toMatch(/takes 2/);
+    expect(sim.phase).toBe(FightPhase.Idle);
+    sim.addPlayer("b", "b");
+    expect(sim.requestStartFight("nobody")).toBe("unknown player");
+    expect(sim.requestStartFight("b")).toBeNull();
+    expect(sim.phase).toBe(FightPhase.Countdown);
+    expect(sim.requestStartFight("a")).toMatch(/already on/);
+  });
+
+  it("scores nothing in free play or during the countdown", () => {
+    const { sim, b } = pair();
+    expect(bHitsA(sim)).toMatchObject({ target: "a", by: "b" });
+    expect(b.score).toBe(0);
+    sim.requestStartFight("a");
+    const ev = bHitsA(sim);
+    // Packing and the throw fit inside the three-second countdown.
+    expect(sim.phase).toBe(FightPhase.Countdown);
+    expect(ev?.score).toBeUndefined();
+    expect(b.score).toBe(0);
+  });
+
+  it("gives a point per hit, knocks the snowball out of the target's hands and dazes them", () => {
+    const { sim, a, b } = pair();
+    sim.requestStartFight("a");
+    steps(sim, FIGHT.countdownTicks);
+    expect(sim.phase).toBe(FightPhase.Playing);
+    sim.requestCollect("a");
+    steps(sim, SNOW.collectTicks);
+    expect(a.snow).toBe(SnowState.Holding);
+
+    expect(bHitsA(sim)).toMatchObject({ target: "a", by: "b", score: 1 });
+    expect(b.score).toBe(1);
+    expect(a.score).toBe(0);
+    expect(a.snow).toBe(SnowState.None);
+    expect(sim.requestCollect("a")).toMatch(/shaking off/);
+    steps(sim, FIGHT.dazedTicks);
+    expect(sim.requestCollect("a")).toBeNull();
+
+    expect(bHitsA(sim)).toMatchObject({ score: 2 });
+    expect(b.score).toBe(2);
+  });
+
+  it("gives no second point for a hit on someone still dazed", () => {
+    const { sim, a, b } = pair();
+    sim.requestStartFight("a");
+    steps(sim, FIGHT.countdownTicks);
+    expect(bHitsA(sim)).toMatchObject({ score: 1 });
+    // A second snowball lands while a is still shaking off the first.
+    a.dazedUntil = sim.tick + 10_000;
+    const ev = bHitsA(sim);
+    expect(ev).toMatchObject({ target: "a", by: "b" });
+    expect(ev?.score).toBeUndefined();
+    expect(b.score).toBe(1);
+  });
+
+  it("runs a timed round, shows the result, returns to free play and starts again from zero", () => {
+    const { sim, b } = pair();
+    sim.requestStartFight("b");
+    steps(sim, FIGHT.countdownTicks);
+    const end = sim.phaseEndTick;
+    expect(end - sim.tick).toBe(FIGHT.roundTicks);
+    expect(bHitsA(sim)).toMatchObject({ score: 1 });
+    steps(sim, end - sim.tick);
+    expect(sim.phase).toBe(FightPhase.Over);
+    // The round is over: hits stop counting, and the final score stays up.
+    expect(bHitsA(sim)?.score).toBeUndefined();
+    expect(b.score).toBe(1);
+    expect(sim.requestStartFight("a")).toBeNull();
+    expect(sim.phase).toBe(FightPhase.Countdown);
+    expect(b.score).toBe(0);
+
+    steps(sim, FIGHT.countdownTicks + FIGHT.roundTicks + FIGHT.resultsTicks);
+    expect(sim.phase).toBe(FightPhase.Idle);
+    expect(sim.phaseEndTick).toBe(0);
   });
 });
 
