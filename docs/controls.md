@@ -28,7 +28,7 @@ A stick appears at the bottom left: push it to move, all the way to run. Drag a 
 Start it from the menu with at least one player on each team. One team, picked by luck, seeks first.
 
 1. Everyone starts in the back yard of 27 Fairview Ave. The seekers count for two minutes with a black screen and cannot leave the yard. The others hide, anywhere inside E 5th St, N Broad St, E 6th St and N Line St (outlined in orange on the map). It is always dark.
-2. A seeker tags a hider in the open by touching them, one a second at most. Someone in a hiding place has to be found: stand beside it and press Q.
+2. Seekers are 15% faster than hiders during the hunt. A seeker tags a hider in the open by touching them, one a second at most. Someone in a hiding place has to be found: stand beside it and press Q.
 3. The caught go to the jail, the roped corner of the yard. A free hider who touches any prisoner lets everyone out, and the seekers can go straight after them.
 4. The clock stops when every hider is in jail, or after ten minutes. Then the teams swap. Whoever caught everyone faster wins; if neither did, whoever caught more.
 

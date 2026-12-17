@@ -86,6 +86,11 @@ export function huntArea(world: WorldManifest, s: HuntView, p: { team: number; j
   return s.phase === FightPhase.Countdown && p.team === s.seekers ? world.hunt.yard : world.hunt.area;
 }
 
+/** How fast a player moves, as a multiple of the usual speed: seekers are quicker while they hunt. */
+export function huntPace(s: HuntView, p: { team: number }): number {
+  return s.hunt && s.phase === FightPhase.Playing && p.team === s.seekers ? HUNT.seekerPace : 1;
+}
+
 /** Who won, from how long each team took to catch everyone and how many they caught: a team, or -1 for a tie. */
 export function huntWinner(ticks: readonly number[], caught: readonly number[]): number {
   if (ticks[0] !== ticks[1]) return ticks[0]! < ticks[1]! ? 0 : 1;

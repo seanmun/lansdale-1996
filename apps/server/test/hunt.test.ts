@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FightPhase, HUNT, SnowState, hideSpotNear, hideSpots, huntWinner, inRect, stepPlayer, type PlayerInput } from "@lansdale/shared";
+import { FightPhase, HUNT, SnowState, hideSpotNear, hideSpots, huntArea, huntPace, huntWinner, inRect, PLAYER, Predictor, stepPlayer, type PlayerInput } from "@lansdale/shared";
 import { lansdale, testStreet } from "@lansdale/world";
 import { GameSim } from "../src/sim/GameSim";
 
@@ -66,6 +66,35 @@ describe("man hunt", () => {
       sim.step();
     }
     expect(hiders[0].state.x).toBeCloseTo(ground.area.maxX - 0.4, 3);
+  });
+
+  it("lets a seeker run down a hider on open ground, and the seeker's own screen agrees", () => {
+    const { sim, seekers, hiders } = hunting();
+    const [s] = seekers;
+    const [h] = hiders;
+    Object.assign(s.state, { x: -40, z: 0 });
+    Object.assign(h.state, { x: -30, z: 0 });
+    const screen = new Predictor(testStreet, s.state);
+    screen.area = huntArea(testStreet, sim, s);
+    screen.pace = huntPace(sim, s);
+    const run = { mx: 0, mz: 1, yaw: -Math.PI / 2, jump: false, sprint: true };
+    let ticks = 0;
+    while (!h.jailed && ticks < 600) {
+      sim.queueInput(h.id, input(++ticks, run));
+      sim.queueInput(s.id, screen.step(run));
+      sim.step();
+      screen.reconcile(s.state, s.lastSeq);
+    }
+    expect(h.jailed).toBe(true);
+    expect(screen.maxCorrection).toBeLessThan(1e-6);
+    // From 10 m behind, to within arm's reach.
+    expect(ticks / 30).toBeCloseTo((10 - HUNT.reach) / (PLAYER.runSpeed * (HUNT.seekerPace - 1)), 0);
+  });
+
+  it("makes nobody faster while they count, between rounds or in a snowball fight", () => {
+    const pace = (hunt: boolean, phase: number, team: number) => huntPace({ hunt, phase, seekers: 0 }, { team });
+    expect(pace(true, FightPhase.Playing, 0)).toBe(HUNT.seekerPace);
+    expect([pace(true, FightPhase.Playing, 1), pace(true, FightPhase.Countdown, 0), pace(true, FightPhase.Flip, 0), pace(false, FightPhase.Playing, 0)]).toEqual([1, 1, 1, 1]);
   });
 
   it("sends a tagged hider to jail, where they stay", () => {

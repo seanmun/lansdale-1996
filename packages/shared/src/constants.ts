@@ -181,6 +181,8 @@ export const HUNT = {
   reach: 1.15,
   /** ...and this far up or down. */
   reachUp: 1.4,
+  /** Seekers walk and run this much faster than hiders during the hunt, so a chase on open ground ends. */
+  seekerPace: 1.15,
   /** One hand, one kid: a seeker waits this long (1 s) between tags, or between places searched. */
   tagCooldownTicks: 30,
   /** How close to the side of a hiding place you have to be to get in, or to look in it. */

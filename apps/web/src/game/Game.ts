@@ -16,6 +16,7 @@ import {
   hideSpots,
   huntArea,
   huntOn,
+  huntPace,
   trafficPlan,
   type ActionRejected,
   type HuntNews,
@@ -392,6 +393,7 @@ export class Game {
           this.selfPos.z = view.z;
         }
         this.predictor.area = huntArea(this.world, this.huntState, { team: view.team ?? 0, jailed: view.jailed ?? false });
+        this.predictor.pace = huntPace(this.huntState, { team: view.team ?? 0 });
         this.predictor.held = (view.hide ?? 0) > 0;
         if (this.self) {
           this.predictor.reconcile(view, view.seq);

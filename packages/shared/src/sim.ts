@@ -22,6 +22,7 @@ import {
   hideSpots,
   huntArea,
   huntOn,
+  huntPace,
   stepVehicle,
   stepPlayer,
   throwParams,
@@ -530,10 +531,11 @@ export class GameSim {
     p.budget = Math.min(p.budget + INPUT.budgetPerTick, INPUT.burst);
     let last: PlayerInput | null = null;
     const area = huntArea(this.world, this, p);
+    const pace = huntPace(this, p);
     while (p.budget >= 1 && p.queue.length > 0) {
       last = p.queue.shift()!;
       // Someone hiding stays put until they ask to come out.
-      if (!p.hide) stepPlayer(p.state, last, this.world, DT, area);
+      if (!p.hide) stepPlayer(p.state, last, this.world, DT, area, pace);
       p.lastSeq = last.seq;
       p.yaw = last.yaw;
       p.budget -= 1;

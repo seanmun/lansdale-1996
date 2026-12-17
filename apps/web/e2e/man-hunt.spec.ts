@@ -50,11 +50,13 @@ test("hiding works on your own too: into a trash can and out again", async ({ pa
   await expect(page.getByTestId("prompt")).toContainText("hide in the trash can");
   await page.keyboard.press("KeyQ");
   await expect(page.getByTestId("prompt")).toContainText("Nobody can see you");
-  const inside = await page.evaluate<number>(`${game}.selfPos.x`);
+  // The simulated position, not the drawn one, which takes a moment to slide into the can.
+  const at = () => page.evaluate<number[]>(`[${game}.predictor.state.x, ${game}.predictor.state.z]`);
+  const inside = await at();
   await page.keyboard.down("KeyS");
   await page.waitForTimeout(600);
   await page.keyboard.up("KeyS");
-  expect(Math.abs((await page.evaluate<number>(`${game}.selfPos.x`)) - inside)).toBeLessThan(0.3);
+  expect(await at()).toEqual(inside);
   await page.keyboard.press("KeyQ");
   await expect(page.getByTestId("prompt")).toContainText("hide in the trash can");
 });

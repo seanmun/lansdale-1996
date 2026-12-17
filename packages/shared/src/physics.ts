@@ -48,9 +48,10 @@ function clamp(v: number, lo: number, hi: number): number {
 /**
  * Advance one player by one fixed step. Pure and deterministic: the server runs
  * it as the authority and clients run the identical code to predict. `area` keeps the player
- * inside a rectangle smaller than the world, as man hunt does.
+ * inside a rectangle smaller than the world, as man hunt does, and `pace`
+ * multiplies their speed.
  */
-export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldManifest, dt: number, area: Rect | null = null): void {
+export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldManifest, dt: number, area: Rect | null = null, pace = 1): void {
   let mx = inp.mx;
   let mz = inp.mz;
   const len = Math.hypot(mx, mz);
@@ -58,7 +59,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
     mx /= len;
     mz /= len;
   }
-  const speed = inp.sprint ? PLAYER.runSpeed : PLAYER.walkSpeed;
+  const speed = (inp.sprint ? PLAYER.runSpeed : PLAYER.walkSpeed) * pace;
   const sin = Math.sin(inp.yaw);
   const cos = Math.cos(inp.yaw);
   // forward = (-sin, -cos), right = (cos, -sin)
