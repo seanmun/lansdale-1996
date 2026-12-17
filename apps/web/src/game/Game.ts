@@ -125,8 +125,9 @@ export class Game {
   readonly throwAt = new Map<string, number>();
   /** When each player was last hit by a snowball, for the flinch animation. */
   readonly hitAt = new Map<string, number>();
-  /** Set once the character model has been loaded and drawn. */
+  /** Set once the local player's character model has loaded; or could not, and a stand-in is drawn. */
   modelReady = false;
+  modelFailed = false;
   /** Diagnostics, also read by the end-to-end tests. */
   impactCount = 0;
   lastImpact: ImpactEvent | null = null;

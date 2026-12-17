@@ -23,8 +23,8 @@ test("four browsers share a room, see each other move, and see the same snowball
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(`P${i + 1} pageerror: ${e.message}`));
     page.on("console", (m) => {
-      // The first player probes for the room before creating it; the browser logs that 522 itself.
-      if (m.type() === "error" && !/status of 522/.test(m.text())) errors.push(`P${i + 1} console: ${m.text()}`);
+      // The first player probes for the room before creating it; the browser logs that 404 itself.
+      if (m.type() === "error" && !m.location().url.includes("/matchmake/joinById/")) errors.push(`P${i + 1} console: ${m.text()}`);
     });
     await page.goto(`/?room=${code}&world=test-street&nostage`);
     await expect(page.getByTestId("code")).toHaveValue(code);

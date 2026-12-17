@@ -10,7 +10,7 @@ test("the bank block loads with the character model", async ({ browser }) => {
     const page = await (await browser.newContext()).newPage();
     page.on("pageerror", (e) => errors.push(`${name} pageerror: ${e.message}`));
     page.on("console", (m) => {
-      if (m.type() === "error" && !/status of 522/.test(m.text())) errors.push(`${name} console: ${m.text()}`);
+      if (m.type() === "error" && !m.location().url.includes("/matchmake/joinById/")) errors.push(`${name} console: ${m.text()}`);
     });
     await page.goto(`/?room=${code}&nostage`);
     await page.getByTestId("name").fill(name);

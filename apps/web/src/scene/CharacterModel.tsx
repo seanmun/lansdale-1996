@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { useFrame, useLoader } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { Anim, CHARACTER_SIZE, PLAYER, SNOW, SnowState, sanitizeCharacter } from "@lansdale/shared";
+import { Anim, CHARACTER_SIZE, PLAYER, SNOW, SnowState } from "@lansdale/shared";
 import type { AvatarState } from "./Avatar";
-
-/**
- * The rigged characters (Mixamo skeleton, exported from Meshy). Each player picks one in the lobby.
- * A character file is the model alone: they all share one skeleton, so they all play the one set
- * of clips in animations.glb (see tools/characters/build-animations.mjs).
- */
-export const characterUrl = (id: string) => `/models/${sanitizeCharacter(id)}.glb`;
-const ANIMATIONS_URL = "/models/animations.glb";
+import { ANIMATIONS_URL, characterUrl, useModel } from "./gltf";
 
 /** Oversized-head look from the brief, applied to the head bone at runtime. */
 const HEAD_SCALE = 1.35;
@@ -43,11 +35,12 @@ type Clips = Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: 
 
 /**
  * The shared clips, fitted to one character. The clips were made on a skeleton whose hips stand
- * `madeAt` above the ground; this character's stand at `hips`, so the hips' travel is scaled to
+ * `madeAt` above the ground; this character's (`root`) stand at `hips`, so the hips' travel is scaled to
  * match, and pinned in place: the game moves players, so clips must not.
  */
-function buildClips(source: THREE.AnimationClip[], madeAt: number, hips: number): Clips {
+function buildClips(source: THREE.AnimationClip[], madeAt: number, root: THREE.Object3D): Clips {
   const out: Clips = {};
+  const hips = hipsHeight(root);
   const fit = madeAt > 0 && hips > 0 ? hips / madeAt : 1;
   for (const name of Object.keys(CLIPS) as ActionName[]) {
     const def = CLIPS[name];
@@ -58,6 +51,8 @@ function buildClips(source: THREE.AnimationClip[], madeAt: number, hips: number)
         ? THREE.AnimationUtils.subclip(src, name, def.from, def.to, FPS)
         : src.clone();
     clip.name = name;
+    // Some characters have no finger or toe tips, and the mixer complains about each one it cannot find.
+    clip.tracks = clip.tracks.filter((t) => root.getObjectByName(THREE.PropertyBinding.parseTrackName(t.name).nodeName));
     for (const track of clip.tracks) {
       if (!/Hips\.position$/.test(track.name)) continue;
       const v = track.values;
@@ -102,9 +97,9 @@ interface Props {
 }
 
 export function CharacterModel({ character, state, faded, onReady }: Props) {
-  const gltf = useLoader(GLTFLoader, characterUrl(character));
-  const shared = useLoader(GLTFLoader, ANIMATIONS_URL);
-  const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), hipsHeight(gltf.scene)), [shared, gltf]);
+  const gltf = useModel(characterUrl(character));
+  const shared = useModel(ANIMATIONS_URL);
+  const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene), [shared, gltf]);
 
   const { scene, mixer, actions, ball, scale } = useMemo(() => {
     const scene = cloneSkinned(gltf.scene);

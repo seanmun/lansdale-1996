@@ -77,6 +77,17 @@ describe("joining", () => {
     await expect(Bot.create(URL, "x", "bad code!")).rejects.toThrow();
   });
 
+  it("answers for a missing room with a status that Cloudflare passes through", async () => {
+    const res = await fetch(`http://localhost:${PORT}/matchmake/joinById/NO-SUCH-ROOM`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(res.status).toBe(404);
+    // The client tells "create it" from a real failure by these words.
+    expect(await res.text()).toMatch(/not found/);
+  });
+
   it("cleans up player names", async () => {
     const roomCode = code();
     const host = await Bot.create(URL, "  A very long name indeed\u0007  ", roomCode);

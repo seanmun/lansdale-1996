@@ -45,13 +45,14 @@ function makeLabel(text: string): THREE.CanvasTexture {
 }
 
 /** Falls back to the placeholder body if the character model cannot be loaded. */
-class ModelBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+class ModelBoundary extends Component<{ fallback: ReactNode; onFail: () => void; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   override componentDidCatch(error: unknown) {
     console.warn("[lansdale] character model failed to load; using the placeholder avatar.", error);
+    this.props.onFail();
   }
   override render() {
     return this.state.failed ? this.props.fallback : this.props.children;
@@ -99,9 +100,9 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const placeholder = <PlaceholderBody state={state} slot={entry.slot} faded={!entry.connected} />;
   return (
     <group ref={root}>
-      <ModelBoundary fallback={placeholder}>
+      <ModelBoundary fallback={placeholder} onFail={() => entry.self && (game.modelFailed = true)}>
         <Suspense fallback={placeholder}>
-          <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => (game.modelReady = true)} />
+          <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => entry.self && (game.modelReady = true)} />
         </Suspense>
       </ModelBoundary>
       {!entry.self && (

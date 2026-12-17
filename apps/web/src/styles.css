@@ -674,3 +674,78 @@ kbd {
 .scores strong {
   font-variant-numeric: tabular-nums;
 }
+
+/* Loading screen. The same markup stands in index.html, so it is there before the game's code is.
+   Only transforms move: the browser keeps those going while the page is busy building the scene. */
+.loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  overflow: hidden;
+  text-align: center;
+  color: var(--ink);
+  background: linear-gradient(#aebfd2, #dfe8f1 65%, #f4f8fc);
+}
+.loading h1 {
+  margin: 0 0 6px;
+  font-size: clamp(34px, 8vw, 64px);
+  letter-spacing: 3px;
+}
+.loading h1 span {
+  color: #b5382f;
+}
+.loading-bar {
+  width: min(320px, 80%);
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(22, 32, 58, 0.2);
+}
+.loading-bar > div {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transition: transform 0.4s ease-out;
+}
+.loading-text {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.loading-note {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 14px;
+}
+.stage-note .loading-bar {
+  width: 140px;
+  height: 6px;
+  margin: 8px auto 0;
+}
+.flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: #fff;
+  animation: flake-fall linear infinite;
+}
+@keyframes flake-fall {
+  to {
+    transform: translate(40px, 105vh);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flake {
+    display: none;
+  }
+}
+/* The snow falls behind the words. */
+.loading > :not(.flake) {
+  position: relative;
+}

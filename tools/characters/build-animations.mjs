@@ -12,13 +12,12 @@ import { fileURLToPath } from "node:url";
 const dir = fileURLToPath(new URL("../../apps/web/public/models/", import.meta.url));
 /**
  * Which file each clip comes from. The first file's skeleton is the one the set is made on.
- * The wave and the climb came with the first Tom, whose file has since been replaced by one
- * without clips, so they are carried over from the set itself. To add a clip, export it on any character and list
- * that file here.
+ * The clips came with the first Sean and Tom, whose files have since been replaced by ones without
+ * clips (see shrink.mjs), so they are carried over from the set itself. To add a clip, export it on
+ * any character, uncompressed, and list that file here.
  */
 const SOURCES = [
-  ["sean.glb", ["Running", "Walking", "Female_Crouch_Pick_Throw_Forward", "Hit_Reaction", "run_fast_2_inplace"]],
-  ["animations.glb", ["Big_Wave_Hello", "climbing_up_wall"]],
+  ["animations.glb", ["Running", "Walking", "Female_Crouch_Pick_Throw_Forward", "Hit_Reaction", "run_fast_2_inplace", "Big_Wave_Hello", "climbing_up_wall"]],
 ];
 const HIPS = /Hips$/;
 

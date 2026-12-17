@@ -8,6 +8,17 @@ export function serverUrl(): string {
   return `${secure ? "wss" : "ws"}://${location.hostname}:2567`;
 }
 
+/**
+ * The free server sleeps when nobody is playing and takes up to a minute to wake. Knocking as soon
+ * as the lobby opens gets that going while the player is still picking a character.
+ */
+export function wakeServer(): void {
+  if (!import.meta.env.VITE_SERVER_URL) return; // a local server is always awake
+  fetch(serverUrl().replace(/^ws/, "http"), { mode: "no-cors", cache: "no-store" }).catch(() => {
+    // Joining a room will say so if it really cannot be reached.
+  });
+}
+
 interface MatchError {
   code?: number;
   message?: string;

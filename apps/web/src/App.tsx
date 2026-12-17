@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CHARACTERS } from "@lansdale/shared";
 import { sfx } from "./game/audio";
 import { Game } from "./game/Game";
-import { describeJoinError, joinRoom } from "./net/connect";
+import { painted } from "./game/loading";
+import { describeJoinError, joinRoom, wakeServer } from "./net/connect";
 import { SoloRoom } from "./net/solo";
 import { GameCanvas } from "./scene/GameCanvas";
 import { Hud } from "./ui/Hud";
+import { LoadingScreen, type LoadingStep } from "./ui/LoadingScreen";
 import { Lobby } from "./ui/Lobby";
 
 declare global {
@@ -25,7 +27,9 @@ function setRoomInUrl(code: string | null) {
 
 export function App() {
   const [game, setGame] = useState<Game | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** What the loading screen is waiting on, or null when there is nothing to wait for. */
+  const [loading, setLoading] = useState<{ step: LoadingStep; character: string } | null>(null);
+  const shown = useCallback(() => setLoading(null), []);
   const [error, setError] = useState("");
   const current = useRef<Game | null>(null);
   const initialCode = useRef(new URLSearchParams(location.search).get("room"));
@@ -35,6 +39,7 @@ export function App() {
     current.current = null;
     delete window.__lansdale;
     setGame(null);
+    setLoading(null);
     setError(message);
   }, []);
 
@@ -42,11 +47,12 @@ export function App() {
     // `code` is a room code, null for a new room, or undefined to play alone in the browser.
     async (name: string, character: string, code: string | null | undefined) => {
       sfx.resume(); // browsers only allow audio to start from a user gesture
-      setBusy(true);
+      const solo = code === undefined;
+      setLoading({ step: solo ? "world" : "room", character });
       setError("");
       try {
         const world = new URLSearchParams(location.search).get("world");
-        const solo = code === undefined;
+        await painted();
         const room = solo ? new SoloRoom(name, world, character) : await joinRoom(name, character, code, world);
         const next = new Game(room as unknown as ConstructorParameters<typeof Game>[0]);
         next.onClosed = (message) => leave(message);
@@ -57,11 +63,12 @@ export function App() {
           initialCode.current = room.roomId;
           setRoomInUrl(room.roomId);
         }
-        setGame(next);
+        setLoading({ step: "world", character });
+        await painted(); // building the scene holds the browser up, so get the new text on screen first
+        if (current.current === next) setGame(next); // unless the room closed meanwhile
       } catch (e) {
+        setLoading(null);
         setError(describeJoinError(e));
-      } finally {
-        setBusy(false);
       }
     },
     [leave],
@@ -79,6 +86,10 @@ export function App() {
     void join(who.name, who.id, undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [join, wantsLobby]);
+
+  useEffect(() => {
+    if (wantsLobby) wakeServer();
+  }, [wantsLobby]);
 
   // The solo game starts without a click, and browsers only start audio from one.
   useEffect(() => {
@@ -98,12 +109,22 @@ export function App() {
     return () => window.removeEventListener("pagehide", onHide);
   }, []);
 
-  if (!game && !wantsLobby && !error) return <div className="lobby" />;
-  if (!game) return <Lobby initialCode={initialCode.current} busy={busy} error={error} onJoin={join} />;
+  const cover = loading && <LoadingScreen step={loading.step} character={loading.character} />;
+  // ?solo has nothing to show before the loading screen comes up.
+  if (!game && !wantsLobby && !error) return cover ?? <div className="lobby" />;
+  if (!game) {
+    return (
+      <>
+        <Lobby initialCode={initialCode.current} busy={loading !== null} error={error} onJoin={join} />
+        {cover}
+      </>
+    );
+  }
   return (
     <div className="game">
-      <GameCanvas game={game} />
+      <GameCanvas game={game} onShown={shown} />
       <Hud game={game} onLeave={() => leave()} />
+      {cover}
     </div>
   );
 }

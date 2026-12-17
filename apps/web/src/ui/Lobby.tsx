@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CHARACTERS, MAX_PLAYERS, isValidRoomCode, sanitizeCharacter, sanitizeName } from "@lansdale/shared";
+import { useLoading } from "../game/loading";
+import { characterUrl } from "../scene/gltf";
 import { CharacterStage } from "./CharacterStage";
 
 interface Props {
@@ -33,6 +35,7 @@ export function Lobby({ initialCode, busy, error, onJoin }: Props) {
   const [character, setCharacter] = useState(() => sanitizeCharacter(remembered(CHARACTER_KEY)));
   /** The character whose model has finished loading, so the stage can say when it is still on its way. */
   const [shown, setShown] = useState("");
+  const arrived = useLoading((s) => s.files[characterUrl(character)] ?? 0);
   const [code, setCode] = useState(initialCode ?? "");
   // ?nostage leaves out the 3D preview: the tests that open four browsers at once do not need four of them.
   const [showStage] = useState(() => !new URLSearchParams(location.search).has("nostage"));
@@ -75,7 +78,14 @@ export function Lobby({ initialCode, busy, error, onJoin }: Props) {
         <section className="picker" aria-label="Choose your character">
           <div className="stage">
             {showStage && <CharacterStage character={character} onReady={setShown} />}
-            {showStage && shown !== character && <p className="stage-note">Loading {current.name}...</p>}
+            {showStage && shown !== character && (
+              <div className="stage-note">
+                Loading {current.name}...
+                <div className="loading-bar">
+                  <div style={{ transform: `scaleX(${arrived})` }} />
+                </div>
+              </div>
+            )}
           </div>
           <div className="picker-row">
             <button type="button" className="arrow" onClick={() => turn(-1)} aria-label="Previous character" data-testid="character-prev">

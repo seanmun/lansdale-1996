@@ -100,7 +100,18 @@ function Avatars({ game }: { game: Game }) {
   );
 }
 
-export function GameCanvas({ game }: { game: Game }) {
+/** Calls `onShown` once the finished scene, with the player's own character in it, has been on screen. */
+function Shown({ game, onShown }: { game: Game; onShown: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    if (!game.modelReady && !game.modelFailed) return;
+    // The first frame with everything in it is the slow one; by the third it has been drawn.
+    if (++frames.current === 3) onShown();
+  });
+  return null;
+}
+
+export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void }) {
   return (
     <Canvas shadows flat dpr={[1, 1.75]} camera={{ fov: 62, near: 0.1, far: 320 }}>
       <DayNight game={game} />
@@ -117,6 +128,7 @@ export function GameCanvas({ game }: { game: Game }) {
       <Shards game={game} />
       <AimArc game={game} />
       <Snowfall />
+      <Shown game={game} onShown={onShown} />
     </Canvas>
   );
 }
