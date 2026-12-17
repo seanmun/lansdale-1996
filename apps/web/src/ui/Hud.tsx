@@ -4,6 +4,7 @@ import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
 import { MiniMap } from "./MiniMap";
+import { usePanel } from "./usePanel";
 import { TouchControls, isTouch } from "./Touch";
 import { clockLabel } from "../game/sun";
 import { currentSkyDate } from "../scene/Sky";
@@ -116,8 +117,22 @@ function Prompt({ game }: { game: Game }) {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
+function StartFight({ game, label }: { game: Game; label: string }) {
+  const enough = useHud((s) => s.roster.length >= FIGHT.minPlayers);
+  return (
+    <button
+      data-testid="start-fight"
+      disabled={!enough}
+      title={enough ? `Free-for-all, ${FIGHT.roundTicks / 1800} minutes, one point per hit` : "Needs at least two players in the room"}
+      onClick={() => game.startFight()}
+    >
+      {label}
+    </button>
+  );
+}
+
 /** The snowball fight: the countdown, then the clock and scores, then who won. */
-function Fight() {
+function Fight({ game }: { game: Game }) {
   const phase = useHud((s) => s.fightPhase);
   const seconds = useHud((s) => s.fightSeconds);
   const roster = useHud((s) => s.roster);
@@ -157,6 +172,7 @@ function Fight() {
     <div className="fight fight-over panel" data-testid="fight">
       <h2>{headline}</h2>
       {scores}
+      <StartFight game={game} label="Play again" />
     </div>
   );
 }
@@ -240,6 +256,12 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
   useHud((s) => s.bindingsVersion);
   const [copied, setCopied] = useState(false);
   const solo = roomCode === "SOLO";
+  // Open at first in a room, where the invite link is; playing alone there is little in it.
+  const { open: menuOpen, choose: setMenuOpen, setOpen: showMenu } = usePanel("menu", !solo);
+  // A fight needs the whole screen. That is not the player's choice, so it is not remembered.
+  useEffect(() => {
+    if (fightPhase === FightPhase.Countdown) showMenu(false);
+  }, [fightPhase, showMenu]);
 
   const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(roomCode)}`;
   const copy = async () => {
@@ -254,8 +276,16 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
 
   return (
     <div className="hud">
+      {!(solo && isTouch) && !menuOpen && (
+        <button className="corner-icon menu-icon" onClick={() => setMenuOpen(true)} aria-label="Open menu" title="Menu" data-testid="menu-open">
+          &#9776;
+        </button>
+      )}
       {!(solo && isTouch) && (
-      <div className="panel top-left">
+      <div className="panel top-left" hidden={!menuOpen}>
+        <button className="corner-close" onClick={() => setMenuOpen(false)} aria-label="Minimize menu" title="Minimize" data-testid="menu-close">
+          &#8211;
+        </button>
         <div className="title">LANSDALE &rsquo;96 <span className="tag">{game.world.name}</span> <Clock /></div>
 {!solo && (
 <>
@@ -278,16 +308,9 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
         <div className="count">
           {roster.length} / {MAX_PLAYERS} players
         </div>
-        {(fightPhase === FightPhase.Idle || fightPhase === FightPhase.Over) && (
+        {fightPhase === FightPhase.Idle && (
           <div className="row">
-            <button
-              data-testid="start-fight"
-              disabled={roster.length < FIGHT.minPlayers}
-              title={roster.length < FIGHT.minPlayers ? "Needs at least two players in the room" : `Free-for-all, ${FIGHT.roundTicks / 1800} minutes, one point per hit`}
-              onClick={() => game.startFight()}
-            >
-              {fightPhase === FightPhase.Over ? "Play again" : "Start snowball fight"}
-            </button>
+            <StartFight game={game} label="Start snowball fight" />
           </div>
         )}
 </>
@@ -303,7 +326,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
       <MiniMap game={game} />
       <div className="crosshair" />
       <PowerBar game={game} />
-      <Fight />
+      <Fight game={game} />
       {status === "reconnecting" && <div className="banner">Connection lost. Reconnecting...</div>}
       {toast && <div className="toast" data-testid="toast">{toast}</div>}
       {!showHelp && isTouch && <div className="click-hint">Left stick moves. Drag anywhere else to look around.</div>}

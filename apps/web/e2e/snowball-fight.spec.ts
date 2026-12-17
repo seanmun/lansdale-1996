@@ -20,7 +20,13 @@ test("two players start a snowball fight, a hit scores, and both see the scorebo
   const [p1, p2] = pages as [Page, Page];
   await expect(p1.getByTestId("roster").locator("li")).toHaveCount(2);
 
+  // The corner menu shrinks to an icon and comes back, and gets out of the way by itself for a fight.
+  await p1.getByTestId("menu-close").click();
+  await expect(p1.getByTestId("room-code")).toBeHidden();
+  await p1.getByTestId("menu-open").click();
   await p1.getByTestId("start-fight").click();
+  await expect(p1.getByTestId("menu-open")).toBeVisible();
+  await p1.getByTestId("map-close").click();
   // The countdown lasts three seconds, so a slow machine may only catch the clock that follows it.
   for (const page of pages) await expect(page.getByTestId("fight")).toContainText(/Snowball fight in|\d:\d\d/);
   await p2.screenshot({ path: "test-results/fight-countdown.png" });

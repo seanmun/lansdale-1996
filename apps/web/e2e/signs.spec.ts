@@ -22,5 +22,16 @@ test("signs, number plates and the map", async ({ page }) => {
   await page.screenshot({ path: "test-results/signs-map-big.png" });
   await page.keyboard.press("KeyM");
   await expect(page.getByTestId("minimap")).not.toHaveClass(/big/);
+
+  // The map shrinks to an icon. M still opens the large one from there, and goes back to the icon.
+  await page.getByTestId("map-close").click();
+  await expect(page.getByTestId("minimap")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/corner-icons.png" });
+  await page.keyboard.press("KeyM");
+  await expect(page.getByTestId("minimap")).toHaveClass(/big/);
+  await page.keyboard.press("KeyM");
+  await expect(page.getByTestId("map-open")).toBeVisible();
+  await page.getByTestId("map-open").click();
+  await expect(page.getByTestId("minimap")).toBeVisible();
   expect(errors).toEqual([]);
 });

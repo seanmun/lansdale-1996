@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { boxesIn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
+import { usePanel } from "./usePanel";
 
 /** Meters across the small map, and across the big one. */
 const SMALL_SPAN = 240;
@@ -9,11 +10,13 @@ const BIG_SPAN = 520;
 /**
  * A map of the streets around the player, up Broad St at the top like
  * docs/neighborhood-map.svg. Click it or press M for a large one with street
- * names and building numbers.
+ * names and building numbers. It shrinks to an icon; M works from there too.
  */
 export function MiniMap({ game }: { game: Game }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [big, setBig] = useState(false);
+  const { open, choose } = usePanel("map", true);
+  const shown = open || big;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -133,18 +136,32 @@ export function MiniMap({ game }: { game: Game }) {
     draw();
     const id = setInterval(draw, 150);
     return () => clearInterval(id);
-  }, [game, big]);
+  }, [game, big, shown]);
 
+  if (!shown) {
+    return (
+      <button className="corner-icon map-icon" onClick={() => choose(true)} aria-label="Open map" title="Map" data-testid="map-open">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" />
+        </svg>
+      </button>
+    );
+  }
   return (
-    <canvas
-      ref={canvas}
-      className={big ? "minimap big" : "minimap"}
-      data-testid="minimap"
-      onClick={() => setBig((b) => !b)}
-      onTouchEnd={(e) => {
-        e.preventDefault();
-        setBig((b) => !b);
-      }}
-    />
+    <div className={big ? "minimap big" : "minimap"} data-testid="minimap">
+      <canvas
+        ref={canvas}
+        onClick={() => setBig((b) => !b)}
+        onTouchEnd={(e) => {
+          e.preventDefault();
+          setBig((b) => !b);
+        }}
+      />
+      {!big && (
+        <button className="corner-close" onClick={() => choose(false)} aria-label="Minimize map" title="Minimize" data-testid="map-close">
+          &#8211;
+        </button>
+      )}
+    </div>
   );
 }

@@ -332,10 +332,41 @@ kbd {
 .hud button {
   pointer-events: auto;
 }
-.top-left {
+.top-left,
+.menu-icon {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+}
+/* What the menu and the map shrink to, and the button that shrinks them. */
+.hud .corner-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 19px;
+  line-height: 1;
+  border-radius: 10px;
+  background: var(--panel);
+}
+.top-left[hidden] {
+  display: none;
+}
+.hud .corner-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+.top-left .title {
+  padding-right: 30px;
+}
+.top-left {
   width: 250px;
   padding: 12px 14px;
   display: flex;
@@ -592,6 +623,21 @@ kbd {
   cursor: pointer;
   touch-action: none;
 }
+.minimap canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+.hud .minimap .corner-close {
+  top: 4px;
+  right: 4px;
+  background: var(--panel);
+}
+.map-icon {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 34px);
+  right: max(12px, env(safe-area-inset-right));
+}
 .minimap.big {
   top: 50%;
   right: 50%;
@@ -623,6 +669,9 @@ kbd {
   min-width: 0;
   padding: 6px 10px;
 }
+.map-icon ~ .fight-live {
+  top: calc(max(10px, env(safe-area-inset-top)) + 34px + 50px);
+}
 .fight .clock {
   font-size: 22px;
   font-weight: 800;
@@ -644,6 +693,9 @@ kbd {
   top: 24%;
   min-width: 240px;
   padding: 16px 22px;
+}
+.fight-over button {
+  margin-top: 14px;
 }
 .fight-over h2 {
   margin: 0 0 10px;
