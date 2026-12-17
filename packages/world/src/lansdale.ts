@@ -89,12 +89,11 @@ const roads: RoadRect[] = town.roads.map(([minX, maxX, minZ, maxZ, name]) => ({ 
 const alleys: PavedRect[] = town.alleys.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ, color: "#77736c" }));
 
 // Man hunt starts in the back yard of 27 Fairview Ave, where it always did. The yard runs from the
-// back wall, between two board fences, to the gate on the alley. The jail is the end by the house,
-// far enough in from the fences that nobody can reach a prisoner over one.
+// back wall, between two board fences, to the gate on the alley. Once the hunt is on,
+// the same yard is the jail.
 const hunt: HuntGround = {
   home: "27 Fairview Ave",
   yard: rect([76.9, 95.7, 54.8, 59.4]),
-  jail: rect([77.4, 81.6, 55.5, 58.7]),
   starts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ x: 83 + (i % 5) * 1.7, z: i < 5 ? 56.2 : 58, yaw: -Math.PI / 2 })),
   // Out to the far kerb of each street around it.
   area: rect([-5.1, 165.2, -33.2, 450.7]),

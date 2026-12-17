@@ -107,13 +107,13 @@ export const GameState = schema(
     teams: t.boolean(),
     redScore: t.uint16(),
     blueScore: t.uint16(),
-    /** Whether the game is a man hunt, which team is seeking, and each team's ticks and catches as seekers. */
+    /** Whether the game is a man hunt, which team is seeking, and each team's ticks as seekers and points as hiders. */
     hunt: t.boolean(),
     seekers: t.uint8(),
     redTicks: t.uint16(),
     blueTicks: t.uint16(),
-    redCaught: t.uint8(),
-    blueCaught: t.uint8(),
+    redPoints: t.uint16(),
+    bluePoints: t.uint16(),
   },
   "GameState",
 );

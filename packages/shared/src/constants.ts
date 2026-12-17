@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 
@@ -165,8 +165,9 @@ export const FIGHT = {
 } as const;
 /**
  * Man hunt: one team counts in the back yard while the other hides, then goes after them. The
- * caught wait in jail until a free teammate touches one of them. Then the teams swap, and whoever
- * caught everyone faster wins.
+ * caught are kept in that yard until a free teammate gets in and touches one of them. The hiders
+ * score for everyone still free when time runs out, so it pays to go back for the others. Then the
+ * teams swap.
  */
 export const HUNT = {
   minPlayers: 2,
@@ -174,6 +175,8 @@ export const HUNT = {
   countTicks: 3600,
   /** A hunt nobody has finished is stopped here (10 min). */
   roundTicks: 18000,
+  /** What the hiding team scores for each of them still free at that point. */
+  pointsPerFree: 100,
   /** The time stays up this long before the teams swap (10 s). */
   flipTicks: 300,
   resultsTicks: 900,

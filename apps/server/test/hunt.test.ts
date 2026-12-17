@@ -106,7 +106,7 @@ describe("man hunt", () => {
     for (let i = 1; i <= 120; i++) {
       sim.queueInput(hiders[0].id, input(i, { mz: 1, yaw: i / 20, sprint: true, jump: true }));
       sim.step();
-      expect(inRect(ground.jail, hiders[0].state.x, hiders[0].state.z)).toBe(true);
+      expect(inRect(ground.yard, hiders[0].state.x, hiders[0].state.z)).toBe(true);
     }
     expect(sim.phase).toBe(FightPhase.Playing);
   });
@@ -136,7 +136,7 @@ describe("man hunt", () => {
     }
     expect(hiders.map((h) => h.jailed)).toEqual([true, true, false]);
     sim.takeNews();
-    beside(hiders[2]!, hiders[1]!);
+    Object.assign(hiders[2]!.state, { x: hiders[1]!.state.x + 0.8, z: hiders[1]!.state.z });
     sim.step();
     expect(hiders.map((h) => h.jailed)).toEqual([false, false, false]);
     expect(sim.takeNews()).toEqual([{ kind: "free", by: hiders[2]!.id, count: 2 }]);
@@ -159,7 +159,7 @@ describe("man hunt", () => {
     expect(sim.phase).toBe(FightPhase.Flip);
     expect(sim.huntTicks[first]).toBeGreaterThanOrEqual(300);
     expect(sim.huntTicks[first]).toBeLessThan(303);
-    expect(sim.huntCaught[first]).toBe(2);
+    expect(sim.huntPoints).toEqual([0, 0]);
     expect(hiders.some((h) => h.jailed)).toBe(false);
 
     steps(sim, HUNT.flipTicks);
@@ -170,23 +170,69 @@ describe("man hunt", () => {
     steps(sim, 100);
     catchAll(hiders, seekers);
     expect(sim.phase).toBe(FightPhase.Over);
-    expect(huntWinner(sim.huntTicks, sim.huntCaught)).toBe(1 - first);
+    expect(huntWinner(sim.huntPoints, sim.huntTicks)).toBe(1 - first);
     steps(sim, HUNT.resultsTicks);
     expect(sim.phase).toBe(FightPhase.Idle);
     expect(sim.requestStartFight("a")).toBeNull();
     expect(sim.hunt).toBe(false);
   });
 
-  it("stops a hunt nobody finishes, and decides it by how many were caught", () => {
+  it("scores the hiders 100 for each one still free when time runs out", () => {
     const { sim, seekers, hiders } = hunting();
+    const hid = 1 - sim.seekers;
     beside(seekers[0], hiders[0]);
     steps(sim, HUNT.roundTicks);
     expect(sim.phase).toBe(FightPhase.Flip);
     expect(sim.huntTicks[sim.seekers]).toBe(HUNT.roundTicks);
-    expect(sim.huntCaught[sim.seekers]).toBe(1);
-    expect(huntWinner([18000, 18000], [1, 2])).toBe(1);
-    expect(huntWinner([18000, 9000], [3, 1])).toBe(1);
-    expect(huntWinner([18000, 18000], [1, 1])).toBe(-1);
+    expect(sim.huntPoints[hid]).toBe(100);
+    expect(sim.huntPoints[1 - hid]).toBe(0);
+    // The other way round, both stay free, and that wins it.
+    steps(sim, HUNT.flipTicks + HUNT.countTicks);
+    [...hiders, ...seekers].forEach((p, i) => Object.assign(p.state, { x: -40 + i * 6, z: 20 }));
+    steps(sim, HUNT.roundTicks);
+    expect(sim.phase).toBe(FightPhase.Over);
+    expect(sim.huntPoints[1 - hid]).toBe(200);
+    expect(huntWinner(sim.huntPoints, sim.huntTicks)).toBe(1 - hid);
+  });
+
+  it("goes to points first, then to the faster catch", () => {
+    expect(huntWinner([100, 200], [5000, 18000])).toBe(1);
+    expect(huntWinner([0, 0], [9000, 5000])).toBe(1);
+    expect(huntWinner([100, 100], [18000, 18000])).toBe(-1);
+  });
+
+  it("makes a rescuer get into the yard: reaching over the fence at 27 Fairview frees nobody", () => {
+    const sim = new GameSim(lansdale);
+    for (const id of ["a", "b", "c", "d"]) sim.addPlayer(id, id);
+    sim.requestStartHunt("a");
+    steps(sim, HUNT.countTicks);
+    const { yard } = lansdale.hunt!;
+    const [prisoner, rescuer] = [...sim.players.values()].filter((p) => p.team !== sim.seekers);
+    for (const p of sim.players.values()) Object.assign(p.state, { x: 100, z: 150 + p.slot * 3 });
+    prisoner!.jailed = true;
+    Object.assign(prisoner!.state, { x: 88, z: yard.minZ + 0.4 });
+    Object.assign(rescuer!.state, { x: 88, z: yard.minZ - 0.7 });
+    steps(sim, 5);
+    expect(rescuer!.state.z - prisoner!.state.z).toBeGreaterThan(-HUNT.reach);
+    expect(prisoner!.jailed).toBe(true);
+    Object.assign(rescuer!.state, { x: 88, z: yard.minZ + 0.6 });
+    sim.step();
+    expect(prisoner!.jailed).toBe(false);
+  });
+
+  it("keeps everyone in if a guard tags the rescuer first", () => {
+    const { sim, seekers, hiders } = hunting();
+    beside(seekers[0], hiders[0]);
+    sim.step();
+    expect(hiders[0].jailed).toBe(true);
+    // In the yard with a guard in reach at the same moment: the guard wins, and that ends the round.
+    steps(sim, HUNT.tagCooldownTicks);
+    Object.assign(hiders[0].state, { x: -15, z: -24 });
+    Object.assign(hiders[1].state, { x: -14.2, z: -24 });
+    Object.assign(seekers[1].state, { x: -13.4, z: -24 });
+    sim.step();
+    expect(sim.takeNews().map((n) => n.kind)).not.toContain("free");
+    expect(sim.phase).toBe(FightPhase.Flip);
   });
 
   it("is called off when a whole team leaves, and nobody is left in jail", () => {

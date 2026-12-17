@@ -208,7 +208,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     state.hunt = sim.hunt;
     state.seekers = sim.seekers;
     [state.redTicks, state.blueTicks] = sim.huntTicks as [number, number];
-    [state.redCaught, state.blueCaught] = sim.huntCaught as [number, number];
+    [state.redPoints, state.bluePoints] = sim.huntPoints as [number, number];
 
     for (const p of sim.players.values()) {
       const ps = state.players.get(p.id);

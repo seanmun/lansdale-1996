@@ -23,6 +23,7 @@ import {
   huntArea,
   huntOn,
   huntPace,
+  inRect,
   stepVehicle,
   stepPlayer,
   throwParams,
@@ -112,10 +113,12 @@ export class GameSim {
   readonly teamScores = [0, 0];
   /** Whether the current game, or the last one, is a man hunt rather than a snowball fight. */
   hunt = false;
-  /** The team that is seeking, and for each team the ticks it took and how many it caught (0 until it has sought). */
+  /**
+   * The team that is seeking, and for each team the ticks it took to
+   * catch everyone (0 until it has sought) and the points it scored by staying free. */
   seekers = 0;
   readonly huntTicks = [0, 0];
-  readonly huntCaught = [0, 0];
+  readonly huntPoints = [0, 0];
   private huntRound = 0;
   /** What has happened in the hunt since the room last asked. */
   private news: HuntNews[] = [];
@@ -283,7 +286,7 @@ export class GameSim {
     this.hunt = true;
     this.teams = true;
     this.huntTicks.fill(0);
-    this.huntCaught.fill(0);
+    this.huntPoints.fill(0);
     this.huntRound = 1;
     this.startCount(this.tick % 2);
     return null;
@@ -369,12 +372,11 @@ export class GameSim {
   }
 
   private jail(p: SimPlayer, by: SimPlayer, kind: "tag" | "found"): void {
-    const r = this.world.hunt!.jail;
+    const cell = this.world.hunt!.starts[p.slot]!;
     p.hide = 0;
     p.jailed = true;
     p.snow = SnowState.None;
-    // Spread out, so that the caught do not stand inside each other.
-    this.put(p, r.minX + ((r.maxX - r.minX) * ((p.slot % 5) + 1)) / 6, 0, r.minZ + ((r.maxZ - r.minZ) * (p.slot < 5 ? 1 : 2)) / 3);
+    this.put(p, cell.x, 0, cell.z);
     this.news.push({ kind, by: by.id, target: p.id });
   }
 
@@ -391,9 +393,9 @@ export class GameSim {
       const hiders = this.onTeam(1 - this.seekers);
       const caught = hiders.filter((p) => p.jailed).length;
       if (caught < hiders.length && this.tick < this.phaseEndTick) return;
-      // Stamp the time, let everyone go, and swap sides or show who won.
+      // Stamp the time, score whoever is still free, let everyone go, and swap sides or show who won.
       this.huntTicks[this.seekers] = HUNT.roundTicks - Math.max(0, this.phaseEndTick - this.tick);
-      this.huntCaught[this.seekers] = caught;
+      this.huntPoints[1 - this.seekers] = (hiders.length - caught) * HUNT.pointsPerFree;
       for (const p of hiders) p.jailed = false;
       this.phase = this.huntRound === 1 ? FightPhase.Flip : FightPhase.Over;
       this.phaseEndTick = this.tick + (this.huntRound === 1 ? HUNT.flipTicks : HUNT.resultsTicks);
@@ -412,7 +414,10 @@ export class GameSim {
     }
   }
 
-  /** Seekers tag anyone in the open they can touch; then a hider who can touch a prisoner frees them all. */
+  /**
+   * Seekers tag anyone in the open they can touch. Then a hider who has got into the yard, and can touch a
+   * prisoner, frees them all. In that order: a guard who is there first wins. Reaching over the fence does not count.
+   */
   private tagAndFree(): void {
     const touching = (a: SimPlayer, b: SimPlayer) =>
       Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z) < HUNT.reach && Math.abs(a.state.y - b.state.y) < HUNT.reachUp;
@@ -425,7 +430,8 @@ export class GameSim {
       this.jail(near, s, "tag");
     }
     const caught = hiders.filter((h) => h.jailed);
-    const rescuer = hiders.find((h) => !h.jailed && !h.hide && caught.some((c) => touching(h, c)));
+    const { yard } = this.world.hunt!;
+    const rescuer = hiders.find((h) => !h.jailed && !h.hide && inRect(yard, h.state.x, h.state.z) && caught.some((c) => touching(h, c)));
     if (!rescuer) return;
     for (const c of caught) c.jailed = false;
     this.news.push({ kind: "free", by: rescuer.id, count: caught.length });

@@ -50,11 +50,9 @@ export interface SpawnPoint {
 export interface HuntGround {
   /** Whose back yard it starts in, e.g. "27 Fairview Ave". */
   home: string;
-  /** The yard everyone starts in, and where the seekers count. */
+  /** The yard everyone starts in, where the seekers count, and which is the jail once the hunt is on. */
   yard: Rect;
-  /** The corner of the yard where the caught are kept. */
-  jail: Rect;
-  /** Where each player stands at the start. */
+  /** Where each player stands at the start, and when they are put in jail. */
   starts: SpawnPoint[];
   /** Nobody may leave this while a hunt is on. */
   area: Rect;
@@ -142,15 +140,14 @@ export function validateManifest(m: WorldManifest): string[] {
     }
   }
   if (m.hunt) {
-    const { yard, jail, area, starts } = m.hunt;
+    const { yard, area, starts } = m.hunt;
     if (starts.length < MAX_PLAYERS) errors.push(`man hunt needs at least ${MAX_PLAYERS} starts`);
-    for (const r of [yard, jail]) if (!inRect(area, r.minX, r.minZ) || !inRect(area, r.maxX, r.maxZ)) errors.push("the man hunt yard and jail must be inside its area");
+    if (!inRect(area, yard.minX, yard.minZ) || !inRect(area, yard.maxX, yard.maxZ)) errors.push("the man hunt yard must be inside its area");
     const r = PLAYER.radius;
     for (const [i, s] of starts.entries()) {
       if (!inRect(yard, s.x - r, s.z - r) || !inRect(yard, s.x + r, s.z + r)) errors.push(`man hunt start ${i} is outside the yard`);
       for (const b of m.boxes) if (Math.abs(s.x - b.x) < b.hx + r && Math.abs(s.z - b.z) < b.hz + r) errors.push(`man hunt start ${i} overlaps box ${b.id}`);
     }
-    for (const b of m.boxes) if (b.x + b.hx > jail.minX && b.x - b.hx < jail.maxX && b.z + b.hz > jail.minZ && b.z - b.hz < jail.maxZ) errors.push(`box ${b.id} is in the jail`);
   }
   if (m.carRoute.length < 2) errors.push("car route needs at least 2 waypoints");
   return errors;

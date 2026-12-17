@@ -101,8 +101,8 @@ export interface StateView {
   seekers?: number;
   redTicks?: number;
   blueTicks?: number;
-  redCaught?: number;
-  blueCaught?: number;
+  redPoints?: number;
+  bluePoints?: number;
 }
 
 export interface WallHitView {
@@ -437,11 +437,11 @@ export class Game {
     const hunt = this.huntState.hunt;
     const seekers = this.huntState.seekers;
     const huntTicks = [state.redTicks ?? 0, state.blueTicks ?? 0] as const;
-    const huntCaught = [state.redCaught ?? 0, state.blueCaught ?? 0] as const;
-    const huntKey = `${hunt}:${seekers}:${huntTicks}:${huntCaught}`;
+    const huntPoints = [state.redPoints ?? 0, state.bluePoints ?? 0] as const;
+    const huntKey = `${hunt}:${seekers}:${huntTicks}:${huntPoints}`;
     if (huntKey !== this.huntKey) {
       this.huntKey = huntKey;
-      useHud.getState().set({ hunt, seekers, huntTicks, huntCaught });
+      useHud.getState().set({ hunt, seekers, huntTicks, huntPoints });
     }
     setHuntNight(huntOn(this.huntState));
     if (phase !== this.phase) {

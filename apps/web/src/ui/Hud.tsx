@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FIGHT, FightPhase, HUNT, MAX_PLAYERS, SnowState, TEAMS, boxesIn, huntWinner, type HideKind } from "@lansdale/shared";
+import { FIGHT, FightPhase, HUNT, MAX_PLAYERS, SnowState, TEAMS, TICK_RATE, boxesIn, huntWinner, type HideKind } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud, type RosterEntry } from "../game/store";
@@ -118,7 +118,7 @@ function HidePrompt({ game }: { game: Game }) {
 function Prompt({ game }: { game: Game }) {
   const hide = useHud((s) => s.hiding !== "" || (s.nearSpot !== "" && s.snow === SnowState.None));
   const jailed = useHud((s) => s.roster.find((p) => p.self)?.jailed);
-  if (jailed) return <>You&rsquo;re in jail. If a teammate touches you, everyone gets out.</>;
+  if (jailed) return <>You&rsquo;re in jail. If a teammate gets into the yard and touches you, everyone gets out.</>;
   return hide ? <HidePrompt game={game} /> : <SnowPrompt game={game} />;
 }
 
@@ -183,12 +183,6 @@ function FightButtons({ game }: { game: Game }) {
 /** How many names the scoreboard has room for while a fight is on. */
 const LIVE_ROWS = 5;
 
-/** The time a team took to catch everyone, or how many it caught if it ran out of time. */
-function Stamp({ ticks, caught }: { ticks: number; caught: number }) {
-  if (!ticks) return <strong>&ndash;</strong>;
-  return <strong>{ticks < HUNT.roundTicks ? mmss(Math.floor(ticks / 30)) : `${caught} caught`}</strong>;
-}
-
 /** Man hunt: the count, the hunt against the clock, the time each team set, and who won. */
 function Hunt({ game }: { game: Game }) {
   const phase = useHud((s) => s.fightPhase);
@@ -196,7 +190,7 @@ function Hunt({ game }: { game: Game }) {
   const roster = useHud((s) => s.roster);
   const seekers = useHud((s) => s.seekers);
   const ticks = useHud((s) => s.huntTicks);
-  const caught = useHud((s) => s.huntCaught);
+  const points = useHud((s) => s.huntPoints);
   const me = roster.find((p) => p.self);
   if (!me) return null;
   const seeking = me.team === seekers;
@@ -205,7 +199,8 @@ function Hunt({ game }: { game: Game }) {
     <div className="team-scores" data-testid="hunt-times">
       {TEAMS.map((t, i) => (
         <div key={t.name} style={{ background: t.color }}>
-          {t.name} <Stamp ticks={ticks[i]!} caught={caught[i]!} />
+          {t.name} <strong>{points[i]}</strong>
+          <small>{ticks[i]! < HUNT.roundTicks ? `caught all in ${mmss(Math.floor(ticks[i]! / TICK_RATE))}` : "didn't catch all"}</small>
         </div>
       ))}
     </div>
@@ -222,8 +217,9 @@ function Hunt({ game }: { game: Game }) {
         <div className="count-left">{mmss(seconds)}</div>
         {team}
         <p>
-          The {TEAMS[1 - seekers]!.name} team is hiding. Tag them all to stop the clock, and guard the jail: if one of them touches a
-          prisoner, everyone gets out.
+          The {TEAMS[1 - seekers]!.name} team is hiding. Tag them all before {HUNT.roundTicks / TICK_RATE / 60} minutes are up: they score{" "}
+          {HUNT.pointsPerFree} for each one still free. This yard is the jail, so guard it: if one of them gets in and touches a prisoner,
+          everyone gets out.
         </p>
       </div>
     );
@@ -231,13 +227,22 @@ function Hunt({ game }: { game: Game }) {
   if (phase === FightPhase.Countdown || phase === FightPhase.Playing) {
     const hiders = roster.filter((p) => p.team !== seekers);
     const counting = phase === FightPhase.Countdown;
+    const free = hiders.filter((p) => !p.jailed).length;
+    // In the second round, what the seekers scored when it was their turn to hide.
+    const toBeat = ticks[1 - seekers]! > 0 ? points[seekers]! : 0;
     return (
       <div className={`fight fight-live${counting && seconds <= 10 ? " last" : ""}`} data-testid="fight">
         <div className="hunt-role">{counting ? "Go hide!" : seeking ? "Find them" : "Stay free"}</div>
         <div className="clock">{mmss(counting ? seconds : Math.max(0, HUNT.roundTicks / 30 - seconds))}</div>
         <div className="hunt-count" data-testid="hunt-count">
-          {hiders.filter((p) => p.jailed).length} of {hiders.length} in jail
+          {hiders.length - free} of {hiders.length} in jail
         </div>
+        {!counting && (
+          <div className="hunt-worth" data-testid="hunt-worth">
+            {free} free = {free * HUNT.pointsPerFree} points
+          </div>
+        )}
+        {toBeat > 0 && <div className="hunt-count">{toBeat} to beat</div>}
         <ol className="scores">
           {hiders.slice(0, LIVE_ROWS).map((p) => (
             <li key={p.id} className={p.self ? "me" : ""}>
@@ -256,19 +261,19 @@ function Hunt({ game }: { game: Game }) {
     const all = ticks[seekers]! < HUNT.roundTicks;
     return (
       <div className="fight fight-big" data-testid="fight">
-        {all ? `${name} caught everyone in ${mmss(Math.floor(ticks[seekers]! / 30))}` : `Time's up! ${name} caught ${caught[seekers]}`}
+        {all ? `${name} caught everyone in ${mmss(Math.floor(ticks[seekers]! / TICK_RATE))}` : `Time's up! ${TEAMS[1 - seekers]!.name} scores ${points[1 - seekers]}`}
         <div className="hunt-next">
           Swapping sides in {seconds}. {seeking ? "Your turn to hide!" : "Your turn to seek!"}
         </div>
       </div>
     );
   }
-  const winner = huntWinner(ticks, caught);
+  const winner = huntWinner(points, ticks);
   return (
     <div className="fight fight-over panel" data-testid="fight">
       <h2>{winner < 0 ? "It's a tie" : `${TEAMS[winner]!.name} team wins!`}</h2>
       {times}
-      <p className="hint">Fastest to catch everyone wins. Play again:</p>
+      <p className="hint">{HUNT.pointsPerFree} points for each player still free when time ran out. A tie goes to the faster catch. Play again:</p>
       <FightButtons game={game} />
     </div>
   );

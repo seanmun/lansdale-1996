@@ -79,10 +79,10 @@ export function huntOn(s: HuntView): boolean {
   return s.hunt && (s.phase === FightPhase.Countdown || s.phase === FightPhase.Playing || s.phase === FightPhase.Flip);
 }
 
-/** Where a player is kept: the jail, the yard while they count, or inside the boundary. Null is anywhere. */
+/** Where a player is kept: the yard, if they are in jail or counting, or else inside the boundary. Null is anywhere. */
 export function huntArea(world: WorldManifest, s: HuntView, p: { team: number; jailed: boolean }): Rect | null {
   if (!world.hunt || !huntOn(s)) return null;
-  if (p.jailed) return world.hunt.jail;
+  if (p.jailed) return world.hunt.yard;
   return s.phase === FightPhase.Countdown && p.team === s.seekers ? world.hunt.yard : world.hunt.area;
 }
 
@@ -91,9 +91,9 @@ export function huntPace(s: HuntView, p: { team: number }): number {
   return s.hunt && s.phase === FightPhase.Playing && p.team === s.seekers ? HUNT.seekerPace : 1;
 }
 
-/** Who won, from how long each team took to catch everyone and how many they caught: a team, or -1 for a tie. */
-export function huntWinner(ticks: readonly number[], caught: readonly number[]): number {
+/** Who won: the team with more points from hiding or, level on those, the one that caught everyone faster. -1 for a tie. */
+export function huntWinner(points: readonly number[], ticks: readonly number[]): number {
+  if (points[0] !== points[1]) return points[0]! > points[1]! ? 0 : 1;
   if (ticks[0] !== ticks[1]) return ticks[0]! < ticks[1]! ? 0 : 1;
-  if (caught[0] !== caught[1]) return caught[0]! > caught[1]! ? 0 : 1;
   return -1;
 }

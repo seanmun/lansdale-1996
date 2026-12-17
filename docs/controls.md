@@ -29,8 +29,9 @@ Start it from the menu with at least one player on each team. One team, picked b
 
 1. Everyone starts in the back yard of 27 Fairview Ave. The seekers count for two minutes with a black screen and cannot leave the yard. The others hide, anywhere inside E 5th St, N Broad St, E 6th St and N Line St (outlined in orange on the map). It is always dark.
 2. Seekers are 15% faster than hiders during the hunt. A seeker tags a hider in the open by touching them, one a second at most. Someone in a hiding place has to be found: stand beside it and press Q.
-3. The caught go to the jail, the roped corner of the yard. A free hider who touches any prisoner lets everyone out, and the seekers can go straight after them.
-4. The clock stops when every hider is in jail, or after ten minutes. Then the teams swap. Whoever caught everyone faster wins; if neither did, whoever caught more.
+3. The caught are kept in the back yard, which is the jail. They can move around in it but not leave. A free hider who gets into the yard and touches any prisoner lets everyone out, and the seekers can go straight after them. If a guard tags the rescuer first, they are in jail too. Reaching over the fence does not count.
+4. The round ends when every hider is in jail, or after ten minutes. The hiding team scores 100 points for each of them still free at that point, and nothing if they were all caught. So it pays to break the others out rather than sit tight.
+5. The teams swap. Most points wins; level on points, whoever caught everyone faster.
 
 A snowball knocks a kid out of a tree, and a seeker who has just been hit cannot tag anyone for a second and a half. In a bare tree you can be seen; in a trash can, a bush or an evergreen you cannot. Hiding works outside man hunt as well.
 

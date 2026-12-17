@@ -59,7 +59,7 @@ export interface ImpactEvent {
 export interface HuntNews {
   /**
    * tag: `by` caught `target` in the open. found: `by` pulled `target` out of hiding. empty: `by` looked
-   * somewhere nobody was. free: `by` touched the jail and let `count` out. off: a side has nobody left.
+   * somewhere nobody was. free: `by` touched a prisoner and let `count` out. off: a side has nobody left.
    */
   kind: "tag" | "found" | "empty" | "free" | "off";
   by: string;

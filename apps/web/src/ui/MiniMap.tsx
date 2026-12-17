@@ -118,7 +118,7 @@ export function MiniMap({ game }: { game: Game }) {
 
       // While a man hunt is on: how far you may go, and where the jail is.
       if (world.hunt && huntOn(game.huntState)) {
-        const { area, jail } = world.hunt;
+        const { area, yard: jail } = world.hunt;
         const outline = (r: R) => ctx.strokeRect(Math.min(sx(r.minX, r.minZ), sx(r.maxX, r.maxZ)), Math.min(sy(r.minX, r.minZ), sy(r.maxX, r.maxZ)), Math.abs(sx(r.maxX, r.maxZ) - sx(r.minX, r.minZ)), Math.abs(sy(r.maxX, r.maxZ) - sy(r.minX, r.minZ)));
         ctx.strokeStyle = "#ff7a1a";
         ctx.lineWidth = 3 * dpr;

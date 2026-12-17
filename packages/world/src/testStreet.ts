@@ -63,7 +63,6 @@ export const testStreet: WorldManifest = {
   hunt: {
     home: "House A",
     yard: { minX: -21.5, maxX: -6.5, minZ: -26.5, maxZ: -22.3 },
-    jail: { minX: -10.5, maxX: -7, minZ: -26, maxZ: -23 },
     starts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ x: -20.5 + (i % 5) * 1.7, z: i < 5 ? -25.5 : -23.5, yaw: Math.PI / 2 })),
     area: { minX: -50, maxX: 50, minZ: -31, maxZ: 31 },
     areaName: "the test street",

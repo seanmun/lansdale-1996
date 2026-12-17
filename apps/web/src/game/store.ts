@@ -37,11 +37,11 @@ interface HudState {
   /** Whether it is Red against Blue, and each side's hits, in the order of TEAMS. */
   fightTeams: boolean;
   teamScores: readonly [number, number];
-  /** A man hunt rather than a snowball fight: who is seeking, and each team's ticks and catches as seekers. */
+  /** A man hunt rather than a snowball fight: who is seeking, and each team's ticks as seekers and points as hiders. */
   hunt: boolean;
   seekers: number;
   huntTicks: readonly [number, number];
-  huntCaught: readonly [number, number];
+  huntPoints: readonly [number, number];
   /** What the player is hiding in, and what is close enough to hide in ("" for nothing). */
   hiding: HideKind | "";
   nearSpot: HideKind | "";
@@ -66,7 +66,7 @@ export const useHud = create<HudState>((set) => ({
   hunt: false,
   seekers: 0,
   huntTicks: [0, 0],
-  huntCaught: [0, 0],
+  huntPoints: [0, 0],
   hiding: "",
   nearSpot: "",
   bindingsVersion: 0,
