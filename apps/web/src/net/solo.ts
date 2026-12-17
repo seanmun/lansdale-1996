@@ -1,4 +1,4 @@
-import { DT, GameSim, Msg, parseInput, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
+import { DT, GameSim, Msg, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
 
@@ -21,6 +21,7 @@ function view(p: SimPlayer): PlayerView {
     snow: p.snow,
     seq: p.lastSeq,
     connected: true,
+    team: p.team,
     score: p.score,
     dazedUntil: p.dazedUntil,
   };
@@ -103,7 +104,7 @@ export class SoloRoom {
       const msg = parseThrow(payload);
       if (msg) this.reject("throwSnowball", this.sim.requestThrow(SELF, msg.yaw, msg.pitch, msg.power));
     } else if (type === Msg.StartFight) {
-      this.reject("startFight", this.sim.requestStartFight(SELF));
+      this.reject("startFight", this.sim.requestStartFight(SELF, parseStartFight(payload).teams));
     }
   }
 
@@ -141,6 +142,9 @@ export class SoloRoom {
       wallHits: sim.wallHits,
       phase: sim.phase,
       phaseEndTick: sim.phaseEndTick,
+      teams: sim.teams,
+      redScore: sim.teamScores[0],
+      blueScore: sim.teamScores[1],
     });
   }
 }

@@ -45,7 +45,7 @@ Units are meters and seconds, Y is up, and yaw 0 faces -Z.
 ## Joining, leaving, reconnecting
 
 - A room's id is its invite code. Opening `?room=CODE` joins that room, or creates it if nobody is there, so a link keeps working after everyone has left.
-- Rooms hold four players. A fifth is refused, as is a client with a different `PROTOCOL_VERSION`.
+- Rooms hold ten players (`MAX_PLAYERS`). An eleventh is refused, as is a client with a different `PROTOCOL_VERSION`.
 - A player who leaves on purpose is removed at once. One whose connection drops keeps their seat for 20 seconds, shown as "reconnecting"; the SDK reconnects automatically. After 20 seconds they are removed.
 
 ## Departures from the brief's stack

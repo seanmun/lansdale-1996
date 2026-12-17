@@ -52,6 +52,8 @@ export interface SimPlayer {
   collectX: number;
   collectZ: number;
   nextThrowTick: number;
+  /** Which side they are on in a team fight: an index into TEAMS. */
+  team: number;
   /** Hits landed in the current snowball fight, or the last one. */
   score: number;
   /** Until this tick the player is shaking off a hit: no packing, and no points for hitting them. */
@@ -89,6 +91,10 @@ export class GameSim {
   /** The snowball fight: one of FightPhase, and the tick the current phase ends (0 when idle). */
   phase: number = FightPhase.Idle;
   phaseEndTick = 0;
+  /** Whether the current fight, or the last one, is Red against Blue; and each side's hits. */
+  teams = false;
+  /** Kept apart from the players' scores so a side keeps its points when someone leaves. */
+  readonly teamScores = [0, 0];
   private readonly walls = new Set<string>();
   private nextSnowballId = 1;
   private nextEventId = 1;
@@ -113,6 +119,7 @@ export class GameSim {
     while (used.has(slot)) slot++;
     if (slot >= MAX_PLAYERS) throw new Error("room is full");
     const spawn = this.world.spawns[slot]!;
+    const reds = [...this.players.values()].filter((p) => p.team === 0).length;
     const player: SimPlayer = {
       id,
       name,
@@ -132,6 +139,8 @@ export class GameSim {
       collectX: 0,
       collectZ: 0,
       nextThrowTick: 0,
+      // Newcomers even up the sides.
+      team: reds <= this.players.size - reds ? 0 : 1,
       score: 0,
       dazedUntil: 0,
     };
@@ -197,17 +206,30 @@ export class GameSim {
     return null;
   }
 
-  /** Start a snowball fight: a countdown, then a timed round. Returns null on success or why not. */
-  requestStartFight(id: string): string | null {
+  /** Start a snowball fight: a countdown, then a timed round, for teams or everyone for themselves. Returns null on success or why not. */
+  requestStartFight(id: string, teams = false): string | null {
     if (!this.players.has(id)) return "unknown player";
     if (this.phase === FightPhase.Countdown || this.phase === FightPhase.Playing) return "a snowball fight is already on";
     if (this.players.size < FIGHT.minPlayers) return `it takes ${FIGHT.minPlayers} to have a snowball fight`;
+    const players = [...this.players.values()];
+    if (teams && players.every((p) => p.team === players[0]!.team)) return "both teams need at least one player";
+    this.teams = teams;
+    this.teamScores.fill(0);
     for (const p of this.players.values()) {
       p.score = 0;
       p.dazedUntil = 0;
     }
     this.phase = FightPhase.Countdown;
     this.phaseEndTick = this.tick + FIGHT.countdownTicks;
+    return null;
+  }
+
+  /** Change sides between fights. Returns null on success or why not. */
+  requestSwitchTeam(id: string): string | null {
+    const p = this.players.get(id);
+    if (!p) return "unknown player";
+    if (this.phase === FightPhase.Countdown || this.phase === FightPhase.Playing) return "no changing sides during a fight";
+    p.team = 1 - p.team;
     return null;
   }
 
@@ -225,16 +247,20 @@ export class GameSim {
     }
   }
 
-  /** A snowball from `by` struck `target`. In a fight that scores, unless the target is still dazed from the last one. */
+  /** A snowball from `by` struck `target`. In a fight that scores, unless the target is a teammate or still dazed from the last one. */
   private scoreHit(by: string, target: string): number | undefined {
     if (this.phase !== FightPhase.Playing) return undefined;
     const thrower = this.players.get(by);
     const hit = this.players.get(target);
     if (!hit || this.tick < hit.dazedUntil) return undefined;
+    // Someone who has left has no side any more, so nothing they threw can count for one.
+    if (this.teams && (!thrower || thrower.team === hit.team)) return undefined;
     hit.dazedUntil = this.tick + FIGHT.dazedTicks;
     hit.snow = SnowState.None;
     // The thrower may have left the room while the snowball was in the air.
-    return thrower ? ++thrower.score : undefined;
+    if (!thrower) return undefined;
+    if (this.teams) this.teamScores[thrower.team]!++;
+    return ++thrower.score;
   }
 
   step(): void {

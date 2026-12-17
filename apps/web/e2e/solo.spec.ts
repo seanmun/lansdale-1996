@@ -12,13 +12,12 @@ test("solo: open the page, run, pack a snowball and throw it", async ({ page }) 
 
   const x0 = (await page.evaluate(`${game}.selfPos.x`)) as number;
   await page.keyboard.down("ArrowUp");
-  // A short run east, staying on the unplowed snow. The screenshot is taken during the run
-  // but not waited for, so a slow software renderer does not make the run any longer.
+  // A short run east, staying on the unplowed snow. It ends at a distance, not a time: a slow software
+  // renderer may draw one frame in half a second. The screenshot is not waited for, for the same reason.
   const running = page.screenshot({ path: "test-results/solo-running.png" });
-  await page.waitForTimeout(400);
+  await page.waitForFunction(`${game}.selfPos.x > ${x0 + 0.8}`);
   await page.keyboard.up("ArrowUp");
   await running;
-  expect((await page.evaluate(`${game}.selfPos.x`)) as number).toBeGreaterThan(x0 + 0.8);
 
   await expect(page.getByTestId("prompt")).toContainText("to pack a snowball");
   await page.keyboard.press("KeyE");

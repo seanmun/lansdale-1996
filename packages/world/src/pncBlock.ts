@@ -235,6 +235,13 @@ export const pncBlock: WorldManifest = {
     { x: 9, z: 8.7, yaw: -Math.PI / 2 },
     { x: 10.3, z: 13.6, yaw: -Math.PI / 2 },
     { x: 9, z: 14.7, yaw: -Math.PI / 2 },
+    // The rest of a full room stands a little ahead of them, on the plowed aisle.
+    { x: 15, z: 7, yaw: -Math.PI / 2 },
+    { x: 15, z: 8.6, yaw: -Math.PI / 2 },
+    { x: 15, z: 10.2, yaw: -Math.PI / 2 },
+    { x: 15, z: 11.8, yaw: -Math.PI / 2 },
+    { x: 15, z: 13.4, yaw: -Math.PI / 2 },
+    { x: 15, z: 15, yaw: -Math.PI / 2 },
   ],
   // East on 3rd, south on Broad, west on 4th, U-turn, then back the other way round.
   carRoute: [

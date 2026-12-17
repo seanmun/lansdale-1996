@@ -1,7 +1,7 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 export const ROOM_NAME = "lansdale";
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 10;
 
 /** The kids a player can be. The id names the model file; the first is the default. */
 export const CHARACTERS = [
@@ -164,6 +164,11 @@ export const FIGHT = {
   dazedTicks: 45,
 } as const;
 /** Where a room's snowball fight stands. */
+/** The sides in a team fight. A player's `team` is an index into this. */
+export const TEAMS = [
+  { name: "Red", color: "#d64545" },
+  { name: "Blue", color: "#3b7dd8" },
+] as const;
 export const FightPhase = { Idle: 0, Countdown: 1, Playing: 2, Over: 3 } as const;
 
 export const SnowState = { None: 0, Collecting: 1, Holding: 2 } as const;

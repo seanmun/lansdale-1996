@@ -3,12 +3,13 @@ import { wrapAngle } from "./car";
 import type { PlayerInput } from "./physics";
 import type { ImpactKind } from "./snowball";
 
-/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight. Server -> client: the rest. */
+/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight, SwitchTeam. Server -> client: the rest. */
 export const Msg = {
   Input: "input",
   CollectSnow: "collectSnow",
   ThrowSnowball: "throwSnowball",
   StartFight: "startFight",
+  SwitchTeam: "switchTeam",
   SnowballImpact: "snowballImpact",
   ActionRejected: "actionRejected",
 } as const;
@@ -31,6 +32,11 @@ export interface ThrowMessage {
   power?: number;
 }
 
+export interface StartFightMessage {
+  /** Red against Blue. Everyone for themselves when left out. */
+  teams?: boolean;
+}
+
 export interface ImpactEvent {
   /** Unique per room; clients drop duplicates. */
   eventId: number;
@@ -46,7 +52,7 @@ export interface ImpactEvent {
 }
 
 export interface ActionRejected {
-  action: "collectSnow" | "throwSnowball" | "startFight";
+  action: "collectSnow" | "throwSnowball" | "startFight" | "switchTeam";
   reason: string;
 }
 
@@ -78,6 +84,11 @@ export function parseThrow(raw: unknown): ThrowMessage | null {
   if (pitch < SNOW.minPitch - 1e-3 || pitch > SNOW.maxPitch + 1e-3) return null;
   if (!finite(power) || power < 0 || power > 1) return null;
   return { yaw: wrapAngle(yaw), pitch, power };
+}
+
+/** Anything but a clear request for teams is a free-for-all. */
+export function parseStartFight(raw: unknown): { teams: boolean } {
+  return { teams: isObj(raw) && raw.teams === true };
 }
 
 const ROOM_CODE = /^[A-Za-z0-9_-]{3,24}$/;

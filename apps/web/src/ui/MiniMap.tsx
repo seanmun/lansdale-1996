@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { boxesIn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
+import { isTouch } from "./Touch";
 import { usePanel } from "./usePanel";
 
 /** Meters across the small map, and across the big one. */
@@ -15,7 +16,7 @@ const BIG_SPAN = 520;
 export function MiniMap({ game }: { game: Game }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [big, setBig] = useState(false);
-  const { open, choose } = usePanel("map", true);
+  const { open, choose } = usePanel("map", !isTouch); // a phone has no room to spare;
   const shown = open || big;
 
   useEffect(() => {

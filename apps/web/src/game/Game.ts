@@ -7,6 +7,7 @@ import {
   Msg,
   Predictor,
   SNOW,
+  TEAMS,
   SnowState,
   TICK_RATE,
   INTERP_DELAY_MS,
@@ -14,6 +15,7 @@ import {
   trafficPlan,
   type ActionRejected,
   type ImpactEvent,
+  type StartFightMessage,
   type ThrowMessage,
   type WorldManifest,
 } from "@lansdale/shared";
@@ -41,6 +43,8 @@ export interface PlayerView {
   snow: number;
   seq: number;
   connected: boolean;
+  /** Side in a team fight: an index into TEAMS. */
+  team?: number;
   /** Hits landed in the current snowball fight, or the last one. */
   score?: number;
   dazedUntil?: number;
@@ -78,6 +82,10 @@ export interface StateView {
   /** The snowball fight: one of FightPhase, and the tick the current phase ends. */
   phase?: number;
   phaseEndTick?: number;
+  /** Whether it is Red against Blue, and each side's hits. */
+  teams?: boolean;
+  redScore?: number;
+  blueScore?: number;
 }
 
 export interface WallHitView {
@@ -149,6 +157,7 @@ export class Game {
   private disposed = false;
   private rosterKey = "";
   private fightKey = "";
+  private countedDown = -1;
   private phase: number = FightPhase.Idle;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -162,7 +171,7 @@ export class Game {
     });
     room.onMessage(Msg.SnowballImpact, (ev: ImpactEvent) => this.onImpact(ev));
     room.onMessage(Msg.ActionRejected, (r: ActionRejected) => {
-      if (r.action === "startFight") this.toast(`${r.reason[0]!.toUpperCase()}${r.reason.slice(1)}.`);
+      if (r.action === "startFight" || r.action === "switchTeam") this.toast(`${r.reason[0]!.toUpperCase()}${r.reason.slice(1)}.`);
       if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn or an unplowed street." : `Can't pack snow: ${r.reason}.`);
     });
     room.onDrop(() => {
@@ -180,7 +189,7 @@ export class Game {
     });
 
     this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
-    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0 });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0] });
   }
 
   get selfId(): string {
@@ -225,8 +234,13 @@ export class Game {
   }
 
   /** Ask the room to start a snowball fight. The server decides. */
-  startFight(): void {
-    if (this.connected) this.room.send(Msg.StartFight);
+  startFight(teams: boolean): void {
+    if (this.connected) this.room.send(Msg.StartFight, { teams } satisfies StartFightMessage);
+  }
+
+  /** Ask to change sides. Only between fights. */
+  switchTeam(): void {
+    if (this.connected) this.room.send(Msg.SwitchTeam);
   }
 
   /** Advance the local simulation. Called once per rendered frame. */
@@ -312,6 +326,10 @@ export class Game {
     return id === this.selfId ? "You" : (this.remotes.get(id)?.view.name ?? "Someone");
   }
 
+  private teamOf(id: string): number | undefined {
+    return id === this.selfId ? this.self?.team : this.remotes.get(id)?.view.team;
+  }
+
   private onState(state: StateView): void {
     const now = performance.now();
     if (state.worldId && state.worldId !== this.world.id) this.world = getWorld(state.worldId);
@@ -324,7 +342,7 @@ export class Game {
     const roster: RosterEntry[] = [];
     for (const [id, view] of state.players) {
       const self = id === this.selfId;
-      roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self, score: view.score ?? 0 });
+      roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self, team: view.team ?? 0, score: view.score ?? 0 });
       if (self) {
         if (this.self && this.self.snow !== view.snow && view.snow === SnowState.Collecting) sfx.pack();
         if (!this.predictor) {
@@ -356,7 +374,7 @@ export class Game {
       }
     }
     roster.sort((a, b) => a.slot - b.slot);
-    const key = roster.map((r) => `${r.id}:${r.name}:${r.character}:${r.slot}:${r.connected}:${r.score}`).join("|");
+    const key = roster.map((r) => `${r.id}:${r.name}:${r.character}:${r.slot}:${r.connected}:${r.team}:${r.score}`).join("|");
     if (key !== this.rosterKey) {
       this.rosterKey = key;
       useHud.getState().set({ roster });
@@ -364,14 +382,17 @@ export class Game {
 
     const phase = state.phase ?? FightPhase.Idle;
     const seconds = phase === FightPhase.Idle ? 0 : Math.max(0, Math.ceil(((state.phaseEndTick ?? 0) - state.tick) / TICK_RATE));
-    const fightKey = `${phase}:${seconds}`;
+    const teams = state.teams ?? false;
+    const teamScores = [state.redScore ?? 0, state.blueScore ?? 0] as const;
+    const fightKey = `${phase}:${seconds}:${teams}:${teamScores}`;
     if (fightKey !== this.fightKey) {
       this.fightKey = fightKey;
-      useHud.getState().set({ fightPhase: phase, fightSeconds: seconds });
-      if (phase === FightPhase.Countdown) sfx.pack();
+      useHud.getState().set({ fightPhase: phase, fightSeconds: seconds, fightTeams: teams, teamScores });
+      if (phase === FightPhase.Countdown && seconds !== this.countedDown) sfx.pack();
+      this.countedDown = phase === FightPhase.Countdown ? seconds : -1;
     }
     if (phase !== this.phase) {
-      if (phase === FightPhase.Playing) this.toast("Snowball fight! Go!");
+      if (phase === FightPhase.Playing) this.toast(teams ? `Go, ${TEAMS[this.self?.team ?? 0]!.name} team!` : "Snowball fight! Go!");
       this.phase = phase;
     }
 
@@ -438,7 +459,8 @@ export class Game {
       this.hitAt.set(ev.target, performance.now());
       // In a fight a hit only scores if the target was not still shaking off the last one.
       const fighting = this.phase === FightPhase.Playing;
-      const points = ev.score === undefined ? (fighting ? " No point: too soon." : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
+      const friendly = useHud.getState().fightTeams && this.teamOf(ev.by) === this.teamOf(ev.target);
+      const points = ev.score === undefined ? (fighting ? (friendly ? " Same team: no point." : " No point: too soon.") : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
       if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
       else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!${points}`);
     } else if (ev.kind === "car" && ev.by === this.selfId) {

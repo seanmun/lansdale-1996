@@ -694,11 +694,54 @@ kbd {
   min-width: 240px;
   padding: 16px 22px;
 }
-.fight-over button {
-  margin-top: 14px;
-}
 .fight-over h2 {
   margin: 0 0 10px;
+}
+.fight-over {
+  max-height: 72%;
+  overflow: auto;
+}
+.fight-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.fight-buttons .switch {
+  grid-column: 1 / -1;
+}
+.your-team {
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 17px;
+}
+.team-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 2px 0 6px;
+  font-size: 13px;
+  color: #fff;
+}
+.team-scores > div {
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.team-scores strong {
+  display: block;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.roster .team {
+  float: right;
+  font-size: 12px;
+}
+/* A full room's results, in two columns. */
+.scores.wide {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 18px;
 }
 .scores {
   list-style: none;
@@ -725,6 +768,41 @@ kbd {
 }
 .scores strong {
   font-variant-numeric: tabular-nums;
+}
+
+/* The menu goes over the on-screen controls, and scrolls when a full room makes it taller than the screen. */
+.top-left {
+  z-index: 3;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  touch-action: pan-y;
+}
+/* Messages go above the prompt, which sits near the top on touch screens. */
+@media (pointer: coarse) {
+  .toast {
+    top: 14px;
+    z-index: 2;
+  }
+}
+/* A phone on its side: the scores go beside the map, clear of the Pack button, with only the top three and you. */
+@media (max-height: 480px) {
+  .fight-live {
+    top: calc(max(10px, env(safe-area-inset-top)) + 34px);
+    right: calc(max(12px, env(safe-area-inset-right)) + clamp(120px, 22vmin, 190px) + 8px);
+  }
+  .map-icon ~ .fight-live {
+    top: calc(max(10px, env(safe-area-inset-top)) + 34px);
+    right: calc(max(12px, env(safe-area-inset-right)) + 48px);
+  }
+  .fight-live li:nth-child(n + 4):not(.me) {
+    display: none;
+  }
+  .fight-over {
+    top: 8px;
+    max-height: calc(100% - 16px);
+    padding: 10px 18px;
+    z-index: 4;
+  }
 }
 
 /* Loading screen. The same markup stands in index.html, so it is there before the game's code is.

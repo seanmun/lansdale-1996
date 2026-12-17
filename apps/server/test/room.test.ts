@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Server } from "@colyseus/core";
-import { DT, FightPhase, JoinError, Msg, PLAYER, PROTOCOL_VERSION, SNOW, SnowState } from "@lansdale/shared";
+import { DT, FightPhase, JoinError, MAX_PLAYERS, Msg, PLAYER, PROTOCOL_VERSION, SNOW, SnowState } from "@lansdale/shared";
 import { startServer } from "../src/app";
 import { LansdaleRoom } from "../src/rooms/LansdaleRoom";
 import { Bot, sleep, waitFor } from "./support/bot";
@@ -55,11 +55,11 @@ describe("joining", () => {
     expect([...all[3]!.state.players.values()].map((p) => p.name).sort()).toEqual(["p1", "p2", "p3", "p4"]);
   });
 
-  it("turns away a fifth player", async () => {
-    const all = await party(4);
-    await expect(Bot.join(URL, all[0]!.room.roomId, "p5")).rejects.toThrow();
+  it("holds a full room and turns away one more", async () => {
+    const all = await party(MAX_PLAYERS);
+    await expect(Bot.join(URL, all[0]!.room.roomId, "extra")).rejects.toThrow();
     await sleep(100);
-    expect(all[0]!.state.players.size).toBe(4);
+    expect(all[0]!.state.players.size).toBe(MAX_PLAYERS);
   });
 
   it("rejects a client built against a different protocol version", async () => {
@@ -228,6 +228,22 @@ describe("the snowball fight", () => {
     a!.room.send(Msg.StartFight);
     await waitFor(() => a!.rejections.some((r) => r.action === "startFight"), "the second start to be refused");
     await waitFor(() => (a!.state as any).phase === FightPhase.Playing, "the round to begin", 5000);
+  });
+});
+
+describe("a team fight", () => {
+  it("tells everyone who is on which side, and that it is teams", async () => {
+    const [a, b] = await party(2);
+    const teamOf = (bot: Bot) => (bot.me as any).team;
+    expect([teamOf(a!), teamOf(b!)]).toEqual([0, 1]);
+    a!.room.send(Msg.SwitchTeam);
+    await waitFor(() => teamOf(a!) === 1, "the change of side");
+    a!.room.send(Msg.StartFight, { teams: true });
+    await waitFor(() => a!.rejections.some((r) => /both teams/.test(r.reason)), "the one-sided fight to be refused");
+    b!.room.send(Msg.SwitchTeam);
+    await waitFor(() => teamOf(b!) === 0, "the other change of side");
+    a!.room.send(Msg.StartFight, { teams: true });
+    await waitFor(() => (b!.state as any).phase === FightPhase.Countdown && (b!.state as any).teams === true, "the team countdown");
   });
 });
 

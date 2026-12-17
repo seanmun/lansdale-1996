@@ -1,8 +1,8 @@
 /**
- * Real-time soak: four headless clients play in one room against a real server
+ * Real-time soak: a full room of headless clients plays in one room against a real server
  * over WebSockets. Usage: pnpm soak [seconds]   (default 600 = ten minutes)
  */
-import { SnowState, Msg, isOnSnow } from "@lansdale/shared";
+import { MAX_PLAYERS, SnowState, Msg, isOnSnow } from "@lansdale/shared";
 import { testStreet } from "@lansdale/world";
 import { startServer } from "../src/app";
 import { Bot, sleep, waitFor } from "../test/support/bot";
@@ -13,8 +13,8 @@ const URL = `ws://localhost:${PORT}`;
 
 const server = await startServer({ port: PORT, quiet: true });
 const bots = [await Bot.create(URL, "soak-1", "SOAK")];
-for (let i = 2; i <= 4; i++) bots.push(await Bot.join(URL, "SOAK", `soak-${i}`));
-await waitFor(() => bots.every((b) => b.predictor && b.state.players.size === 4), "all four in the room");
+for (let i = 2; i <= MAX_PLAYERS; i++) bots.push(await Bot.join(URL, "SOAK", `soak-${i}`));
+await waitFor(() => bots.every((b) => b.predictor && b.state.players.size === MAX_PLAYERS), "everyone in the room");
 
 let throws = 0;
 let peakSnowballs = 0;
@@ -38,7 +38,7 @@ for (const [i, bot] of bots.entries()) {
         sprint: Math.random() < 0.5,
       };
     }
-    if (me.snow === SnowState.Holding && tick % 7 === i) {
+    if (me.snow === SnowState.Holding && tick % 11 === i) {
       bot.room.send(Msg.ThrowSnowball, { yaw: Math.random() * 6.28 - 3.14, pitch: Math.random() * 0.9 - 0.2 });
       throws++;
     } else if (me.snow === SnowState.None && tick >= standUntil && me.grounded && isOnSnow(testStreet, me.x, me.z)) {
@@ -94,11 +94,11 @@ console.log(JSON.stringify(report, null, 2));
 const ok =
   crashes.length === 0 &&
   report.clientErrors.length === 0 &&
-  report.playersAtEnd === 4 &&
+  report.playersAtEnd === MAX_PLAYERS &&
   sameForAll &&
   !duplicates &&
   report.snowballsLeftAtEnd === 0 &&
-  report.peakSnowballsInFlight <= 32 &&
+  report.peakSnowballsInFlight <= 8 * MAX_PLAYERS &&
   report.serverTicks > report.expectedTicks * 0.95;
 console.log(ok ? "SOAK PASSED" : "SOAK FAILED");
 

@@ -50,6 +50,12 @@ export const testStreet: WorldManifest = {
     { x: -1, z: 6.5, yaw: 0 },
     { x: 1, z: 6.5, yaw: 0 },
     { x: 3, z: 6.5, yaw: 0 },
+    { x: -5, z: 6.5, yaw: 0 },
+    { x: 5, z: 6.5, yaw: 0 },
+    { x: -7, z: 6.5, yaw: 0 },
+    { x: 7, z: 6.5, yaw: 0 },
+    { x: -9, z: 6.5, yaw: 0 },
+    { x: 9, z: 6.5, yaw: 0 },
   ],
   // Eastbound in the +Z lane, loop around the bulb, westbound in the -Z lane.
   carRoute: [

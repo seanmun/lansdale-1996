@@ -1,3 +1,5 @@
+import { Client } from "@colyseus/sdk";
+import { MAX_PLAYERS, PROTOCOL_VERSION } from "@lansdale/shared";
 import { expect, test, type Page } from "@playwright/test";
 
 /** Shape of the debug handle the client exposes as window.__lansdale. */
@@ -39,12 +41,21 @@ test("four browsers share a room, see each other move, and see the same snowball
     await expect(page.getByTestId("roster").locator("li")).toHaveCount(4);
     for (let i = 0; i < 4; i++) await expect(page.getByTestId("roster")).toContainText(`Kid ${i + 1}`);
   }
-  // A fifth is told the room is full.
+  // Fill the other seats without a browser each; the next player is told the room is full.
+  const client = new Client("ws://localhost:2567");
+  const fillers = [];
+  for (let i = 4; i < MAX_PLAYERS; i++) {
+    const room = await client.joinById(code, { name: `Filler ${i + 1}`, protocolVersion: PROTOCOL_VERSION });
+    room.onMessage("*", () => {});
+    fillers.push(room);
+  }
   const extra = await (await browser.newContext()).newPage();
   await extra.goto(`/?room=${code}&nostage`);
   await extra.getByTestId("join").click();
   await expect(extra.getByTestId("error")).toContainText("full");
   await extra.close();
+  for (const room of fillers) await room.leave();
+  await expect(pages[0]!.getByTestId("roster").locator("li")).toHaveCount(4);
 
   const [p1, p2] = pages as [Page, Page, Page, Page];
   const p1Id = await p1.evaluate<string>(`${game}.selfId`);

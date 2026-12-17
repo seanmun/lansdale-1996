@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { FIGHT, FightPhase, MAX_PLAYERS, SnowState, boxesIn } from "@lansdale/shared";
+import { FIGHT, FightPhase, MAX_PLAYERS, SnowState, TEAMS, boxesIn } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
-import { useHud } from "../game/store";
+import { useHud, type RosterEntry } from "../game/store";
 import { MiniMap } from "./MiniMap";
 import { usePanel } from "./usePanel";
 import { TouchControls, isTouch } from "./Touch";
 import { clockLabel } from "../game/sun";
 import { currentSkyDate } from "../scene/Sky";
 
-const DOTS = ["#d64545", "#3b7dd8", "#3fa35c", "#e39a2d"];
+/** One per player slot. */
+const DOTS = ["#d64545", "#3b7dd8", "#3fa35c", "#e39a2d", "#a05bd6", "#35b7b0", "#e56aa5", "#b7c43a", "#8a6a4f", "#c9d2de"];
+/** A team colour, light enough to read as text on the dark panels. */
+const lighter = (color: string) => `color-mix(in srgb, ${color} 55%, white)`;
 
 function Key({ children }: { children: string }) {
   return <kbd>{children}</kbd>;
@@ -117,62 +120,101 @@ function Prompt({ game }: { game: Game }) {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-function StartFight({ game, label }: { game: Game; label: string }) {
-  const enough = useHud((s) => s.roster.length >= FIGHT.minPlayers);
+/** Starting a fight, either kind, and picking a side for a team one. */
+function FightButtons({ game }: { game: Game }) {
+  const roster = useHud((s) => s.roster);
+  const enough = roster.length >= FIGHT.minPlayers;
+  const other = TEAMS[1 - (roster.find((p) => p.self)?.team ?? 0)]!;
+  const rules = `${FIGHT.roundTicks / 1800} minutes, one point per hit`;
+  const lonely = "Needs at least two players in the room";
   return (
-    <button
-      data-testid="start-fight"
-      disabled={!enough}
-      title={enough ? `Free-for-all, ${FIGHT.roundTicks / 1800} minutes, one point per hit` : "Needs at least two players in the room"}
-      onClick={() => game.startFight()}
-    >
-      {label}
-    </button>
+    <div className="fight-buttons">
+      <button data-testid="start-fight" disabled={!enough} title={enough ? `Everyone for themselves, ${rules}` : lonely} onClick={() => game.startFight(false)}>
+        Free-for-all
+      </button>
+      <button data-testid="start-teams" disabled={!enough} title={enough ? `Two teams, ${rules}` : lonely} onClick={() => game.startFight(true)}>
+        Red vs Blue
+      </button>
+      <button className="switch" data-testid="switch-team" onClick={() => game.switchTeam()}>
+        Switch me to <b style={{ color: lighter(other.color) }}>{other.name}</b>
+      </button>
+    </div>
   );
 }
+
+/** How many names the scoreboard has room for while a fight is on. */
+const LIVE_ROWS = 5;
 
 /** The snowball fight: the countdown, then the clock and scores, then who won. */
 function Fight({ game }: { game: Game }) {
   const phase = useHud((s) => s.fightPhase);
   const seconds = useHud((s) => s.fightSeconds);
   const roster = useHud((s) => s.roster);
+  const teams = useHud((s) => s.fightTeams);
+  const teamScores = useHud((s) => s.teamScores);
   if (phase === FightPhase.Idle) return null;
+  const me = roster.find((p) => p.self);
   if (phase === FightPhase.Countdown) {
     return (
       <div className="fight fight-big" data-testid="fight">
         Snowball fight in <strong>{seconds}</strong>
+        {teams && me && (
+          <div className="your-team" style={{ background: TEAMS[me.team]!.color }} data-testid="your-team">
+            You&rsquo;re on the {TEAMS[me.team]!.name} team
+          </div>
+        )}
       </div>
     );
   }
   const ranked = [...roster].sort((a, b) => b.score - a.score || a.slot - b.slot);
-  const scores = (
-    <ol className="scores" data-testid="scores">
-      {ranked.map((p) => (
+  const list = (players: RosterEntry[]) => (
+    <ol className={players.length > LIVE_ROWS + 1 ? "scores wide" : "scores"} data-testid="scores">
+      {players.map((p) => (
         <li key={p.id} className={p.self ? "me" : ""}>
-          <span className="dot" style={{ background: DOTS[p.slot % DOTS.length] }} />
+          <span className="dot" style={{ background: teams ? TEAMS[p.team]!.color : DOTS[p.slot % DOTS.length] }} />
           <span className="who">{p.name}</span>
           <strong>{p.score}</strong>
         </li>
       ))}
     </ol>
   );
+  const totals = teams && (
+    <div className="team-scores" data-testid="team-scores">
+      {TEAMS.map((t, i) => (
+        <div key={t.name} style={{ background: t.color }}>
+          {t.name} <strong>{teamScores[i]}</strong>
+        </div>
+      ))}
+    </div>
+  );
   if (phase === FightPhase.Playing) {
+    // Only the leaders fit in the corner, and you, wherever you stand.
+    const shown = ranked.filter((p, i) => i < LIVE_ROWS || p.self);
     return (
       <div className={`fight fight-live${seconds <= 10 ? " last" : ""}`} data-testid="fight">
         <div className="clock">{mmss(seconds)}</div>
-        {scores}
+        {totals}
+        {list(shown)}
       </div>
     );
   }
-  const best = ranked[0]?.score ?? 0;
-  const winners = ranked.filter((p) => p.score === best);
-  const headline =
-    best === 0 ? "Nobody landed a hit" : winners.length > 1 ? `Tie: ${winners.map((p) => p.name).join(" and ")}` : winners[0]!.self ? "You win!" : `${winners[0]!.name} wins!`;
+  let headline: string;
+  if (teams) {
+    const [red, blue] = teamScores;
+    headline = red === blue ? (red ? "It's a tie" : "Nobody landed a hit") : `${TEAMS[red > blue ? 0 : 1].name} team wins!`;
+  } else {
+    const best = ranked[0]?.score ?? 0;
+    const winners = ranked.filter((p) => p.score === best);
+    headline =
+      best === 0 ? "Nobody landed a hit" : winners.length > 1 ? `Tie: ${winners.map((p) => p.name).join(" and ")}` : winners[0]!.self ? "You win!" : `${winners[0]!.name} wins!`;
+  }
   return (
     <div className="fight fight-over panel" data-testid="fight">
       <h2>{headline}</h2>
-      {scores}
-      <StartFight game={game} label="Play again" />
+      {totals}
+      {list(ranked)}
+      <p className="hint">Play again:</p>
+      <FightButtons game={game} />
     </div>
   );
 }
@@ -302,6 +344,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
               {p.name}
               {p.self && <span className="you"> (you)</span>}
               {!p.connected && <span className="you"> reconnecting...</span>}
+              <span className="team" style={{ color: lighter(TEAMS[p.team]!.color) }}>{TEAMS[p.team]!.name}</span>
             </li>
           ))}
         </ul>
@@ -309,9 +352,10 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
           {roster.length} / {MAX_PLAYERS} players
         </div>
         {fightPhase === FightPhase.Idle && (
-          <div className="row">
-            <StartFight game={game} label="Start snowball fight" />
-          </div>
+          <>
+            <div className="count">Start a snowball fight:</div>
+            <FightButtons game={game} />
+          </>
         )}
 </>
 )}

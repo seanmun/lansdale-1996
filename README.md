@@ -2,7 +2,7 @@
 
 A browser-based multiplayer snow-day sandbox. The long-term goal is a recreation of a Lansdale, Pennsylvania neighborhood in 1996; the vision and roadmap are in [LANSDALE-96.md](LANSDALE-96.md).
 
-This repository currently contains the **technical MVP (milestones M0-M2)** plus a first pass at the real setting: up to four players who can walk, run, jump, pack snowballs and throw them at each other and at a passing car, with the server as the authority. Avatars from photos, voice chat and mobile controls come later.
+This repository currently contains the **technical MVP (milestones M0-M2)** plus a first pass at the real setting: up to ten players who can walk, run, jump, pack snowballs and throw them at each other and at a passing car, with the server as the authority. Avatars from photos, voice chat and mobile controls come later.
 
 There are two worlds:
 
@@ -74,7 +74,7 @@ Details in [docs/controls.md](docs/controls.md).
 | `pnpm typecheck` | Type-check every package |
 | `pnpm test` | Unit and integration tests (Vitest); starts real servers on ports 2601-2602 |
 | `pnpm e2e` | Four real browsers in one room (Playwright). First run: `pnpm --filter @lansdale/web exec playwright install chromium` |
-| `pnpm soak [seconds]` | Four headless clients play against a real server in real time; default 600 s |
+| `pnpm soak [seconds]` | A full room of headless clients plays against a real server in real time; default 600 s |
 | `pnpm build` | Production build of client (`apps/web/dist`) and server (`apps/server/dist`) |
 | `pnpm start` | Run the built server |
 

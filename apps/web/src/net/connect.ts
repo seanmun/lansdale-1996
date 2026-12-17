@@ -1,5 +1,5 @@
 import { Client, type Room } from "@colyseus/sdk";
-import { JoinError, PROTOCOL_VERSION, ROOM_NAME, type JoinOptions } from "@lansdale/shared";
+import { JoinError, MAX_PLAYERS, PROTOCOL_VERSION, ROOM_NAME, type JoinOptions } from "@lansdale/shared";
 
 export function serverUrl(): string {
   const fromEnv = import.meta.env.VITE_SERVER_URL as string | undefined;
@@ -32,7 +32,7 @@ export function describeJoinError(e: unknown): string {
   if (err?.code === JoinError.BadOptions) {
     return /world/.test(msg) ? "That world does not exist." : "That room code is not valid. Use 3-24 letters, numbers, - or _.";
   }
-  if (/is locked/.test(msg)) return "That room is full (4 players).";
+  if (/is locked/.test(msg)) return `That room is full (${MAX_PLAYERS} players).`;
   if (/not found/.test(msg)) return "That room does not exist any more.";
   if (e instanceof TypeError || /fetch|network|ECONN/i.test(msg)) {
     return `Cannot reach the game server at ${serverUrl()}. Is it running?`;

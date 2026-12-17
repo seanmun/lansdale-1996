@@ -1,10 +1,10 @@
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Anim, SnowState } from "@lansdale/shared";
+import { Anim, FightPhase, SnowState, TEAMS } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
-import type { RosterEntry } from "../game/store";
+import { useHud, type RosterEntry } from "../game/store";
 import { CharacterModel } from "./CharacterModel";
 
 /** What an avatar body needs to know each frame, whichever body is drawn. */
@@ -24,14 +24,14 @@ const HATS = ["#26304f", "#f2c14e", "#8e44ad", "#16a085"];
 const SKIN = ["#f1c9a5", "#e0ac84", "#c68e63", "#8d5a3b"];
 const JEANS = "#2f4368";
 
-function makeLabel(text: string): THREE.CanvasTexture {
+function makeLabel(text: string, background = "rgba(20, 28, 44, 0.72)"): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
   ctx.font = "bold 60px system-ui, sans-serif";
   const w = Math.min(500, ctx.measureText(text).width + 56);
-  ctx.fillStyle = "rgba(20, 28, 44, 0.72)";
+  ctx.fillStyle = background;
   ctx.beginPath();
   ctx.roundRect((512 - w) / 2, 18, w, 92, 30);
   ctx.fill();
@@ -66,7 +66,10 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false });
 
   const labelText = entry.connected ? entry.name : `${entry.name} (reconnecting)`;
-  const label = useMemo(() => makeLabel(labelText), [labelText]);
+  // In a team fight the name tag is in the team's colour, so you know who to throw at.
+  const teamFight = useHud((s) => s.fightTeams && s.fightPhase !== FightPhase.Idle);
+  const tagColor = teamFight ? TEAMS[entry.team]!.color : undefined;
+  const label = useMemo(() => makeLabel(labelText, tagColor), [labelText, tagColor]);
   useEffect(() => () => label.dispose(), [label]);
 
   useFrame(() => {

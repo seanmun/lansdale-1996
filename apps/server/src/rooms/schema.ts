@@ -18,6 +18,8 @@ export const PlayerState = schema(
     /** Last input sequence number the server applied for this player. */
     seq: t.uint32(),
     connected: t.boolean(),
+    /** Side in a team fight: an index into TEAMS. */
+    team: t.uint8(),
     /** Hits landed in the current snowball fight, or the last one. */
     score: t.uint16(),
     /** Shaking off a hit until this tick. */
@@ -97,6 +99,10 @@ export const GameState = schema(
     /** The snowball fight: one of FightPhase, and the tick the current phase ends. */
     phase: t.uint8(),
     phaseEndTick: t.uint32(),
+    /** Whether the fight is Red against Blue, and each side's hits. */
+    teams: t.boolean(),
+    redScore: t.uint16(),
+    blueScore: t.uint16(),
   },
   "GameState",
 );

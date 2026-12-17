@@ -26,12 +26,12 @@ function onLawn(sim: GameSim, id = "a") {
 }
 
 describe("GameSim players", () => {
-  it("assigns distinct slots, reuses freed ones and refuses a fifth player", () => {
+  it("assigns distinct slots, reuses freed ones and refuses one too many", () => {
     const sim = new GameSim(testStreet);
-    const slots = ["a", "b", "c", "d"].map((id) => sim.addPlayer(id, id).slot);
+    const slots = Array.from({ length: MAX_PLAYERS }, (_, i) => `p${i}`).map((id) => sim.addPlayer(id, id).slot);
     expect(new Set(slots).size).toBe(MAX_PLAYERS);
     expect(() => sim.addPlayer("e", "e")).toThrow();
-    sim.removePlayer("b");
+    sim.removePlayer("p1");
     expect(sim.addPlayer("e", "e").slot).toBe(slots[1]);
   });
 
@@ -278,6 +278,55 @@ describe("GameSim snowball fight", () => {
     expect(ev).toMatchObject({ target: "a", by: "b" });
     expect(ev?.score).toBeUndefined();
     expect(b.score).toBe(1);
+  });
+
+  it("splits a room into even teams and lets players change sides between fights", () => {
+    const sim = new GameSim(testStreet);
+    const all = Array.from({ length: MAX_PLAYERS }, (_, i) => sim.addPlayer(`p${i}`, `p${i}`));
+    expect(all.filter((p) => p.team === 0).length).toBe(MAX_PLAYERS / 2);
+    // Whoever joins fills the gap a leaver made.
+    sim.removePlayer("p1");
+    expect(sim.addPlayer("new", "new").team).toBe(all[1]!.team);
+    expect(sim.requestSwitchTeam("p0")).toBeNull();
+    expect(all[0]!.team).toBe(1);
+    sim.requestStartFight("p0", true);
+    expect(sim.requestSwitchTeam("p0")).toMatch(/during a fight/);
+    expect(sim.requestSwitchTeam("nobody")).toBe("unknown player");
+  });
+
+  it("will not start a team fight with everyone on one side", () => {
+    const { sim } = pair();
+    sim.requestSwitchTeam("b");
+    expect(sim.requestStartFight("a", true)).toMatch(/both teams/);
+    expect(sim.phase).toBe(FightPhase.Idle);
+    expect(sim.requestStartFight("a")).toBeNull();
+  });
+
+  it("counts a hit for the thrower's team, and keeps it when they leave", () => {
+    const { sim, b } = pair();
+    expect(sim.requestStartFight("a", true)).toBeNull();
+    steps(sim, FIGHT.countdownTicks);
+    expect(bHitsA(sim)).toMatchObject({ score: 1 });
+    expect(sim.teamScores[b.team]).toBe(1);
+    expect(sim.teamScores[1 - b.team]).toBe(0);
+    sim.removePlayer("b");
+    expect(sim.teamScores[b.team]).toBe(1);
+  });
+
+  it("gives nothing for hitting a teammate, and does not knock their snowball away", () => {
+    const { sim, a, b } = pair();
+    sim.requestSwitchTeam("b");
+    sim.addPlayer("c", "c").state.x = 30;
+    expect(sim.requestStartFight("a", true)).toBeNull();
+    steps(sim, FIGHT.countdownTicks);
+    sim.requestCollect("a");
+    const ev = bHitsA(sim);
+    expect(ev).toMatchObject({ target: "a", by: "b" });
+    expect(ev?.score).toBeUndefined();
+    expect(b.score).toBe(0);
+    expect(sim.teamScores).toEqual([0, 0]);
+    expect(a.snow).toBe(SnowState.Holding);
+    expect(a.dazedUntil).toBe(0);
   });
 
   it("runs a timed round, shows the result, returns to free play and starts again from zero", () => {

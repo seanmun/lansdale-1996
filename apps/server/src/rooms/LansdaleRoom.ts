@@ -8,6 +8,7 @@ import {
   TICK_RATE,
   isValidRoomCode,
   parseInput,
+  parseStartFight,
   parseThrow,
   randomRoomCode,
   sanitizeCharacter,
@@ -86,8 +87,12 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       this.reject(client, "throwSnowball", this.sim.requestThrow(client.sessionId, msg.yaw, msg.pitch, msg.power));
     });
 
-    this.onMessage(Msg.StartFight, (client) => {
-      this.reject(client, "startFight", this.sim.requestStartFight(client.sessionId));
+    this.onMessage(Msg.StartFight, (client, raw: unknown) => {
+      this.reject(client, "startFight", this.sim.requestStartFight(client.sessionId, parseStartFight(raw).teams));
+    });
+
+    this.onMessage(Msg.SwitchTeam, (client) => {
+      this.reject(client, "switchTeam", this.sim.requestSwitchTeam(client.sessionId));
     });
 
     // Unknown message types are counted and ignored rather than crashing or kicking.
@@ -177,6 +182,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     ps.snow = p.snow;
     ps.seq = p.lastSeq;
     ps.connected = p.connected;
+    ps.team = p.team;
     ps.score = p.score;
     ps.dazedUntil = p.dazedUntil;
   }
@@ -186,6 +192,8 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     state.tick = sim.tick;
     state.phase = sim.phase;
     state.phaseEndTick = sim.phaseEndTick;
+    state.teams = sim.teams;
+    [state.redScore, state.blueScore] = sim.teamScores as [number, number];
 
     for (const p of sim.players.values()) {
       const ps = state.players.get(p.id);
