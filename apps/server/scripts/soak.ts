@@ -45,6 +45,7 @@ for (const [i, bot] of bots.entries()) {
       bot.room.send(Msg.CollectSnow);
       standUntil = tick + 30;
     }
+    if (tick % 97 === i) bot.room.send(Msg.Use);
     // Every so often, send something illegal too.
     if (tick % 211 === 0) bot.room.send(Msg.ThrowSnowball, { yaw: "north", pitch: null });
   };

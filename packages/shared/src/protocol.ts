@@ -3,13 +3,17 @@ import { wrapAngle } from "./car";
 import type { PlayerInput } from "./physics";
 import type { ImpactKind } from "./snowball";
 
-/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight, SwitchTeam. Server -> client: the rest. */
+/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight, SwitchTeam, StartHunt, Use. Server -> client: the rest. */
 export const Msg = {
   Input: "input",
   CollectSnow: "collectSnow",
   ThrowSnowball: "throwSnowball",
   StartFight: "startFight",
   SwitchTeam: "switchTeam",
+  StartHunt: "startHunt",
+  /** Get into the hiding place you are next to, get out of it, or (seeking) look in it. */
+  Use: "use",
+  HuntNews: "huntNews",
   SnowballImpact: "snowballImpact",
   ActionRejected: "actionRejected",
 } as const;
@@ -51,8 +55,20 @@ export interface ImpactEvent {
   score?: number;
 }
 
+/** Something everyone in a man hunt should hear about. */
+export interface HuntNews {
+  /**
+   * tag: `by` caught `target` in the open. found: `by` pulled `target` out of hiding. empty: `by` looked
+   * somewhere nobody was. free: `by` touched the jail and let `count` out. off: a side has nobody left.
+   */
+  kind: "tag" | "found" | "empty" | "free" | "off";
+  by: string;
+  target?: string;
+  count?: number;
+}
+
 export interface ActionRejected {
-  action: "collectSnow" | "throwSnowball" | "startFight" | "switchTeam";
+  action: "collectSnow" | "throwSnowball" | "startFight" | "switchTeam" | "startHunt" | "use";
   reason: string;
 }
 

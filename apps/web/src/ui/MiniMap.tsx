@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { boxesIn } from "@lansdale/shared";
+import { boxesIn, huntOn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import { isTouch } from "./Touch";
 import { usePanel } from "./usePanel";
@@ -114,6 +114,25 @@ export function MiniMap({ game }: { game: Game }) {
         ctx.strokeText(r.name, 0, 0);
         ctx.fillText(r.name, 0, 0);
         ctx.restore();
+      }
+
+      // While a man hunt is on: how far you may go, and where the jail is.
+      if (world.hunt && huntOn(game.huntState)) {
+        const { area, jail } = world.hunt;
+        const outline = (r: R) => ctx.strokeRect(Math.min(sx(r.minX, r.minZ), sx(r.maxX, r.maxZ)), Math.min(sy(r.minX, r.minZ), sy(r.maxX, r.maxZ)), Math.abs(sx(r.maxX, r.maxZ) - sx(r.minX, r.minZ)), Math.abs(sy(r.maxX, r.maxZ) - sy(r.minX, r.minZ)));
+        ctx.strokeStyle = "#ff7a1a";
+        ctx.lineWidth = 3 * dpr;
+        outline(area);
+        // Kept on the edge of the map when it is further off than that.
+        const jx = Math.max(16 * dpr, Math.min(el.width - 16 * dpr, sx((jail.minX + jail.maxX) / 2, (jail.minZ + jail.maxZ) / 2)));
+        const jy = Math.max(9 * dpr, Math.min(el.height - 9 * dpr, sy((jail.minX + jail.maxX) / 2, (jail.minZ + jail.maxZ) / 2)));
+        ctx.fillStyle = "#ff7a1a";
+        ctx.beginPath();
+        ctx.roundRect(jx - 15 * dpr, jy - 7 * dpr, 30 * dpr, 14 * dpr, 4 * dpr);
+        ctx.fill();
+        ctx.fillStyle = "#1a1206";
+        ctx.font = `800 ${9 * dpr}px system-ui, sans-serif`;
+        ctx.fillText("JAIL", jx, jy + 0.5 * dpr);
       }
 
       // The player: an arrow pointing where the camera looks.

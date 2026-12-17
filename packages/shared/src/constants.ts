@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 
@@ -163,13 +163,36 @@ export const FIGHT = {
    */
   dazedTicks: 45,
 } as const;
-/** Where a room's snowball fight stands. */
+/**
+ * Man hunt: one team counts in the back yard while the other hides, then goes after them. The
+ * caught wait in jail until a free teammate touches one of them. Then the teams swap, and whoever
+ * caught everyone faster wins.
+ */
+export const HUNT = {
+  minPlayers: 2,
+  /** The seekers count this long (2 min). */
+  countTicks: 3600,
+  /** A hunt nobody has finished is stopped here (10 min). */
+  roundTicks: 18000,
+  /** The time stays up this long before the teams swap (10 s). */
+  flipTicks: 300,
+  resultsTicks: 900,
+  /** A hand reaches this far, to tag someone or to free them (between the middles of two players). */
+  reach: 1.15,
+  /** ...and this far up or down. */
+  reachUp: 1.4,
+  /** One hand, one kid: a seeker waits this long (1 s) between tags, or between places searched. */
+  tagCooldownTicks: 30,
+  /** How close to the side of a hiding place you have to be to get in, or to look in it. */
+  hideReach: 1.1,
+} as const;
 /** The sides in a team fight. A player's `team` is an index into this. */
 export const TEAMS = [
   { name: "Red", color: "#d64545" },
   { name: "Blue", color: "#3b7dd8" },
 ] as const;
-export const FightPhase = { Idle: 0, Countdown: 1, Playing: 2, Over: 3 } as const;
+/** Where a room's game stands, a snowball fight or a man hunt. Flip is a man hunt between its two rounds. */
+export const FightPhase = { Idle: 0, Countdown: 1, Playing: 2, Over: 3, Flip: 4 } as const;
 
 export const SnowState = { None: 0, Collecting: 1, Holding: 2 } as const;
 export const Anim = { Idle: 0, Walk: 1, Run: 2, Air: 3, Climb: 4 } as const;

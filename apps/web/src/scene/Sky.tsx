@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Game } from "../game/Game";
-import { parseClock, skyDate, sunVector } from "../game/sun";
+import { huntMinutes, parseClock, skyDate, sunVector } from "../game/sun";
 
 /** Shared with anything that reacts to the time of day (street lamps, windows). */
 export const daylight = {
@@ -12,9 +12,9 @@ export const daylight = {
   elevation: 45,
 };
 
-/** ?time=21:30 (Eastern) pins the sky to a time of day; otherwise it follows the real clock. */
+/** ?time=21:30 (Eastern) pins the sky to a time of day, and so does a man hunt; otherwise it follows the real clock. */
 export function forcedMinutes(): number | null {
-  return parseClock(new URLSearchParams(location.search).get("time"));
+  return parseClock(new URLSearchParams(location.search).get("time")) ?? huntMinutes();
 }
 export function currentSkyDate(): Date {
   return skyDate(new Date(), forcedMinutes());

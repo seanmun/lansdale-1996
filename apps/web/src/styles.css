@@ -646,6 +646,62 @@ kbd {
   z-index: 5;
 }
 
+/* Man hunt. The seekers' screen while they count: nothing of the game shows through. */
+.counting {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  background: #05070c;
+  color: #fff;
+  text-align: center;
+}
+/* The menu still works, so that nobody is stuck here. */
+.hud .menu-icon {
+  z-index: 3;
+}
+.counting .count-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+.counting .count-left {
+  font-size: clamp(64px, 18vmin, 130px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.counting p {
+  max-width: 420px;
+  margin: 6px 0 0;
+  opacity: 0.8;
+}
+.hunt-role {
+  font-weight: 700;
+}
+.hunt-count,
+.hunt-bounds,
+.in-jail {
+  font-size: 12px;
+}
+.hunt-bounds {
+  margin: 6px 0 0;
+  opacity: 0.8;
+}
+.in-jail {
+  color: #ff9a4d;
+  font-weight: 700;
+}
+.hunt-next {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
 /* The snowball fight: countdown, clock and scores, results. */
 .fight {
   position: absolute;

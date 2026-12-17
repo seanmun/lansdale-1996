@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { boxesIn, type WorldBox } from "@lansdale/shared";
+import { boxesIn, hideSpots, type WorldBox } from "@lansdale/shared";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
@@ -8,6 +8,7 @@ import { Car } from "./Car";
 import { Plows } from "./Plows";
 import { Traffic } from "./Traffic";
 import { AimArc, Bursts, Shards, Snowballs, Snowfall } from "./Effects";
+import { Jail } from "./Jail";
 import { Lamps } from "./Lamps";
 import { DayNight } from "./Sky";
 import { World } from "./World";
@@ -78,8 +79,10 @@ function Driver({ game }: { game: Game }) {
     const tz = p.z - Math.sin(yaw) * SHOULDER;
     // Pull in quickly when a wall is in the way; ease back out when it clears.
     // Only boxes the camera's line could reach.
+    // What you are hiding in is not in the way.
+    const hidingIn = game.self?.hide ? hideSpots(game.world)[game.self.hide - 1]?.box : undefined;
     const reach = game.input.distance + 1;
-    const nearby = boxesIn(game.world, p.x - reach, p.x + reach, p.z - reach, p.z + reach);
+    const nearby = boxesIn(game.world, p.x - reach, p.x + reach, p.z - reach, p.z + reach).filter((b) => b !== hidingIn);
     const clear = clearDistance(nearby, p.x, ty, p.z, bx, by, bz, game.input.distance);
     dist.current = clear < dist.current ? clear : dist.current + (clear - dist.current) * (1 - Math.exp(-dt * 6));
     const d = dist.current;
@@ -122,6 +125,7 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Car game={game} />
       <Plows game={game} />
       <Traffic game={game} />
+      <Jail game={game} />
       <Avatars game={game} />
       <Snowballs game={game} />
       <Bursts game={game} />

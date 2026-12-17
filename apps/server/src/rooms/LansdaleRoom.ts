@@ -95,6 +95,14 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       this.reject(client, "switchTeam", this.sim.requestSwitchTeam(client.sessionId));
     });
 
+    this.onMessage(Msg.StartHunt, (client) => {
+      this.reject(client, "startHunt", this.sim.requestStartHunt(client.sessionId));
+    });
+
+    this.onMessage(Msg.Use, (client) => {
+      this.reject(client, "use", this.sim.requestUse(client.sessionId));
+    });
+
     // Unknown message types are counted and ignored rather than crashing or kicking.
     this.onMessage("*", () => {
       this.stats.unknown++;
@@ -166,6 +174,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       // Sent right after the next patch, so the snowball disappears and bursts in the same frame.
       this.broadcast(Msg.SnowballImpact, ev, { afterNextPatch: true });
     }
+    for (const n of this.sim.takeNews()) this.broadcast(Msg.HuntNews, n, { afterNextPatch: true });
   }
 
   private copyPlayer(p: SimPlayer, ps: PlayerState): void {
@@ -185,6 +194,8 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     ps.team = p.team;
     ps.score = p.score;
     ps.dazedUntil = p.dazedUntil;
+    ps.hide = p.hide;
+    ps.jailed = p.jailed;
   }
 
   private syncState(): void {
@@ -194,6 +205,10 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     state.phaseEndTick = sim.phaseEndTick;
     state.teams = sim.teams;
     [state.redScore, state.blueScore] = sim.teamScores as [number, number];
+    state.hunt = sim.hunt;
+    state.seekers = sim.seekers;
+    [state.redTicks, state.blueTicks] = sim.huntTicks as [number, number];
+    [state.redCaught, state.blueCaught] = sim.huntCaught as [number, number];
 
     for (const p of sim.players.values()) {
       const ps = state.players.get(p.id);

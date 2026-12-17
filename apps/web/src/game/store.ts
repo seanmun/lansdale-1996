@@ -1,3 +1,4 @@
+import type { HideKind } from "@lansdale/shared";
 import { create } from "zustand";
 
 export interface RosterEntry {
@@ -11,6 +12,8 @@ export interface RosterEntry {
   team: number;
   /** Hits landed in the current snowball fight, or the last one. */
   score: number;
+  /** Caught, in a man hunt. */
+  jailed: boolean;
 }
 
 export type ConnectionStatus = "connected" | "reconnecting";
@@ -34,6 +37,14 @@ interface HudState {
   /** Whether it is Red against Blue, and each side's hits, in the order of TEAMS. */
   fightTeams: boolean;
   teamScores: readonly [number, number];
+  /** A man hunt rather than a snowball fight: who is seeking, and each team's ticks and catches as seekers. */
+  hunt: boolean;
+  seekers: number;
+  huntTicks: readonly [number, number];
+  huntCaught: readonly [number, number];
+  /** What the player is hiding in, and what is close enough to hide in ("" for nothing). */
+  hiding: HideKind | "";
+  nearSpot: HideKind | "";
   /** Bumped when key bindings change so prompts show the new keys. */
   bindingsVersion: number;
   set: (patch: Partial<Omit<HudState, "set">>) => void;
@@ -52,6 +63,12 @@ export const useHud = create<HudState>((set) => ({
   fightSeconds: 0,
   fightTeams: false,
   teamScores: [0, 0],
+  hunt: false,
+  seekers: 0,
+  huntTicks: [0, 0],
+  huntCaught: [0, 0],
+  hiding: "",
+  nearSpot: "",
   bindingsVersion: 0,
   set: (patch) => set(patch),
 }));

@@ -72,3 +72,13 @@ export function clockLabel(date: Date): string {
   const h = Math.floor(m / 60);
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
+
+/** Man hunt is played after dark: while one is on it is half past eight, whatever the real time. */
+const HUNT_MINUTES = 20 * 60 + 30;
+let huntNight = false;
+export function setHuntNight(on: boolean): void {
+  huntNight = on;
+}
+export function huntMinutes(): number | null {
+  return huntNight ? HUNT_MINUTES : null;
+}

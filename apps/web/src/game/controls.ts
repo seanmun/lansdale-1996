@@ -1,5 +1,5 @@
 /** Rebindable keyboard actions. Mouse look and left-click throw are fixed. */
-export type Action = "forward" | "back" | "left" | "right" | "sprint" | "jump" | "collect" | "throw" | "help";
+export type Action = "forward" | "back" | "left" | "right" | "sprint" | "jump" | "collect" | "throw" | "hide" | "help";
 
 export const ACTIONS: { action: Action; label: string }[] = [
   { action: "forward", label: "Move forward" },
@@ -10,6 +10,7 @@ export const ACTIONS: { action: Action; label: string }[] = [
   { action: "jump", label: "Jump (hold against a fence to climb)" },
   { action: "collect", label: "Pack a snowball" },
   { action: "throw", label: "Aim / throw (or left mouse)" },
+  { action: "hide", label: "Hide / climb a tree / search" },
   { action: "help", label: "Show controls" },
 ];
 
@@ -22,6 +23,7 @@ export const DEFAULT_BINDINGS: Record<Action, string> = {
   jump: "Space",
   collect: "KeyE",
   throw: "KeyF",
+  hide: "KeyQ",
   help: "KeyH",
 };
 

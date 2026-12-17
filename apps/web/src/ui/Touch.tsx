@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { SnowState } from "@lansdale/shared";
+import { FightPhase, SnowState } from "@lansdale/shared";
 import type { Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
@@ -89,11 +89,15 @@ function HoldButton({ game, action, label, className }: { game: Game; action: Ac
 export function TouchControls({ game }: { game: Game }) {
   const snow = useHud((s) => s.snow);
   const onSnow = useHud((s) => s.onSnow);
+  const hiding = useHud((s) => s.hiding);
+  const nearSpot = useHud((s) => s.nearSpot);
+  const seeking = useHud((s) => s.hunt && s.fightPhase === FightPhase.Playing && s.roster.find((p) => p.self)?.team === s.seekers);
   const holding = snow === SnowState.Holding;
   return (
     <>
       <Stick game={game} />
       <div className="touch-buttons">
+        {(hiding || nearSpot) && <HoldButton game={game} action="hide" label={hiding ? "Get out" : seeking ? "Search" : nearSpot === "tree" || nearSpot === "pine" ? "Climb" : "Hide"} className="hide ready" />}
         <HoldButton game={game} action="jump" label="Jump" className="jump" />
         {holding ? (
           <HoldButton key="throw" game={game} action="throw" label="Throw" className="main ready" />

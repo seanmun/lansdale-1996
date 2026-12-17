@@ -1,6 +1,6 @@
 import { DT } from "./constants";
 import { copyState, stepPlayer, type PlayerInput, type PlayerSimState } from "./physics";
-import type { WorldManifest } from "./world";
+import type { Rect, WorldManifest } from "./world";
 
 /** Corrections larger than this teleport instead of easing (meters). */
 const SNAP_DISTANCE = 3;
@@ -21,6 +21,9 @@ export class Predictor {
   readonly prev: PlayerSimState;
   readonly pending: PlayerInput[] = [];
   seq = 0;
+  /** Where the player is kept, if anywhere (see huntArea), and whether they are hiding, and so not moving. */
+  area: Rect | null = null;
+  held = false;
   /** Decaying visual offset left over from the last correction. */
   errX = 0;
   errY = 0;
@@ -41,7 +44,7 @@ export class Predictor {
   step(input: Omit<PlayerInput, "seq">): PlayerInput {
     const full: PlayerInput = { ...input, seq: ++this.seq };
     copyState(this.state, this.prev);
-    stepPlayer(this.state, full, this.world, DT);
+    if (!this.held) stepPlayer(this.state, full, this.world, DT, this.area);
     this.pending.push(full);
     if (this.pending.length > MAX_PENDING) this.pending.shift();
     return full;
@@ -57,7 +60,7 @@ export class Predictor {
     const by = this.state.y;
     const bz = this.state.z;
     copyState(server, this.state);
-    for (const inp of this.pending) stepPlayer(this.state, inp, this.world, DT);
+    if (!this.held) for (const inp of this.pending) stepPlayer(this.state, inp, this.world, DT, this.area);
 
     const dx = bx - this.state.x;
     const dy = by - this.state.y;

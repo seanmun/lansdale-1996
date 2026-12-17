@@ -6,6 +6,7 @@ import {
   DT,
   FIGHT,
   FightPhase,
+  HUNT,
   INPUT,
   MAX_PLAYERS,
   SNOW,
@@ -17,12 +18,17 @@ import {
   VEHICLES,
   type VehicleKind,
   canPackAt,
+  hideSpotNear,
+  hideSpots,
+  huntArea,
+  huntOn,
   stepVehicle,
   stepPlayer,
   throwParams,
   traceSnowball,
   type CarSimState,
   type Traffic,
+  type HuntNews,
   type ImpactEvent,
   type PlayerInput,
   type PlayerSimState,
@@ -58,6 +64,14 @@ export interface SimPlayer {
   score: number;
   /** Until this tick the player is shaking off a hit: no packing, and no points for hitting them. */
   dazedUntil: number;
+  /** The hiding place they are in (see hideSpots), plus one. 0 when they are not hiding. */
+  hide: number;
+  /** Where they were standing when they got in, which is where they get out. */
+  exit: { x: number; y: number; z: number };
+  /** Caught, in a man hunt. */
+  jailed: boolean;
+  /** A seeker cannot tag or search again before this tick. */
+  nextTagTick: number;
 }
 
 /** Where a snowball struck the wall of a house or building, and when. */
@@ -95,6 +109,15 @@ export class GameSim {
   teams = false;
   /** Kept apart from the players' scores so a side keeps its points when someone leaves. */
   readonly teamScores = [0, 0];
+  /** Whether the current game, or the last one, is a man hunt rather than a snowball fight. */
+  hunt = false;
+  /** The team that is seeking, and for each team the ticks it took and how many it caught (0 until it has sought). */
+  seekers = 0;
+  readonly huntTicks = [0, 0];
+  readonly huntCaught = [0, 0];
+  private huntRound = 0;
+  /** What has happened in the hunt since the room last asked. */
+  private news: HuntNews[] = [];
   private readonly walls = new Set<string>();
   private nextSnowballId = 1;
   private nextEventId = 1;
@@ -143,8 +166,14 @@ export class GameSim {
       team: reds <= this.players.size - reds ? 0 : 1,
       score: 0,
       dazedUntil: 0,
+      hide: 0,
+      exit: { x: 0, y: 0, z: 0 },
+      jailed: false,
+      nextTagTick: 0,
     };
     this.players.set(id, player);
+    // A seeker who turns up while the others count joins them in the yard.
+    if (this.phase === FightPhase.Countdown && this.hunt && player.team === this.seekers) this.toStart(player);
     return player;
   }
 
@@ -168,6 +197,7 @@ export class GameSim {
   requestCollect(id: string): string | null {
     const p = this.players.get(id);
     if (!p) return "unknown player";
+    if (p.hide) return "not while you are hiding";
     if (p.snow !== SnowState.None) return "already holding or packing a snowball";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
     if (!p.state.grounded || p.state.y > 0.01) return "must be standing on the ground";
@@ -209,11 +239,12 @@ export class GameSim {
   /** Start a snowball fight: a countdown, then a timed round, for teams or everyone for themselves. Returns null on success or why not. */
   requestStartFight(id: string, teams = false): string | null {
     if (!this.players.has(id)) return "unknown player";
-    if (this.phase === FightPhase.Countdown || this.phase === FightPhase.Playing) return "a snowball fight is already on";
+    if (this.busy) return this.alreadyOn;
     if (this.players.size < FIGHT.minPlayers) return `it takes ${FIGHT.minPlayers} to have a snowball fight`;
     const players = [...this.players.values()];
     if (teams && players.every((p) => p.team === players[0]!.team)) return "both teams need at least one player";
     this.teams = teams;
+    this.hunt = false;
     this.teamScores.fill(0);
     for (const p of this.players.values()) {
       p.score = 0;
@@ -228,9 +259,175 @@ export class GameSim {
   requestSwitchTeam(id: string): string | null {
     const p = this.players.get(id);
     if (!p) return "unknown player";
-    if (this.phase === FightPhase.Countdown || this.phase === FightPhase.Playing) return "no changing sides during a fight";
+    if (this.busy) return `no changing sides during a ${this.hunt ? "man hunt" : "fight"}`;
     p.team = 1 - p.team;
     return null;
+  }
+
+  /** A game is being played, so another cannot start. */
+  private get busy(): boolean {
+    return this.phase === FightPhase.Countdown || this.phase === FightPhase.Playing || this.phase === FightPhase.Flip;
+  }
+  private get alreadyOn(): string {
+    return this.hunt ? "a man hunt is already on" : "a snowball fight is already on";
+  }
+
+  /** Start a man hunt. Which team seeks first is down to luck. Returns null on success or why not. */
+  requestStartHunt(id: string): string | null {
+    if (!this.players.has(id)) return "unknown player";
+    if (this.busy) return this.alreadyOn;
+    if (!this.world.hunt) return "there is nowhere to play man hunt here";
+    if (this.players.size < HUNT.minPlayers) return `it takes ${HUNT.minPlayers} to play man hunt`;
+    if (this.onTeam(0).length === 0 || this.onTeam(1).length === 0) return "both teams need at least one player";
+    this.hunt = true;
+    this.teams = true;
+    this.huntTicks.fill(0);
+    this.huntCaught.fill(0);
+    this.huntRound = 1;
+    this.startCount(this.tick % 2);
+    return null;
+  }
+
+  /** Hide, come out, or look in a hiding place, whichever makes sense here. Returns null on success or why not. */
+  requestUse(id: string): string | null {
+    const p = this.players.get(id);
+    if (!p) return "unknown player";
+    if (p.hide) {
+      this.leaveHiding(p);
+      return null;
+    }
+    if (p.jailed) return "you are in jail";
+    if (this.tick < p.dazedUntil) return "still shaking off that hit";
+    const spot = hideSpotNear(this.world, p.state.x, p.state.y, p.state.z);
+    if (!spot) return "there is nowhere to hide here";
+    const inside = [...this.players.values()].find((o) => o.hide === spot);
+    if (huntOn(this) && p.team === this.seekers) {
+      if (this.phase !== FightPhase.Playing) return "no peeking";
+      if (this.tick < p.nextTagTick) return "one at a time";
+      p.nextTagTick = this.tick + HUNT.tagCooldownTicks;
+      if (inside && inside.team !== p.team) this.jail(inside, p, "found");
+      else this.news.push({ kind: "empty", by: id });
+      return null;
+    }
+    if (inside) return "someone is already in there";
+    const { box, perch, kind } = hideSpots(this.world)[spot - 1]!;
+    p.exit = { x: p.state.x, y: p.state.y, z: p.state.z };
+    let { x, z } = box;
+    if (kind === "tree") {
+      // On a branch, on the side they climbed up, not inside the trunk.
+      const d = Math.hypot(p.state.x - x, p.state.z - z) || 1;
+      x += ((p.state.x - x) / d) * 0.45;
+      z += ((p.state.z - z) / d) * 0.45;
+    }
+    // Rounded to float32, so the player's own client holds exactly the same position.
+    p.state = { x: Math.fround(x), y: Math.fround(perch), z: Math.fround(z), vy: 0, grounded: true };
+    p.hide = spot;
+    p.snow = SnowState.None;
+    p.anim = Anim.Idle;
+    return null;
+  }
+
+  /** What has happened in the hunt since the last call. */
+  takeNews(): HuntNews[] {
+    const out = this.news;
+    this.news = [];
+    return out;
+  }
+
+  private onTeam(team: number): SimPlayer[] {
+    return [...this.players.values()].filter((p) => p.team === team);
+  }
+
+  private leaveHiding(p: SimPlayer): void {
+    if (!p.hide) return;
+    p.hide = 0;
+    this.put(p, p.exit.x, p.exit.y, p.exit.z);
+  }
+
+  private put(p: SimPlayer, x: number, y: number, z: number): void {
+    p.state = { x, y, z, vy: 0, grounded: true };
+  }
+
+  /** Stand a player at their place in the yard where man hunt starts. */
+  private toStart(p: SimPlayer): void {
+    const s = this.world.hunt!.starts[p.slot]!;
+    p.hide = 0;
+    p.jailed = false;
+    p.snow = SnowState.None;
+    p.dazedUntil = 0;
+    p.nextTagTick = 0;
+    p.yaw = s.yaw;
+    this.put(p, s.x, 0, s.z);
+  }
+
+  private startCount(seekers: number): void {
+    this.seekers = seekers;
+    for (const p of this.players.values()) this.toStart(p);
+    this.phase = FightPhase.Countdown;
+    this.phaseEndTick = this.tick + HUNT.countTicks;
+  }
+
+  private jail(p: SimPlayer, by: SimPlayer, kind: "tag" | "found"): void {
+    const r = this.world.hunt!.jail;
+    p.hide = 0;
+    p.jailed = true;
+    p.snow = SnowState.None;
+    // Spread out, so that the caught do not stand inside each other.
+    this.put(p, r.minX + ((r.maxX - r.minX) * ((p.slot % 5) + 1)) / 6, 0, r.minZ + ((r.maxZ - r.minZ) * (p.slot < 5 ? 1 : 2)) / 3);
+    this.news.push({ kind, by: by.id, target: p.id });
+  }
+
+  private stepHunt(): void {
+    if (this.busy && (this.onTeam(0).length === 0 || this.onTeam(1).length === 0)) {
+      for (const p of this.players.values()) p.jailed = false;
+      this.phase = FightPhase.Idle;
+      this.phaseEndTick = 0;
+      this.news.push({ kind: "off", by: "" });
+      return;
+    }
+    if (this.phase === FightPhase.Playing) {
+      this.tagAndFree();
+      const hiders = this.onTeam(1 - this.seekers);
+      const caught = hiders.filter((p) => p.jailed).length;
+      if (caught < hiders.length && this.tick < this.phaseEndTick) return;
+      // Stamp the time, let everyone go, and swap sides or show who won.
+      this.huntTicks[this.seekers] = HUNT.roundTicks - Math.max(0, this.phaseEndTick - this.tick);
+      this.huntCaught[this.seekers] = caught;
+      for (const p of hiders) p.jailed = false;
+      this.phase = this.huntRound === 1 ? FightPhase.Flip : FightPhase.Over;
+      this.phaseEndTick = this.tick + (this.huntRound === 1 ? HUNT.flipTicks : HUNT.resultsTicks);
+      return;
+    }
+    if (this.phase === FightPhase.Idle || this.tick < this.phaseEndTick) return;
+    if (this.phase === FightPhase.Countdown) {
+      this.phase = FightPhase.Playing;
+      this.phaseEndTick = this.tick + HUNT.roundTicks;
+    } else if (this.phase === FightPhase.Flip) {
+      this.huntRound = 2;
+      this.startCount(1 - this.seekers);
+    } else {
+      this.phase = FightPhase.Idle;
+      this.phaseEndTick = 0;
+    }
+  }
+
+  /** Seekers tag anyone in the open they can touch; then a hider who can touch a prisoner frees them all. */
+  private tagAndFree(): void {
+    const touching = (a: SimPlayer, b: SimPlayer) =>
+      Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z) < HUNT.reach && Math.abs(a.state.y - b.state.y) < HUNT.reachUp;
+    const hiders = this.onTeam(1 - this.seekers);
+    for (const s of this.onTeam(this.seekers)) {
+      if (this.tick < s.nextTagTick || this.tick < s.dazedUntil) continue;
+      const near = hiders.find((h) => !h.jailed && !h.hide && touching(s, h));
+      if (!near) continue;
+      s.nextTagTick = this.tick + HUNT.tagCooldownTicks;
+      this.jail(near, s, "tag");
+    }
+    const caught = hiders.filter((h) => h.jailed);
+    const rescuer = hiders.find((h) => !h.jailed && !h.hide && caught.some((c) => touching(h, c)));
+    if (!rescuer) return;
+    for (const c of caught) c.jailed = false;
+    this.news.push({ kind: "free", by: rescuer.id, count: caught.length });
   }
 
   private stepFight(): void {
@@ -249,6 +446,17 @@ export class GameSim {
 
   /** A snowball from `by` struck `target`. In a fight that scores, unless the target is a teammate or still dazed from the last one. */
   private scoreHit(by: string, target: string): number | undefined {
+    const struck = this.players.get(target);
+    // A good shot knocks a kid out of a tree.
+    if (struck) this.leaveHiding(struck);
+    if (this.hunt) {
+      // No points in a man hunt, but someone shaking off a hit cannot tag anyone.
+      if (struck && this.phase === FightPhase.Playing && this.players.get(by)?.team !== struck.team) {
+        struck.dazedUntil = this.tick + FIGHT.dazedTicks;
+        struck.snow = SnowState.None;
+      }
+      return undefined;
+    }
     if (this.phase !== FightPhase.Playing) return undefined;
     const thrower = this.players.get(by);
     const hit = this.players.get(target);
@@ -266,7 +474,8 @@ export class GameSim {
   step(): void {
     this.tick++;
     this.events.length = 0;
-    this.stepFight();
+    if (this.hunt) this.stepHunt();
+    else this.stepFight();
 
     for (const p of this.players.values()) this.stepPlayer(p);
 
@@ -320,21 +529,24 @@ export class GameSim {
     // applied per tick, so sending inputs faster does not move a player faster.
     p.budget = Math.min(p.budget + INPUT.budgetPerTick, INPUT.burst);
     let last: PlayerInput | null = null;
+    const area = huntArea(this.world, this, p);
     while (p.budget >= 1 && p.queue.length > 0) {
       last = p.queue.shift()!;
-      stepPlayer(p.state, last, this.world, DT);
+      // Someone hiding stays put until they ask to come out.
+      if (!p.hide) stepPlayer(p.state, last, this.world, DT, area);
       p.lastSeq = last.seq;
       p.yaw = last.yaw;
       p.budget -= 1;
     }
     if (last) {
       p.starve = 0;
-    } else if (++p.starve > INPUT.starveGraceTicks) {
+    } else if (++p.starve > INPUT.starveGraceTicks && !p.hide) {
       // No input for a while (tab hidden, connection dropped): stand still, but keep falling.
-      stepPlayer(p.state, { seq: 0, mx: 0, mz: 0, yaw: p.yaw, jump: false, sprint: false }, this.world, DT);
+      stepPlayer(p.state, { seq: 0, mx: 0, mz: 0, yaw: p.yaw, jump: false, sprint: false }, this.world, DT, area);
     }
 
-    if (p.state.climbing) p.anim = Anim.Climb;
+    if (p.hide) p.anim = Anim.Idle;
+    else if (p.state.climbing) p.anim = Anim.Climb;
     else if (!p.state.grounded) p.anim = Anim.Air;
     else if (last && (last.mx !== 0 || last.mz !== 0)) p.anim = last.sprint ? Anim.Run : Anim.Walk;
     else if (last || p.starve > INPUT.starveGraceTicks) p.anim = Anim.Idle;
@@ -352,7 +564,12 @@ export class GameSim {
 
   private playerTargets(): { id: string; x: number; y: number; z: number }[] {
     const out = [];
-    for (const p of this.players.values()) out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z });
+    for (const p of this.players.values()) {
+      // Nobody can be hit inside a trash can or a bush: the can or the bush is.
+      const spot = p.hide ? hideSpots(this.world)[p.hide - 1]!.kind : undefined;
+      if (spot === "trashcan" || spot === "bush") continue;
+      out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z });
+    }
     return out;
   }
 }

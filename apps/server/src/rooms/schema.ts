@@ -24,6 +24,10 @@ export const PlayerState = schema(
     score: t.uint16(),
     /** Shaking off a hit until this tick. */
     dazedUntil: t.uint32(),
+    /** The hiding place they are in (an index into hideSpots, plus one), or 0. */
+    hide: t.uint16(),
+    /** Caught, in a man hunt. */
+    jailed: t.boolean(),
   },
   "PlayerState",
 );
@@ -103,6 +107,13 @@ export const GameState = schema(
     teams: t.boolean(),
     redScore: t.uint16(),
     blueScore: t.uint16(),
+    /** Whether the game is a man hunt, which team is seeking, and each team's ticks and catches as seekers. */
+    hunt: t.boolean(),
+    seekers: t.uint8(),
+    redTicks: t.uint16(),
+    blueTicks: t.uint16(),
+    redCaught: t.uint8(),
+    blueCaught: t.uint8(),
   },
   "GameState",
 );

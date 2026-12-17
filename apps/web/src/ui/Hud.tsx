@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FIGHT, FightPhase, MAX_PLAYERS, SnowState, TEAMS, boxesIn } from "@lansdale/shared";
+import { FIGHT, FightPhase, HUNT, MAX_PLAYERS, SnowState, TEAMS, boxesIn, huntWinner, type HideKind } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud, type RosterEntry } from "../game/store";
@@ -51,7 +51,8 @@ function Where({ game }: { game: Game }) {
       best = 14;
       for (const b of boxesIn(game.world, x - 14, x + 14, z - 14, z + 14)) {
         const m = /^b0*(\d+)/.exec(b.id);
-        if (!m) continue;
+        // A fence or a trash can out the back is not the building itself.
+        if (!m || (!b.address && b.id.includes("-"))) continue;
         const d = gap({ minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz });
         if (d < best) [best, building] = [d, b.address ?? `#${m[1]}`];
       }
@@ -90,7 +91,38 @@ function PowerBar({ game }: { game: Game }) {
   );
 }
 
+/** "Press Q to", or "Tap the button to" on a phone. */
+function HideKey({ game }: { game: Game }) {
+  return isTouch ? <>Tap the button to</> : <>Press <Key>{keyLabel(game.input.bindings.hide)}</Key> to</>;
+}
+
+const GET_IN: Record<HideKind, string> = { trashcan: "hide in the trash can", bush: "hide in the bush", pine: "climb up and hide", tree: "climb the tree" };
+const LOOK_IN: Record<HideKind, string> = { trashcan: "look in the trash can", bush: "search the bush", pine: "search the tree", tree: "reach up into the tree" };
+const HIDDEN: Record<HideKind, string> = {
+  trashcan: "You're in the trash can. Nobody can see you.",
+  bush: "You're in the bush. Nobody can see you.",
+  pine: "You're up in the tree. Nobody can see you.",
+  tree: "You're up the tree. Anyone who looks up can see you.",
+};
+
+/** Hiding, in a man hunt or just for fun. Null when there is nothing to say about it. */
+function HidePrompt({ game }: { game: Game }) {
+  const hiding = useHud((s) => s.hiding);
+  const near = useHud((s) => s.nearSpot);
+  const seeking = useHud((s) => s.hunt && s.fightPhase === FightPhase.Playing && s.roster.find((p) => p.self)?.team === s.seekers);
+  if (hiding) return <>{HIDDEN[hiding]} <HideKey game={game} /> get out</>;
+  if (near) return <><HideKey game={game} /> {(seeking ? LOOK_IN : GET_IN)[near]}</>;
+  return null;
+}
+
 function Prompt({ game }: { game: Game }) {
+  const hide = useHud((s) => s.hiding !== "" || (s.nearSpot !== "" && s.snow === SnowState.None));
+  const jailed = useHud((s) => s.roster.find((p) => p.self)?.jailed);
+  if (jailed) return <>You&rsquo;re in jail. If a teammate touches you, everyone gets out.</>;
+  return hide ? <HidePrompt game={game} /> : <SnowPrompt game={game} />;
+}
+
+function SnowPrompt({ game }: { game: Game }) {
   const snow = useHud((s) => s.snow);
   const onSnow = useHud((s) => s.onSnow);
   useHud((s) => s.bindingsVersion);
@@ -127,6 +159,7 @@ function FightButtons({ game }: { game: Game }) {
   const other = TEAMS[1 - (roster.find((p) => p.self)?.team ?? 0)]!;
   const rules = `${FIGHT.roundTicks / 1800} minutes, one point per hit`;
   const lonely = "Needs at least two players in the room";
+  const hunting = `One team hides while the other counts to ${HUNT.countTicks / 1800} minutes in the back yard of ${game.world.hunt?.home ?? ""}`;
   return (
     <div className="fight-buttons">
       <button data-testid="start-fight" disabled={!enough} title={enough ? `Everyone for themselves, ${rules}` : lonely} onClick={() => game.startFight(false)}>
@@ -135,6 +168,11 @@ function FightButtons({ game }: { game: Game }) {
       <button data-testid="start-teams" disabled={!enough} title={enough ? `Two teams, ${rules}` : lonely} onClick={() => game.startFight(true)}>
         Red vs Blue
       </button>
+      {game.world.hunt && (
+        <button className="switch" data-testid="start-hunt" disabled={!enough} title={enough ? hunting : lonely} onClick={() => game.startHunt()}>
+          Man hunt
+        </button>
+      )}
       <button className="switch" data-testid="switch-team" onClick={() => game.switchTeam()}>
         Switch me to <b style={{ color: lighter(other.color) }}>{other.name}</b>
       </button>
@@ -145,6 +183,97 @@ function FightButtons({ game }: { game: Game }) {
 /** How many names the scoreboard has room for while a fight is on. */
 const LIVE_ROWS = 5;
 
+/** The time a team took to catch everyone, or how many it caught if it ran out of time. */
+function Stamp({ ticks, caught }: { ticks: number; caught: number }) {
+  if (!ticks) return <strong>&ndash;</strong>;
+  return <strong>{ticks < HUNT.roundTicks ? mmss(Math.floor(ticks / 30)) : `${caught} caught`}</strong>;
+}
+
+/** Man hunt: the count, the hunt against the clock, the time each team set, and who won. */
+function Hunt({ game }: { game: Game }) {
+  const phase = useHud((s) => s.fightPhase);
+  const seconds = useHud((s) => s.fightSeconds);
+  const roster = useHud((s) => s.roster);
+  const seekers = useHud((s) => s.seekers);
+  const ticks = useHud((s) => s.huntTicks);
+  const caught = useHud((s) => s.huntCaught);
+  const me = roster.find((p) => p.self);
+  if (!me) return null;
+  const seeking = me.team === seekers;
+  const ground = game.world.hunt;
+  const times = (
+    <div className="team-scores" data-testid="hunt-times">
+      {TEAMS.map((t, i) => (
+        <div key={t.name} style={{ background: t.color }}>
+          {t.name} <Stamp ticks={ticks[i]!} caught={caught[i]!} />
+        </div>
+      ))}
+    </div>
+  );
+  const team = (
+    <div className="your-team" style={{ background: TEAMS[me.team]!.color }} data-testid="your-team">
+      {TEAMS[me.team]!.name} team: {seeking ? "you're seeking" : "you're hiding"}
+    </div>
+  );
+  if (phase === FightPhase.Countdown && seeking) {
+    return (
+      <div className="counting" data-testid="counting">
+        <div className="count-title">Eyes shut. No peeking.</div>
+        <div className="count-left">{mmss(seconds)}</div>
+        {team}
+        <p>
+          The {TEAMS[1 - seekers]!.name} team is hiding. Tag them all to stop the clock, and guard the jail: if one of them touches a
+          prisoner, everyone gets out.
+        </p>
+      </div>
+    );
+  }
+  if (phase === FightPhase.Countdown || phase === FightPhase.Playing) {
+    const hiders = roster.filter((p) => p.team !== seekers);
+    const counting = phase === FightPhase.Countdown;
+    return (
+      <div className={`fight fight-live${counting && seconds <= 10 ? " last" : ""}`} data-testid="fight">
+        <div className="hunt-role">{counting ? "Go hide!" : seeking ? "Find them" : "Stay free"}</div>
+        <div className="clock">{mmss(counting ? seconds : Math.max(0, HUNT.roundTicks / 30 - seconds))}</div>
+        <div className="hunt-count" data-testid="hunt-count">
+          {hiders.filter((p) => p.jailed).length} of {hiders.length} in jail
+        </div>
+        <ol className="scores">
+          {hiders.slice(0, LIVE_ROWS).map((p) => (
+            <li key={p.id} className={p.self ? "me" : ""}>
+              <span className="dot" style={{ background: TEAMS[p.team]!.color }} />
+              <span className="who">{p.name}</span>
+              {p.jailed && <span className="in-jail">jail</span>}
+            </li>
+          ))}
+        </ol>
+        {counting && ground && <p className="hunt-bounds">Stay inside {ground.areaName}</p>}
+      </div>
+    );
+  }
+  if (phase === FightPhase.Flip) {
+    const name = TEAMS[seekers]!.name;
+    const all = ticks[seekers]! < HUNT.roundTicks;
+    return (
+      <div className="fight fight-big" data-testid="fight">
+        {all ? `${name} caught everyone in ${mmss(Math.floor(ticks[seekers]! / 30))}` : `Time's up! ${name} caught ${caught[seekers]}`}
+        <div className="hunt-next">
+          Swapping sides in {seconds}. {seeking ? "Your turn to hide!" : "Your turn to seek!"}
+        </div>
+      </div>
+    );
+  }
+  const winner = huntWinner(ticks, caught);
+  return (
+    <div className="fight fight-over panel" data-testid="fight">
+      <h2>{winner < 0 ? "It's a tie" : `${TEAMS[winner]!.name} team wins!`}</h2>
+      {times}
+      <p className="hint">Fastest to catch everyone wins. Play again:</p>
+      <FightButtons game={game} />
+    </div>
+  );
+}
+
 /** The snowball fight: the countdown, then the clock and scores, then who won. */
 function Fight({ game }: { game: Game }) {
   const phase = useHud((s) => s.fightPhase);
@@ -152,7 +281,9 @@ function Fight({ game }: { game: Game }) {
   const roster = useHud((s) => s.roster);
   const teams = useHud((s) => s.fightTeams);
   const teamScores = useHud((s) => s.teamScores);
+  const hunt = useHud((s) => s.hunt);
   if (phase === FightPhase.Idle) return null;
+  if (hunt) return <Hunt game={game} />;
   const me = roster.find((p) => p.self);
   if (phase === FightPhase.Countdown) {
     return (
@@ -353,7 +484,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
         </div>
         {fightPhase === FightPhase.Idle && (
           <>
-            <div className="count">Start a snowball fight:</div>
+            <div className="count">Start a game:</div>
             <FightButtons game={game} />
           </>
         )}

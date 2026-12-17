@@ -942,6 +942,34 @@ function bigBush(solid: Mesher, box: WorldBox): void {
   }
 }
 
+/** A dented galvanised trash can with a lid, and a cap of snow on it. Big enough for a kid. */
+function trashCan(solid: Mesher, box: WorldBox): void {
+  const { x, z, hx: r } = box;
+  const top = box.hy * 2;
+  solid.add(DISC, "#8d949b", x, top * 0.45, z, r * 0.94, top * 0.9, r * 0.94);
+  for (const y of [0.06, 0.34, 0.62, 0.86]) solid.add(DISC, "#757c84", x, top * y, z, r, 0.045, r);
+  solid.add(DISC, "#a2a9b0", x, top * 0.92, z, r * 1.06, 0.06, r * 1.06);
+  solid.add(SNOW_CLUMP, SNOW_COLOR, x, top * 0.95, z, r * 0.9, 0.12, r * 0.9);
+  for (const side of [-1, 1]) solid.box("#5f666e", x + side * r, top * 0.72, z, 0.05, 0.05, 0.2);
+}
+
+/** A tall evergreen, its branches weighed down with snow and low enough to disappear into. */
+function pine(solid: Mesher, box: WorldBox): void {
+  const top = box.hy * 2;
+  const rnd = seeded(box.id);
+  solid.box("#4d3b2d", box.x, top * 0.3, box.z, 0.34, top * 0.6, 0.34);
+  const tiers = 5;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const r = 1.75 * (1 - t * 0.72);
+    const h = top * 0.36 * (1 - t * 0.25);
+    const y = top * 0.28 + t * top * 0.62;
+    const turn = rnd() * 6.28;
+    solid.add(FIR, i % 2 ? "#23402f" : "#2a4a36", box.x, y, box.z, r, h, r, 0, turn, 0);
+    solid.add(FIR, SNOW_COLOR, box.x, y + h * 0.2, box.z, r * 0.74, h * 0.66, r * 0.74, 0, turn + 0.4, 0);
+  }
+}
+
 /** Where two shrubs meet overhead: branches arching over the walk between them. */
 function bushArch(solid: Mesher, box: WorldBox): void {
   const alongZ = box.hz >= box.hx;
@@ -1484,13 +1512,15 @@ function buildSection(data: SectionData): Built {
     else if (b.kind === "building") building(solid, glow, text, b);
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
     else if (b.kind === "fence") fence(solid, b);
+    else if (b.variant === "pine") pine(solid, b);
     else if (b.kind === "tree") tree(solid, b);
+    else if (b.variant === "trashcan") trashCan(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) porch(solid, text, b);
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else if (b.variant === "bush") bush(solid, b);
     else if (b.variant === "hedge") hedge(solid, b);
-    else if (b.variant === "bigbush") bigBush(solid, b);
+    else if (b.variant === "bigbush" || b.variant === "hidebush") bigBush(solid, b);
     else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }

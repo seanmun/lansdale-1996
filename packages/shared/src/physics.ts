@@ -1,6 +1,6 @@
 import { PLAYER } from "./constants";
 import { boxesAt } from "./spatial";
-import type { WorldManifest } from "./world";
+import type { Rect, WorldManifest } from "./world";
 
 export interface PlayerSimState {
   x: number;
@@ -47,9 +47,10 @@ function clamp(v: number, lo: number, hi: number): number {
 
 /**
  * Advance one player by one fixed step. Pure and deterministic: the server runs
- * it as the authority and clients run the identical code to predict.
+ * it as the authority and clients run the identical code to predict. `area` keeps the player
+ * inside a rectangle smaller than the world, as man hunt does.
  */
-export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldManifest, dt: number): void {
+export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldManifest, dt: number, area: Rect | null = null): void {
   let mx = inp.mx;
   let mz = inp.mz;
   const len = Math.hypot(mx, mz);
@@ -106,6 +107,10 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   }
   nx = clamp(nx, world.bounds.minX + r, world.bounds.maxX - r);
   nz = clamp(nz, world.bounds.minZ + r, world.bounds.maxZ - r);
+  if (area) {
+    nx = clamp(nx, area.minX + r, area.maxX - r);
+    nz = clamp(nz, area.minZ + r, area.maxZ - r);
+  }
 
   // Highest surface under the player: the ground, or a box top they are above.
   let floor = 0;

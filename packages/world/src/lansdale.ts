@@ -1,8 +1,9 @@
-import type { PavedRect, Rect, RoadRect, WorldBox, WorldManifest } from "@lansdale/shared";
+import type { HuntGround, PavedRect, Rect, RoadRect, WorldBox, WorldManifest } from "@lansdale/shared";
 import { lansdaleGenerated as town } from "./lansdaleGenerated";
 import { pncBlock } from "./pncBlock";
 import { fairviewRow } from "./fairview";
 import { secretGarden } from "./fourth";
+import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
 
 /**
@@ -87,7 +88,20 @@ const garden = secretGarden(porches);
 const roads: RoadRect[] = town.roads.map(([minX, maxX, minZ, maxZ, name]) => ({ minX, maxX, minZ, maxZ, ...(name ? { name } : {}) }));
 const alleys: PavedRect[] = town.alleys.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ, color: "#77736c" }));
 
-export const lansdale: WorldManifest = {
+// Man hunt starts in the back yard of 27 Fairview Ave, where it always did. The yard runs from the
+// back wall, between two board fences, to the gate on the alley. The jail is the end by the house,
+// far enough in from the fences that nobody can reach a prisoner over one.
+const hunt: HuntGround = {
+  home: "27 Fairview Ave",
+  yard: rect([76.9, 95.7, 54.8, 59.4]),
+  jail: rect([77.4, 81.6, 55.5, 58.7]),
+  starts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ x: 83 + (i % 5) * 1.7, z: i < 5 ? 56.2 : 58, yaw: -Math.PI / 2 })),
+  // Out to the far kerb of each street around it.
+  area: rect([-5.1, 164.9, -33.2, 178]),
+  areaName: "E 5th, N Broad, E 6th and N Chestnut",
+};
+
+const town1996: WorldManifest = {
   id: "lansdale",
   name: "Lansdale",
   version: 1,
@@ -106,7 +120,11 @@ export const lansdale: WorldManifest = {
   boxes: [...bankBoxes, ...buildings.filter(notTom).map(fairview.dress), ...(tom?.boxes ?? []), ...terrain.map(fairview.dress), ...porches.filter(notTom).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
   decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...fairview.decor, ...garden.decor],
   spawns: pncBlock.spawns,
+  hunt,
   carRoute: town.carRoute,
   plowRoute: town.plowRoute,
   trafficRoutes: town.trafficRoutes,
 };
+
+/** The town, with somewhere to hide in its back yards. The yard man hunt starts in is left open. */
+export const lansdale: WorldManifest = { ...town1996, boxes: [...town1996.boxes, ...hideouts(town1996, [hunt.yard])] };

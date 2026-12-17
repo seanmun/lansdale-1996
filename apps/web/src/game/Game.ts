@@ -12,8 +12,13 @@ import {
   TICK_RATE,
   INTERP_DELAY_MS,
   canPackAt,
+  hideSpotNear,
+  hideSpots,
+  huntArea,
+  huntOn,
   trafficPlan,
   type ActionRejected,
+  type HuntNews,
   type ImpactEvent,
   type StartFightMessage,
   type ThrowMessage,
@@ -26,6 +31,7 @@ import { DEFAULT_WORLD_ID, getWorld } from "@lansdale/world";
 import { sfx } from "./audio";
 import { InputController } from "./input";
 import { SnapshotBuffer, type Pose } from "./interp";
+import { setHuntNight } from "./sun";
 import { useHud, type RosterEntry } from "./store";
 
 /** Client-side views of the replicated state (see apps/server/src/rooms/schema.ts). */
@@ -48,6 +54,9 @@ export interface PlayerView {
   /** Hits landed in the current snowball fight, or the last one. */
   score?: number;
   dazedUntil?: number;
+  /** The hiding place they are in, plus one; and whether they are in jail. */
+  hide?: number;
+  jailed?: boolean;
 }
 export interface SnowballView {
   owner: string;
@@ -86,6 +95,13 @@ export interface StateView {
   teams?: boolean;
   redScore?: number;
   blueScore?: number;
+  /** Man hunt: see HudState. */
+  hunt?: boolean;
+  seekers?: number;
+  redTicks?: number;
+  blueTicks?: number;
+  redCaught?: number;
+  blueCaught?: number;
 }
 
 export interface WallHitView {
@@ -159,6 +175,9 @@ export class Game {
   private fightKey = "";
   private countedDown = -1;
   private phase: number = FightPhase.Idle;
+  /** The man hunt, as of the latest state. */
+  huntState = { hunt: false, phase: FightPhase.Idle as number, seekers: 0 };
+  private huntKey = "";
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(readonly room: Room<any, StateView>) {
@@ -171,9 +190,10 @@ export class Game {
     });
     room.onMessage(Msg.SnowballImpact, (ev: ImpactEvent) => this.onImpact(ev));
     room.onMessage(Msg.ActionRejected, (r: ActionRejected) => {
-      if (r.action === "startFight" || r.action === "switchTeam") this.toast(`${r.reason[0]!.toUpperCase()}${r.reason.slice(1)}.`);
+      if (r.action !== "collectSnow" && r.action !== "throwSnowball") this.toast(`${r.reason[0]!.toUpperCase()}${r.reason.slice(1)}.`);
       if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn or an unplowed street." : `Can't pack snow: ${r.reason}.`);
     });
+    room.onMessage(Msg.HuntNews, (n: HuntNews) => this.onNews(n));
     room.onDrop(() => {
       this.connected = false;
       useHud.getState().set({ status: "reconnecting" });
@@ -189,7 +209,8 @@ export class Game {
     });
 
     this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
-    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0] });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hiding: "", nearSpot: "" });
+    setHuntNight(false);
   }
 
   get selfId(): string {
@@ -236,6 +257,11 @@ export class Game {
   /** Ask the room to start a snowball fight. The server decides. */
   startFight(teams: boolean): void {
     if (this.connected) this.room.send(Msg.StartFight, { teams } satisfies StartFightMessage);
+  }
+
+  /** Ask the room to start a man hunt. */
+  startHunt(): void {
+    if (this.connected) this.room.send(Msg.StartHunt);
   }
 
   /** Ask to change sides. Only between fights. */
@@ -288,8 +314,18 @@ export class Game {
     const onSnow = p.state.grounded && p.state.y < 0.01 && canPackAt(this.world, this.plows, p.state.x, p.state.z);
     if (hud.onSnow !== onSnow || hud.snow !== self.snow) hud.set({ onSnow, snow: self.snow });
 
+    const spots = hideSpots(this.world);
+    const hiding = self.hide ? (spots[self.hide - 1]?.kind ?? "") : "";
+    const near = hiding || self.jailed || !p.state.grounded ? 0 : hideSpotNear(this.world, p.state.x, p.state.y, p.state.z);
+    const nearSpot = near ? spots[near - 1]!.kind : "";
+    if (hud.hiding !== hiding || hud.nearSpot !== nearSpot) hud.set({ hiding, nearSpot });
+    // Jumping also gets you out: it is what a kid in a hurry will press.
+    if (input.consume("hide") || (input.consume("jump") && hiding)) {
+      if (this.connected && (hiding || near)) this.room.send(Msg.Use);
+    }
+
     if (input.consume("help")) hud.set({ showHelp: !hud.showHelp });
-    if (input.consume("collect") && self.snow === SnowState.None && this.connected) {
+    if (input.consume("collect") && !hiding && self.snow === SnowState.None && this.connected) {
       // The server decides; this local check just avoids a pointless round trip.
       if (onSnow) this.room.send(Msg.CollectSnow);
       else this.toast("No snow here. Try a lawn.");
@@ -313,6 +349,7 @@ export class Game {
   dispose(): void {
     this.disposed = true;
     if (this.toastTimer) clearTimeout(this.toastTimer);
+    setHuntNight(false);
     this.input.detach();
     this.room.removeAllListeners();
     void this.room.leave().catch(() => {});
@@ -339,10 +376,11 @@ export class Game {
     if (Number.isNaN(this.tickOffset) || Math.abs(offset - this.tickOffset) > 6) this.tickOffset = offset;
     else this.tickOffset += (offset - this.tickOffset) * 0.05;
 
+    this.huntState = { hunt: state.hunt ?? false, phase: state.phase ?? FightPhase.Idle, seekers: state.seekers ?? 0 };
     const roster: RosterEntry[] = [];
     for (const [id, view] of state.players) {
       const self = id === this.selfId;
-      roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self, team: view.team ?? 0, score: view.score ?? 0 });
+      roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self, team: view.team ?? 0, score: view.score ?? 0, jailed: view.jailed ?? false });
       if (self) {
         if (this.self && this.self.snow !== view.snow && view.snow === SnowState.Collecting) sfx.pack();
         if (!this.predictor) {
@@ -352,7 +390,10 @@ export class Game {
           this.selfPos.x = view.x;
           this.selfPos.y = view.y;
           this.selfPos.z = view.z;
-        } else {
+        }
+        this.predictor.area = huntArea(this.world, this.huntState, { team: view.team ?? 0, jailed: view.jailed ?? false });
+        this.predictor.held = (view.hide ?? 0) > 0;
+        if (this.self) {
           this.predictor.reconcile(view, view.seq);
         }
         this.self = view;
@@ -374,7 +415,7 @@ export class Game {
       }
     }
     roster.sort((a, b) => a.slot - b.slot);
-    const key = roster.map((r) => `${r.id}:${r.name}:${r.character}:${r.slot}:${r.connected}:${r.team}:${r.score}`).join("|");
+    const key = roster.map((r) => `${r.id}:${r.name}:${r.character}:${r.slot}:${r.connected}:${r.team}:${r.score}:${r.jailed}`).join("|");
     if (key !== this.rosterKey) {
       this.rosterKey = key;
       useHud.getState().set({ roster });
@@ -391,8 +432,19 @@ export class Game {
       if (phase === FightPhase.Countdown && seconds !== this.countedDown) sfx.pack();
       this.countedDown = phase === FightPhase.Countdown ? seconds : -1;
     }
+    const hunt = this.huntState.hunt;
+    const seekers = this.huntState.seekers;
+    const huntTicks = [state.redTicks ?? 0, state.blueTicks ?? 0] as const;
+    const huntCaught = [state.redCaught ?? 0, state.blueCaught ?? 0] as const;
+    const huntKey = `${hunt}:${seekers}:${huntTicks}:${huntCaught}`;
+    if (huntKey !== this.huntKey) {
+      this.huntKey = huntKey;
+      useHud.getState().set({ hunt, seekers, huntTicks, huntCaught });
+    }
+    setHuntNight(huntOn(this.huntState));
     if (phase !== this.phase) {
-      if (phase === FightPhase.Playing) this.toast(teams ? `Go, ${TEAMS[this.self?.team ?? 0]!.name} team!` : "Snowball fight! Go!");
+      if (phase === FightPhase.Playing && hunt) this.toast(this.self?.team === seekers ? "Ready or not, here you come!" : "Ready or not, here they come!");
+      else if (phase === FightPhase.Playing) this.toast(teams ? `Go, ${TEAMS[this.self?.team ?? 0]!.name} team!` : "Snowball fight! Go!");
       this.phase = phase;
     }
 
@@ -443,6 +495,25 @@ export class Game {
     }
   }
 
+  private onNews(n: HuntNews): void {
+    const me = this.selfId;
+    if (n.kind === "empty") {
+      if (n.by === me) this.toast("Nobody in there.");
+    } else if (n.kind === "free") {
+      const mine = this.self?.team !== this.huntState.seekers;
+      this.toast(`${mine ? "Jailbreak!" : "Jailbreak! Get after them!"} ${this.nameOf(n.by)} let everyone out.`);
+      sfx.honk(0);
+    } else if (n.kind === "off") {
+      this.toast("Man hunt is off: one team has nobody left.");
+    } else {
+      const target = n.target ?? "";
+      const how = n.kind === "found" ? "found" : "caught";
+      if (target === me) this.toast(`${this.nameOf(n.by)} ${how} you! Off to jail.`);
+      else this.toast(`${this.nameOf(n.by)} ${how} ${this.nameOf(target)}.`);
+      sfx.pack();
+    }
+  }
+
   private onImpact(ev: ImpactEvent): void {
     // Event ids are unique per room; anything seen before is a duplicate.
     if (this.seenEvents.includes(ev.eventId)) return;
@@ -458,7 +529,7 @@ export class Game {
     if (ev.kind === "player") {
       this.hitAt.set(ev.target, performance.now());
       // In a fight a hit only scores if the target was not still shaking off the last one.
-      const fighting = this.phase === FightPhase.Playing;
+      const fighting = this.phase === FightPhase.Playing && !this.huntState.hunt;
       const friendly = useHud.getState().fightTeams && this.teamOf(ev.by) === this.teamOf(ev.target);
       const points = ev.score === undefined ? (fighting ? (friendly ? " Same team: no point." : " No point: too soon.") : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
       if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);

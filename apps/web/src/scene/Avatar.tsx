@@ -1,7 +1,7 @@
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Anim, FightPhase, SnowState, TEAMS } from "@lansdale/shared";
+import { Anim, FightPhase, SnowState, TEAMS, hideSpots, huntOn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { useHud, type RosterEntry } from "../game/store";
@@ -62,6 +62,7 @@ class ModelBoundary extends Component<{ fallback: ReactNode; onFail: () => void;
 /** One player: places them in the world and hands the per-frame state to a body. */
 export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const root = useRef<THREE.Group>(null!);
+  const tag = useRef<THREE.Sprite>(null);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
   const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false });
 
@@ -75,6 +76,8 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   useFrame(() => {
     const now = performance.now();
     const s = state.current;
+    const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
+    const spot = view?.hide ? hideSpots(game.world)[view.hide - 1]?.kind : undefined;
     if (entry.self) {
       if (!game.self) return;
       pose.current.x = game.selfPos.x;
@@ -87,7 +90,10 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     } else {
       const remote = game.remotes.get(entry.id);
       const known = remote !== undefined && game.remotePose(entry.id, now, pose.current);
-      root.current.visible = known;
+      // Out of sight in a can, a bush or an evergreen; up a bare tree you can be spotted.
+      root.current.visible = known && (spot === undefined || spot === "tree");
+      // The other side's name tags would give them away in the dark.
+      if (tag.current) tag.current.visible = !huntOn(game.huntState) || view?.team === game.self?.team;
       if (!remote || !known) return;
       s.anim = remote.view.anim;
       s.snow = remote.view.snow;
@@ -96,7 +102,8 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     s.sinceThrow = (now - (game.throwAt.get(entry.id) ?? -1e12)) / 1000;
     s.sinceHit = (now - (game.hitAt.get(entry.id) ?? -1e12)) / 1000;
     const p = pose.current;
-    root.current.position.set(p.x, p.y, p.z);
+    // Crouched in the can, so that you can see where you are: only you are ever drawn like this.
+    root.current.position.set(p.x, spot === "trashcan" ? p.y - 0.5 : p.y, p.z);
     root.current.rotation.y = p.yaw;
   });
 
@@ -109,7 +116,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
         </Suspense>
       </ModelBoundary>
       {!entry.self && (
-        <sprite position={[0, 2.3, 0]} scale={[1.9, 0.475, 1]}>
+        <sprite ref={tag} position={[0, 2.3, 0]} scale={[1.9, 0.475, 1]}>
           <spriteMaterial map={label} transparent depthWrite={false} />
         </sprite>
       )}

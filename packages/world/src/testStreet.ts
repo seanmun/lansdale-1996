@@ -24,6 +24,9 @@ const boxes: WorldBox[] = [
   { id: "tree-5", kind: "tree", x: -42, y: 2, z: -15, hx: 0.3, hy: 2, hz: 0.3 },
 
   { id: "mailbox-a", kind: "prop", x: -8, y: 0.55, z: -4.8, hx: 0.15, hy: 0.55, hz: 0.15, color: "#3a4a5c" },
+  // Somewhere to hide, round the side of house A
+  { id: "trashcan-a", kind: "prop", variant: "trashcan", x: -6, y: 0.525, z: -20, hx: 0.34, hy: 0.525, hz: 0.34 },
+  { id: "bush-a", kind: "prop", variant: "hidebush", x: -3, y: 0.8, z: -24, hx: 1, hy: 0.8, hz: 1 },
   // Snow walls to duck behind
   { id: "snow-wall-1", kind: "prop", x: 22, y: 0.5, z: -10, hx: 2, hy: 0.5, hz: 0.4, color: "#f4f8fc" },
   { id: "snow-wall-2", kind: "prop", x: -27, y: 0.5, z: 13, hx: 2, hy: 0.5, hz: 0.4, color: "#f4f8fc" },
@@ -57,6 +60,14 @@ export const testStreet: WorldManifest = {
     { x: -9, z: 6.5, yaw: 0 },
     { x: 9, z: 6.5, yaw: 0 },
   ],
+  hunt: {
+    home: "House A",
+    yard: { minX: -21.5, maxX: -6.5, minZ: -26.5, maxZ: -22.3 },
+    jail: { minX: -10.5, maxX: -7, minZ: -26, maxZ: -23 },
+    starts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ x: -20.5 + (i % 5) * 1.7, z: i < 5 ? -25.5 : -23.5, yaw: Math.PI / 2 })),
+    area: { minX: -50, maxX: 50, minZ: -31, maxZ: 31 },
+    areaName: "the test street",
+  },
   // Eastbound in the +Z lane, loop around the bulb, westbound in the -Z lane.
   carRoute: [
     { x: -50, z: 2 },

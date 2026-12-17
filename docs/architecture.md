@@ -45,6 +45,7 @@ Units are meters and seconds, Y is up, and yaw 0 faces -Z.
 ## Joining, leaving, reconnecting
 
 - A room's id is its invite code. Opening `?room=CODE` joins that room, or creates it if nobody is there, so a link keeps working after everyone has left.
+- The rules of man hunt are in `sim.ts`, its constants in `HUNT`, and its ground in the world manifest (`hunt`). `huntArea` says where a player is kept (jail, yard or boundary); the server and the predictor both pass it to `stepPlayer`, so nobody rubber-bands at the edge. A hidden player's `hide` is an index into `hideSpots(world)`, which is derived from the manifest and so the same everywhere. Positions of hidden players are still sent to every client: a modified client could cheat.
 - Rooms hold ten players (`MAX_PLAYERS`). An eleventh is refused, as is a client with a different `PROTOCOL_VERSION`.
 - A player who leaves on purpose is removed at once. One whose connection drops keeps their seat for 20 seconds, shown as "reconnecting"; the SDK reconnects automatically. After 20 seconds they are removed.
 
