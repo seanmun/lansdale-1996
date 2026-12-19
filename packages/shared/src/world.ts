@@ -60,6 +60,26 @@ export interface HuntGround {
   areaName: string;
 }
 
+/** A hockey net. A ball that crosses the open side of the rectangle is a goal; the other three sides are the frame. */
+export interface HockeyGoal {
+  net: Rect;
+  open: "minX" | "maxX" | "minZ" | "maxZ";
+}
+
+/** Where street hockey is played. */
+export interface HockeyGround {
+  /** Shown to the player, e.g. "the bank parking lot". */
+  name: string;
+  /** Neither the ball nor the players leave this during a game. */
+  rink: Rect;
+  /** Where the ball is dropped. */
+  centre: { x: number; z: number };
+  /** The net each team defends, in the order of TEAMS. */
+  goals: [HockeyGoal, HockeyGoal];
+  /** Where each team lines up for a face-off, in the order of TEAMS. */
+  starts: [SpawnPoint[], SpawnPoint[]];
+}
+
 export interface WorldManifest {
   id: string;
   /** Shown in the HUD. */
@@ -84,6 +104,8 @@ export interface WorldManifest {
   spawns: SpawnPoint[];
   /** Without one, man hunt cannot be played here. */
   hunt?: HuntGround;
+  /** Without one, street hockey cannot be played here. */
+  hockey?: HockeyGround;
   /** Closed loop of waypoints the car follows. */
   carRoute: { x: number; z: number }[];
   /** Closed loop round the town's streets that the snow plows share. Without one there are no plows. */

@@ -12,15 +12,19 @@ import {
   TICK_RATE,
   INTERP_DELAY_MS,
   canPackAt,
+  carriedAt,
   hideSpotNear,
   hideSpots,
-  huntArea,
+  hockeyOn,
   huntOn,
-  huntPace,
+  playArea,
+  playPace,
   trafficPlan,
   type ActionRejected,
+  type HockeyNews,
   type HuntNews,
   type ImpactEvent,
+  type ShootMessage,
   type StartFightMessage,
   type ThrowMessage,
   type WorldManifest,
@@ -103,6 +107,9 @@ export interface StateView {
   blueTicks?: number;
   redPoints?: number;
   bluePoints?: number;
+  /** Street hockey, and its ball: on `carrier`'s stick, or loose at x, z. */
+  hockey?: boolean;
+  ball?: { x: number; z: number; carrier: string };
 }
 
 export interface WallHitView {
@@ -177,7 +184,10 @@ export class Game {
   private countedDown = -1;
   private phase: number = FightPhase.Idle;
   /** The man hunt, as of the latest state. */
-  huntState = { hunt: false, phase: FightPhase.Idle as number, seekers: 0 };
+  huntState = { hunt: false, hockey: false, phase: FightPhase.Idle as number, seekers: 0 };
+  /** The hockey ball when it is loose, and who has it when it is not. */
+  readonly ballBuffer = new SnapshotBuffer();
+  ballCarrier = "";
   private huntKey = "";
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -195,6 +205,7 @@ export class Game {
       if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn or an unplowed street." : `Can't pack snow: ${r.reason}.`);
     });
     room.onMessage(Msg.HuntNews, (n: HuntNews) => this.onNews(n));
+    room.onMessage(Msg.HockeyNews, (n: HockeyNews) => this.onHockeyNews(n));
     room.onDrop(() => {
       this.connected = false;
       useHud.getState().set({ status: "reconnecting" });
@@ -210,9 +221,32 @@ export class Game {
     });
 
     this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
-    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hiding: "", nearSpot: "" });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hockey: false, carrying: false, hiding: "", nearSpot: "" });
     setHuntNight(false);
   }
+
+  /** Whether the local player has the hockey ball on their stick. */
+  get carrying(): boolean {
+    return this.ballCarrier === this.selfId && hockeyOn(this.huntState);
+  }
+
+  /** Where to draw the hockey ball right now. Returns false when there is no game. */
+  ballPos(nowMs: number, out: { x: number; z: number }): boolean {
+    const ground = this.world.hockey;
+    if (!ground || !this.huntState.hockey || this.huntState.phase === FightPhase.Idle) return false;
+    const pose = this.scratch;
+    if (this.ballCarrier === this.selfId) {
+      carriedAt(ground, this.selfPos.x, this.selfPos.z, this.facingShown, out);
+    } else if (this.ballCarrier && this.remotePose(this.ballCarrier, nowMs, pose)) {
+      carriedAt(ground, pose.x, pose.z, pose.yaw, out);
+    } else {
+      if (!this.ballBuffer.sample(nowMs - INTERP_DELAY_MS, pose)) return false;
+      out.x = pose.x;
+      out.z = pose.z;
+    }
+    return true;
+  }
+  private readonly scratch: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
 
   get selfId(): string {
     return this.room.sessionId;
@@ -265,6 +299,11 @@ export class Game {
     if (this.connected) this.room.send(Msg.StartHunt);
   }
 
+  /** Ask the room to start a game of street hockey. */
+  startHockey(): void {
+    if (this.connected) this.room.send(Msg.StartHockey);
+  }
+
   /** Ask to change sides. Only between fights. */
   switchTeam(): void {
     if (this.connected) this.room.send(Msg.SwitchTeam);
@@ -284,7 +323,7 @@ export class Game {
         this.acc -= DT;
         const axes = input.axes();
         const moving = axes.mx !== 0 || axes.mz !== 0;
-        const squaringUp = input.aiming && self.snow === SnowState.Holding;
+        const squaringUp = input.aiming && (self.snow === SnowState.Holding || this.carrying);
         let { mx, mz } = axes;
         if (squaringUp) {
           // Aiming: face where the camera looks and sidestep around it.
@@ -332,8 +371,16 @@ export class Game {
       else this.toast("No snow here. Try a lawn.");
     }
     const released = input.consumeThrow();
-    const holding = self.snow === SnowState.Holding;
-    if (released && holding && this.connected) {
+    const carrying = this.carrying;
+    if (hud.carrying !== carrying) hud.set({ carrying });
+    if (released && carrying && this.connected && this.huntState.phase === FightPhase.Playing) {
+      this.facing = input.yaw;
+      this.room.send(Msg.Shoot, { yaw: input.yaw, power: this.aiming ? this.throwPower : 0 } satisfies ShootMessage);
+      this.throwAt.set(this.selfId, performance.now());
+      sfx.whoosh(0);
+    }
+    const holding = self.snow === SnowState.Holding || carrying;
+    if (released && self.snow === SnowState.Holding && this.connected) {
       this.facing = input.yaw;
       // The button is already up, so the wind-up is whatever it reached while it was down. A tap that
       // came and went between two frames never started one: that is the weakest throw.
@@ -377,7 +424,12 @@ export class Game {
     if (Number.isNaN(this.tickOffset) || Math.abs(offset - this.tickOffset) > 6) this.tickOffset = offset;
     else this.tickOffset += (offset - this.tickOffset) * 0.05;
 
-    this.huntState = { hunt: state.hunt ?? false, phase: state.phase ?? FightPhase.Idle, seekers: state.seekers ?? 0 };
+    this.huntState = { hunt: state.hunt ?? false, hockey: state.hockey ?? false, phase: state.phase ?? FightPhase.Idle, seekers: state.seekers ?? 0 };
+    if (state.ball) {
+      if (state.ball.carrier !== this.ballCarrier && state.ball.carrier && this.huntState.phase === FightPhase.Playing) sfx.pack();
+      this.ballCarrier = state.ball.carrier;
+      this.ballBuffer.push(now, state.ball.x, 0, state.ball.z, 0);
+    }
     const roster: RosterEntry[] = [];
     for (const [id, view] of state.players) {
       const self = id === this.selfId;
@@ -392,8 +444,8 @@ export class Game {
           this.selfPos.y = view.y;
           this.selfPos.z = view.z;
         }
-        this.predictor.area = huntArea(this.world, this.huntState, { team: view.team ?? 0, jailed: view.jailed ?? false });
-        this.predictor.pace = huntPace(this.huntState, { team: view.team ?? 0 });
+        this.predictor.area = playArea(this.world, this.huntState, { team: view.team ?? 0, jailed: view.jailed ?? false });
+        this.predictor.pace = playPace(this.huntState, { team: view.team ?? 0 }, this.ballCarrier === id);
         this.predictor.held = (view.hide ?? 0) > 0;
         if (this.self) {
           this.predictor.reconcile(view, view.seq);
@@ -438,14 +490,23 @@ export class Game {
     const seekers = this.huntState.seekers;
     const huntTicks = [state.redTicks ?? 0, state.blueTicks ?? 0] as const;
     const huntPoints = [state.redPoints ?? 0, state.bluePoints ?? 0] as const;
-    const huntKey = `${hunt}:${seekers}:${huntTicks}:${huntPoints}`;
+    const hockey = this.huntState.hockey;
+    const huntKey = `${hunt}:${seekers}:${huntTicks}:${huntPoints}:${hockey}`;
     if (huntKey !== this.huntKey) {
       this.huntKey = huntKey;
-      useHud.getState().set({ hunt, seekers, huntTicks, huntPoints });
+      useHud.getState().set({ hunt, seekers, huntTicks, huntPoints, hockey });
     }
     setHuntNight(huntOn(this.huntState));
     if (phase !== this.phase) {
-      if (phase === FightPhase.Playing && hunt) this.toast(this.self?.team === seekers ? "Ready or not, here you come!" : "Ready or not, here they come!");
+      const rink = this.world.hockey;
+      if (phase === FightPhase.Countdown && hockey && rink && this.self) {
+        // Line up for the face-off looking up the rink, with your own net behind you.
+        const { net } = rink.goals[(this.self.team ?? 0) as 0 | 1];
+        this.input.yaw = Math.atan2((net.minX + net.maxX) / 2 - rink.centre.x, (net.minZ + net.maxZ) / 2 - rink.centre.z);
+        this.facing = this.input.yaw;
+      }
+      if (phase === FightPhase.Playing && hockey) this.toast("Game on!");
+      else if (phase === FightPhase.Playing && hunt) this.toast(this.self?.team === seekers ? "Ready or not, here you come!" : "Ready or not, here they come!");
       else if (phase === FightPhase.Playing) this.toast(teams ? `Go, ${TEAMS[this.self?.team ?? 0]!.name} team!` : "Snowball fight! Go!");
       this.phase = phase;
     }
@@ -497,6 +558,13 @@ export class Game {
     }
   }
 
+  private onHockeyNews(n: HockeyNews): void {
+    if (n.kind === "off") return this.toast("The game is off: one team has nobody left.");
+    const team = TEAMS[n.team]!.name;
+    this.toast(n.by ? `GOAL! ${this.nameOf(n.by)} ${n.by === this.selfId ? "score" : "scores"} for ${team}.` : `Own goal! One for ${team}.`);
+    sfx.honk(0);
+  }
+
   private onNews(n: HuntNews): void {
     const me = this.selfId;
     if (n.kind === "empty") {
@@ -531,7 +599,7 @@ export class Game {
     if (ev.kind === "player") {
       this.hitAt.set(ev.target, performance.now());
       // In a fight a hit only scores if the target was not still shaking off the last one.
-      const fighting = this.phase === FightPhase.Playing && !this.huntState.hunt;
+      const fighting = this.phase === FightPhase.Playing && !this.huntState.hunt && !this.huntState.hockey;
       const friendly = useHud.getState().fightTeams && this.teamOf(ev.by) === this.teamOf(ev.target);
       const points = ev.score === undefined ? (fighting ? (friendly ? " Same team: no point." : " No point: too soon.") : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
       if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);

@@ -46,6 +46,8 @@ for (const [i, bot] of bots.entries()) {
       standUntil = tick + 30;
     }
     if (tick % 97 === i) bot.room.send(Msg.Use);
+    // Hockey messages are harmless when there is no game, and a shot when there is.
+    if (tick % 53 === i) bot.room.send(Msg.Shoot, { yaw: Math.random() * 6.28 - 3.14, power: Math.random() });
     // Every so often, send something illegal too.
     if (tick % 211 === 0) bot.room.send(Msg.ThrowSnowball, { yaw: "north", pitch: null });
   };

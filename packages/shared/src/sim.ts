@@ -6,6 +6,7 @@ import {
   DT,
   FIGHT,
   FightPhase,
+  HOCKEY,
   HUNT,
   INPUT,
   MAX_PLAYERS,
@@ -18,18 +19,23 @@ import {
   VEHICLES,
   type VehicleKind,
   canPackAt,
+  carriedAt,
   hideSpotNear,
   hideSpots,
-  huntArea,
+  hockeyOn,
   huntOn,
-  huntPace,
   inRect,
+  playArea,
+  playPace,
+  stepBall,
   stepVehicle,
   stepPlayer,
   throwParams,
   traceSnowball,
   type CarSimState,
   type Traffic,
+  type Ball,
+  type HockeyNews,
   type HuntNews,
   type ImpactEvent,
   type PlayerInput,
@@ -74,6 +80,8 @@ export interface SimPlayer {
   jailed: boolean;
   /** A seeker cannot tag or search again before this tick. */
   nextTagTick: number;
+  /** In hockey, they cannot take the ball before this tick: they have just lost it, or hit it. */
+  nextBallTick: number;
 }
 
 /** Where a snowball struck the wall of a house or building, and when. */
@@ -122,6 +130,14 @@ export class GameSim {
   private huntRound = 0;
   /** What has happened in the hunt since the room last asked. */
   private news: HuntNews[] = [];
+  /** Whether the current game, or the last one, is street hockey. Goals are the team scores. */
+  hockey = false;
+  readonly ball: Ball = { x: 0, z: 0, vx: 0, vz: 0, carrier: "" };
+  /** Nobody can steal the ball before this tick; who touched it last; and the playing time left when the clock was stopped. */
+  private ballSafeUntil = 0;
+  private ballLastBy = "";
+  private hockeyLeft = 0;
+  private hockeyNews: HockeyNews[] = [];
   private readonly walls = new Set<string>();
   private nextSnowballId = 1;
   private nextEventId = 1;
@@ -174,8 +190,10 @@ export class GameSim {
       exit: { x: 0, y: 0, z: 0 },
       jailed: false,
       nextTagTick: 0,
+      nextBallTick: 0,
     };
     this.players.set(id, player);
+    if (hockeyOn(this)) this.toFaceoff(player);
     // A seeker who turns up while the others count joins them in the yard.
     if (this.phase === FightPhase.Countdown && this.hunt && player.team === this.seekers) this.toStart(player);
     return player;
@@ -202,6 +220,7 @@ export class GameSim {
     const p = this.players.get(id);
     if (!p) return "unknown player";
     if (p.hide) return "not while you are hiding";
+    if (hockeyOn(this)) return "no snowballs during hockey";
     if (p.snow !== SnowState.None) return "already holding or packing a snowball";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
     if (!p.state.grounded || p.state.y > 0.01) return "must be standing on the ground";
@@ -249,6 +268,7 @@ export class GameSim {
     if (teams && players.every((p) => p.team === players[0]!.team)) return "both teams need at least one player";
     this.teams = teams;
     this.hunt = false;
+    this.hockey = false;
     this.teamScores.fill(0);
     for (const p of this.players.values()) {
       p.score = 0;
@@ -263,7 +283,7 @@ export class GameSim {
   requestSwitchTeam(id: string): string | null {
     const p = this.players.get(id);
     if (!p) return "unknown player";
-    if (this.busy) return `no changing sides during a ${this.hunt ? "man hunt" : "fight"}`;
+    if (this.busy) return `no changing sides during a ${this.hockey ? "game" : this.hunt ? "man hunt" : "fight"}`;
     p.team = 1 - p.team;
     return null;
   }
@@ -273,7 +293,152 @@ export class GameSim {
     return this.phase === FightPhase.Countdown || this.phase === FightPhase.Playing || this.phase === FightPhase.Flip;
   }
   private get alreadyOn(): string {
-    return this.hunt ? "a man hunt is already on" : "a snowball fight is already on";
+    return this.hockey ? "a hockey game is already on" : this.hunt ? "a man hunt is already on" : "a snowball fight is already on";
+  }
+
+  /** Start a game of street hockey: Red against Blue, first to five. Returns null on success or why not. */
+  requestStartHockey(id: string): string | null {
+    if (!this.players.has(id)) return "unknown player";
+    if (this.busy) return this.alreadyOn;
+    if (!this.world.hockey) return "there is nowhere to play hockey here";
+    if (this.players.size < HOCKEY.minPlayers) return `it takes ${HOCKEY.minPlayers} to play hockey`;
+    if (this.onTeam(0).length === 0 || this.onTeam(1).length === 0) return "both teams need at least one player";
+    this.hockey = true;
+    this.hunt = false;
+    this.teams = true;
+    this.teamScores.fill(0);
+    for (const p of this.players.values()) p.score = 0;
+    this.hockeyLeft = HOCKEY.roundTicks;
+    this.faceoff(HOCKEY.countdownTicks);
+    return null;
+  }
+
+  /** Hit the ball you are carrying, the way you are facing. Returns null on success or why not. */
+  requestShoot(id: string, yaw: number, power = 1): string | null {
+    const p = this.players.get(id);
+    if (!p) return "unknown player";
+    if (!this.hockey || this.phase !== FightPhase.Playing || this.ball.carrier !== id) return "you do not have the ball";
+    const b = this.ball;
+    carriedAt(this.world.hockey!, p.state.x, p.state.z, yaw, b);
+    const speed = HOCKEY.tapSpeed + (HOCKEY.shotSpeed - HOCKEY.tapSpeed) * power;
+    b.vx = -Math.sin(yaw) * speed;
+    b.vz = -Math.cos(yaw) * speed;
+    b.carrier = "";
+    this.ballLastBy = id;
+    p.nextBallTick = this.tick + HOCKEY.shotTicks;
+    return null;
+  }
+
+  /** What has happened in the hockey game since the last call. */
+  takeHockeyNews(): HockeyNews[] {
+    const out = this.hockeyNews;
+    this.hockeyNews = [];
+    return out;
+  }
+
+  /** Stand a player in their own end, ready for the ball to be dropped. */
+  private toFaceoff(p: SimPlayer): void {
+    const line = this.world.hockey!.starts[p.team as 0 | 1];
+    const place = this.onTeam(p.team)
+      .sort((a, b) => a.slot - b.slot)
+      .indexOf(p);
+    const s = line[Math.max(0, place) % line.length]!;
+    p.hide = 0;
+    p.jailed = false;
+    p.snow = SnowState.None;
+    p.dazedUntil = 0;
+    p.nextBallTick = 0;
+    p.yaw = s.yaw;
+    this.put(p, s.x, 0, s.z);
+  }
+
+  /** Everyone back to their own end, the ball in the middle, and a short wait. */
+  private faceoff(ticks: number): void {
+    for (const p of this.players.values()) this.toFaceoff(p);
+    const { centre } = this.world.hockey!;
+    Object.assign(this.ball, { x: centre.x, z: centre.z, vx: 0, vz: 0, carrier: "" });
+    this.ballLastBy = "";
+    this.phase = FightPhase.Countdown;
+    this.phaseEndTick = this.tick + ticks;
+  }
+
+  private stepHockey(): void {
+    if (this.busy && (this.onTeam(0).length === 0 || this.onTeam(1).length === 0)) {
+      this.phase = FightPhase.Idle;
+      this.phaseEndTick = 0;
+      this.ball.carrier = "";
+      this.hockeyNews.push({ kind: "off", by: "", team: 0 });
+      return;
+    }
+    if (this.phase === FightPhase.Playing) {
+      const goal = this.moveBall();
+      if (goal >= 0) {
+        // Into the net a team defends is a goal for the other one, whoever hit it.
+        const team = 1 - goal;
+        const scorer = this.players.get(this.ballLastBy);
+        const by = scorer && scorer.team === team ? scorer : undefined;
+        if (by) by.score++;
+        this.hockeyNews.push({ kind: "goal", by: by?.id ?? "", team });
+        if (++this.teamScores[team]! >= HOCKEY.goalsToWin) return this.endHockey();
+        // The clock stops until the ball is dropped again.
+        this.hockeyLeft = Math.max(0, this.phaseEndTick - this.tick);
+        this.faceoff(HOCKEY.faceoffTicks);
+      } else if (this.tick >= this.phaseEndTick) {
+        this.endHockey();
+      }
+      return;
+    }
+    if (this.phase === FightPhase.Idle || this.tick < this.phaseEndTick) return;
+    if (this.phase === FightPhase.Countdown) {
+      this.phase = FightPhase.Playing;
+      this.phaseEndTick = this.tick + this.hockeyLeft;
+    } else {
+      this.phase = FightPhase.Idle;
+      this.phaseEndTick = 0;
+    }
+  }
+
+  private endHockey(): void {
+    this.ball.carrier = "";
+    this.ball.vx = this.ball.vz = 0;
+    this.phase = FightPhase.Over;
+    this.phaseEndTick = this.tick + HOCKEY.resultsTicks;
+  }
+
+  /** One tick of the ball: carried, stolen, or loose and sliding. Returns the goal it went into, or -1. */
+  private moveBall(): number {
+    const ground = this.world.hockey!;
+    const b = this.ball;
+    // Someone in the air, or who has left, has no stick on the ground.
+    const playing = [...this.players.values()].filter((p) => !p.hide && p.state.y < 0.6);
+    const far = (p: SimPlayer) => Math.hypot(p.state.x - b.x, p.state.z - b.z);
+    const give = (p: SimPlayer) => {
+      b.carrier = p.id;
+      b.vx = b.vz = 0;
+      this.ballLastBy = p.id;
+      this.ballSafeUntil = this.tick + HOCKEY.protectTicks;
+    };
+    const carrier = this.players.get(b.carrier);
+    if (!carrier) b.carrier = "";
+    if (carrier) {
+      carriedAt(ground, carrier.state.x, carrier.state.z, carrier.yaw, b);
+      if (this.tick < this.ballSafeUntil) return -1;
+      const thief = playing
+        .filter((o) => o.team !== carrier.team && this.tick >= o.nextBallTick && far(o) < HOCKEY.stealReach)
+        .sort((p, q) => far(p) - far(q))[0];
+      if (thief) {
+        carrier.nextBallTick = this.tick + HOCKEY.lostTicks;
+        give(thief);
+      }
+      return -1;
+    }
+    const { goal, hit } = stepBall(b, this.world, ground, DT, playing.map((p) => p.state));
+    if (goal >= 0) return goal;
+    if (hit >= 0) this.ballLastBy = playing[hit]!.id;
+    if (Math.hypot(b.vx, b.vz) > HOCKEY.controlSpeed) return -1;
+    const taker = playing.filter((p) => this.tick >= p.nextBallTick && far(p) < HOCKEY.stickReach).sort((p, q) => far(p) - far(q))[0];
+    if (taker) give(taker);
+    return -1;
   }
 
   /** Start a man hunt. Which team seeks first is down to luck. Returns null on success or why not. */
@@ -284,6 +449,7 @@ export class GameSim {
     if (this.players.size < HUNT.minPlayers) return `it takes ${HUNT.minPlayers} to play man hunt`;
     if (this.onTeam(0).length === 0 || this.onTeam(1).length === 0) return "both teams need at least one player";
     this.hunt = true;
+    this.hockey = false;
     this.teams = true;
     this.huntTicks.fill(0);
     this.huntPoints.fill(0);
@@ -301,6 +467,7 @@ export class GameSim {
       return null;
     }
     if (p.jailed) return "you are in jail";
+    if (hockeyOn(this)) return "not during a game";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
     const spot = hideSpotNear(this.world, p.state.x, p.state.y, p.state.z);
     if (!spot) return "there is nowhere to hide here";
@@ -481,7 +648,8 @@ export class GameSim {
   step(): void {
     this.tick++;
     this.events.length = 0;
-    if (this.hunt) this.stepHunt();
+    if (this.hockey) this.stepHockey();
+    else if (this.hunt) this.stepHunt();
     else this.stepFight();
 
     for (const p of this.players.values()) this.stepPlayer(p);
@@ -536,8 +704,8 @@ export class GameSim {
     // applied per tick, so sending inputs faster does not move a player faster.
     p.budget = Math.min(p.budget + INPUT.budgetPerTick, INPUT.burst);
     let last: PlayerInput | null = null;
-    const area = huntArea(this.world, this, p);
-    const pace = huntPace(this, p);
+    const area = playArea(this.world, this, p);
+    const pace = playPace(this, p, this.ball.carrier === p.id);
     while (p.budget >= 1 && p.queue.length > 0) {
       last = p.queue.shift()!;
       // Someone hiding stays put until they ask to come out.

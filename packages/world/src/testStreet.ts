@@ -27,6 +27,9 @@ const boxes: WorldBox[] = [
   // Somewhere to hide, round the side of house A
   { id: "trashcan-a", kind: "prop", variant: "trashcan", x: -6, y: 0.525, z: -20, hx: 0.34, hy: 0.525, hz: 0.34 },
   { id: "bush-a", kind: "prop", variant: "hidebush", x: -3, y: 0.8, z: -24, hx: 1, hy: 0.8, hz: 1 },
+  // Hockey nets at each end of a stretch of the street
+  { id: "hockey-net-w", kind: "prop", variant: "hockey-net-e", x: 22, y: 0.61, z: 0, hx: 0.35, hy: 0.61, hz: 0.92 },
+  { id: "hockey-net-e", kind: "prop", variant: "hockey-net-w", x: 42, y: 0.61, z: 0, hx: 0.35, hy: 0.61, hz: 0.92 },
   // Snow walls to duck behind
   { id: "snow-wall-1", kind: "prop", x: 22, y: 0.5, z: -10, hx: 2, hy: 0.5, hz: 0.4, color: "#f4f8fc" },
   { id: "snow-wall-2", kind: "prop", x: -27, y: 0.5, z: 13, hx: 2, hy: 0.5, hz: 0.4, color: "#f4f8fc" },
@@ -66,6 +69,20 @@ export const testStreet: WorldManifest = {
     starts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ x: -20.5 + (i % 5) * 1.7, z: i < 5 ? -25.5 : -23.5, yaw: Math.PI / 2 })),
     area: { minX: -50, maxX: 50, minZ: -31, maxZ: 31 },
     areaName: "the test street",
+  },
+  // On the street itself, kerb to kerb. Red defends the west net.
+  hockey: {
+    name: "the street",
+    rink: { minX: 20, maxX: 44, minZ: -4, maxZ: 4 },
+    centre: { x: 32, z: 0 },
+    goals: [
+      { net: { minX: 21.65, maxX: 22.35, minZ: -0.92, maxZ: 0.92 }, open: "maxX" },
+      { net: { minX: 41.65, maxX: 42.35, minZ: -0.92, maxZ: 0.92 }, open: "minX" },
+    ],
+    starts: [
+      [0, -1.5, 1.5, -3, 3].map((dz) => ({ x: 28, z: dz, yaw: -Math.PI / 2 })),
+      [0, -1.5, 1.5, -3, 3].map((dz) => ({ x: 36, z: dz, yaw: Math.PI / 2 })),
+    ],
   },
   // Eastbound in the +Z lane, loop around the bulb, westbound in the -Z lane.
   carRoute: [

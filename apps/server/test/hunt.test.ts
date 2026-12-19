@@ -72,8 +72,9 @@ describe("man hunt", () => {
     const { sim, seekers, hiders } = hunting();
     const [s] = seekers;
     const [h] = hiders;
-    Object.assign(s.state, { x: -40, z: 0 });
-    Object.assign(h.state, { x: -30, z: 0 });
+    // Down the side of the street, clear of the hockey nets in the middle of it.
+    Object.assign(s.state, { x: -40, z: 3 });
+    Object.assign(h.state, { x: -30, z: 3 });
     const screen = new Predictor(testStreet, s.state);
     screen.area = huntArea(testStreet, sim, s);
     screen.pace = huntPace(sim, s);

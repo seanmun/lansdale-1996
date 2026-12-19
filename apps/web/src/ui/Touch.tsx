@@ -93,13 +93,17 @@ export function TouchControls({ game }: { game: Game }) {
   const nearSpot = useHud((s) => s.nearSpot);
   const seeking = useHud((s) => s.hunt && s.fightPhase === FightPhase.Playing && s.roster.find((p) => p.self)?.team === s.seekers);
   const holding = snow === SnowState.Holding;
+  const hockey = useHud((s) => s.hockey && (s.fightPhase === FightPhase.Countdown || s.fightPhase === FightPhase.Playing));
+  const carrying = useHud((s) => s.carrying);
   return (
     <>
       <Stick game={game} />
       <div className="touch-buttons">
         {(hiding || nearSpot) && <HoldButton game={game} action="hide" label={hiding ? "Get out" : seeking ? "Search" : nearSpot === "tree" || nearSpot === "pine" ? "Climb" : "Hide"} className="hide ready" />}
         <HoldButton game={game} action="jump" label="Jump" className="jump" />
-        {holding ? (
+        {hockey ? (
+          <HoldButton key="shoot" game={game} action="throw" label="Shoot" className={`main ${carrying ? "ready" : ""}`} />
+        ) : holding ? (
           <HoldButton key="throw" game={game} action="throw" label="Throw" className="main ready" />
         ) : (
           <HoldButton key="pack" game={game} action="collect" label="Pack" className={`main ${onSnow ? "ready" : ""}`} />

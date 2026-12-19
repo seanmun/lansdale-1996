@@ -3,7 +3,7 @@ import { wrapAngle } from "./car";
 import type { PlayerInput } from "./physics";
 import type { ImpactKind } from "./snowball";
 
-/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight, SwitchTeam, StartHunt, Use. Server -> client: the rest. */
+/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight, SwitchTeam, StartHunt, Use, StartHockey, Shoot. Server -> client: the rest. */
 export const Msg = {
   Input: "input",
   CollectSnow: "collectSnow",
@@ -14,6 +14,10 @@ export const Msg = {
   /** Get into the hiding place you are next to, get out of it, or (seeking) look in it. */
   Use: "use",
   HuntNews: "huntNews",
+  StartHockey: "startHockey",
+  /** Hit the ball you are carrying. */
+  Shoot: "shoot",
+  HockeyNews: "hockeyNews",
   SnowballImpact: "snowballImpact",
   ActionRejected: "actionRejected",
 } as const;
@@ -67,8 +71,22 @@ export interface HuntNews {
   count?: number;
 }
 
+/** Something everyone in a hockey game should hear about. */
+export interface HockeyNews {
+  /** goal: `by` put it in, for `team` (an own goal has no `by`). off: a side has nobody left. */
+  kind: "goal" | "off";
+  by: string;
+  team: number;
+}
+
+export interface ShootMessage {
+  yaw: number;
+  /** How far the shot was wound up: 0 (a tap) to 1. */
+  power: number;
+}
+
 export interface ActionRejected {
-  action: "collectSnow" | "throwSnowball" | "startFight" | "switchTeam" | "startHunt" | "use";
+  action: "collectSnow" | "throwSnowball" | "startFight" | "switchTeam" | "startHunt" | "use" | "startHockey" | "shoot";
   reason: string;
 }
 
@@ -100,6 +118,14 @@ export function parseThrow(raw: unknown): ThrowMessage | null {
   if (pitch < SNOW.minPitch - 1e-3 || pitch > SNOW.maxPitch + 1e-3) return null;
   if (!finite(power) || power < 0 || power > 1) return null;
   return { yaw: wrapAngle(yaw), pitch, power };
+}
+
+export function parseShoot(raw: unknown): ShootMessage | null {
+  if (!isObj(raw)) return null;
+  const { yaw, power = 1 } = raw;
+  if (!finite(yaw) || Math.abs(yaw) > 1e4) return null;
+  if (!finite(power) || power < 0 || power > 1) return null;
+  return { yaw: wrapAngle(yaw), power };
 }
 
 /** Anything but a clear request for teams is a free-for-all. */

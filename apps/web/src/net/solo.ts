@@ -149,6 +149,8 @@ export class SoloRoom {
       teams: sim.teams,
       redScore: sim.teamScores[0],
       blueScore: sim.teamScores[1],
+      hockey: sim.hockey,
+      ball: sim.ball,
     });
   }
 }

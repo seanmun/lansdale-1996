@@ -174,8 +174,9 @@ export function AimArc({ game }: { game: Game }) {
   }, []);
 
   useFrame(() => {
-    points.visible = game.aiming;
-    if (!game.aiming) return;
+    // A hockey ball goes where you are looking, along the ground: there is no arc to show.
+    points.visible = game.aiming && !game.carrying;
+    if (!points.visible) return;
     const { origin, velocity } = throwParams(game.selfPos, game.input.yaw, game.input.throwPitch(), game.throwPower);
     const sb = { ox: origin.x, oy: origin.y, oz: origin.z, vx: velocity.x, vy: velocity.y, vz: velocity.z };
     const pos = points.geometry.getAttribute("position") as THREE.BufferAttribute;

@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 
@@ -190,6 +190,48 @@ export const HUNT = {
   tagCooldownTicks: 30,
   /** How close to the side of a hiding place you have to be to get in, or to look in it. */
   hideReach: 1.1,
+} as const;
+/**
+ * Street hockey: Red against Blue with a ball and no goalies. Run into a loose ball to take it on your
+ * stick, touch a carried one to steal it, and get in the way of a hard shot to block it.
+ */
+export const HOCKEY = {
+  minPlayers: 2,
+  /** "3, 2, 1" before the first face-off (3 s), and the wait after each goal (2.5 s). */
+  countdownTicks: 90,
+  faceoffTicks: 75,
+  /** Playing time (5 min); the clock stops between a goal and the face-off. */
+  roundTicks: 9000,
+  /** The first team to this many goals wins there and then. */
+  goalsToWin: 5,
+  resultsTicks: 600,
+  ballRadius: 0.12,
+  /** A loose ball this close to the middle of a player goes onto their stick... */
+  stickReach: 1,
+  /** ...unless it is moving faster than this, when all a body can do is block it. */
+  controlSpeed: 12,
+  /** How much of its speed a blocked shot keeps. */
+  block: 0.35,
+  /** How far in front of the carrier the ball sits, and how far to their right, where the blade of the stick is. */
+  carry: 0.8,
+  carrySide: 0.3,
+  /** Touching a carried ball from this close takes it. */
+  stealReach: 0.8,
+  /** Whoever has the ball is a little slower, so a defender can catch them. */
+  carrierPace: 0.9,
+  /** Speed of a tap and of a shot wound all the way up. */
+  tapSpeed: 8,
+  shotSpeed: 21,
+  /** The ball slows by this much every second (m/s), and keeps this much of its speed off a wall. */
+  friction: 6,
+  bounce: 0.6,
+  /** Nobody can take the ball off you for this long after you get it (0.67 s)... */
+  protectTicks: 20,
+  /** ...and you cannot touch it for this long after losing it (1 s), or after shooting (0.4 s). */
+  lostTicks: 30,
+  shotTicks: 12,
+  /** At a face-off each team waits this far back from the ball. */
+  faceoffGap: 2,
 } as const;
 /** The sides in a team fight. A player's `team` is an index into this. */
 export const TEAMS = [

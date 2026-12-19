@@ -42,6 +42,9 @@ interface HudState {
   seekers: number;
   huntTicks: readonly [number, number];
   huntPoints: readonly [number, number];
+  /** Street hockey rather than a snowball fight, and whether the player has the ball. */
+  hockey: boolean;
+  carrying: boolean;
   /** What the player is hiding in, and what is close enough to hide in ("" for nothing). */
   hiding: HideKind | "";
   nearSpot: HideKind | "";
@@ -67,6 +70,8 @@ export const useHud = create<HudState>((set) => ({
   seekers: 0,
   huntTicks: [0, 0],
   huntPoints: [0, 0],
+  hockey: false,
+  carrying: false,
   hiding: "",
   nearSpot: "",
   bindingsVersion: 0,

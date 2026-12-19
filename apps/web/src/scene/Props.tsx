@@ -82,15 +82,16 @@ export function SnowPile({ box }: { box: WorldBox }) {
 
 /** Street hockey goal: red pipe frame with a white net. */
 export function HockeyNet({ box }: { box: WorldBox }) {
-  const w = box.hx * 2;
+  // The mouth faces +Z for "hockey-net-s", -Z for "hockey-net-n", +X for "hockey-net-e" and -X for "hockey-net-w".
+  const sideways = box.variant === "hockey-net-e" || box.variant === "hockey-net-w";
+  const w = (sideways ? box.hz : box.hx) * 2;
   const h = box.hy * 2;
-  const d = box.hz * 2;
-  // The mouth faces +Z for "hockey-net-s", -Z for "hockey-net-n".
-  const face = box.variant === "hockey-net-n" ? -1 : 1;
+  const d = (sideways ? box.hx : box.hz) * 2;
+  const face = box.variant === "hockey-net-n" || box.variant === "hockey-net-w" ? -1 : 1;
   const pipe = <meshStandardMaterial color="#c8322b" roughness={0.5} />;
   const mesh = <meshStandardMaterial color="#f4f6f8" transparent opacity={0.55} side={THREE.DoubleSide} roughness={1} />;
   return (
-    <group position={[box.x, 0, box.z]} scale={[1, 1, face]}>
+    <group position={[box.x, 0, box.z]} rotation-y={sideways ? Math.PI / 2 : 0} scale={[1, 1, face]}>
       {[-1, 1].map((side) => (
         <mesh key={side} position={[side * (w / 2), h / 2, d / 2]} castShadow>
           <cylinderGeometry args={[0.035, 0.035, h, 8]} />

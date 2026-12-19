@@ -8,6 +8,7 @@ import {
   TICK_RATE,
   isValidRoomCode,
   parseInput,
+  parseShoot,
   parseStartFight,
   parseThrow,
   randomRoomCode,
@@ -18,7 +19,7 @@ import {
 } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import { GameSim, type SimPlayer } from "../sim/GameSim";
-import { CarState, GameState, PlayerState, PlowState, SnowballState, WallHitState } from "./schema";
+import { BallState, CarState, GameState, PlayerState, PlowState, SnowballState, WallHitState } from "./schema";
 
 /**
  * One shared street. The room owns the authoritative GameSim, feeds it
@@ -60,6 +61,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     this.state.worldId = this.sim.world.id;
     this.state.protocolVersion = PROTOCOL_VERSION;
     this.state.car = new CarState();
+    this.state.ball = new BallState();
     for (const _ of this.sim.plows) this.state.plows.push(new PlowState());
     for (const _ of this.sim.vehicles) this.state.traffic.push(new CarState());
     this.syncState();
@@ -101,6 +103,19 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
 
     this.onMessage(Msg.Use, (client) => {
       this.reject(client, "use", this.sim.requestUse(client.sessionId));
+    });
+
+    this.onMessage(Msg.StartHockey, (client) => {
+      this.reject(client, "startHockey", this.sim.requestStartHockey(client.sessionId));
+    });
+
+    this.onMessage(Msg.Shoot, (client, raw: unknown) => {
+      const msg = parseShoot(raw);
+      if (!msg) {
+        this.stats.malformed++;
+        return;
+      }
+      this.reject(client, "shoot", this.sim.requestShoot(client.sessionId, msg.yaw, msg.power));
     });
 
     // Unknown message types are counted and ignored rather than crashing or kicking.
@@ -175,6 +190,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       this.broadcast(Msg.SnowballImpact, ev, { afterNextPatch: true });
     }
     for (const n of this.sim.takeNews()) this.broadcast(Msg.HuntNews, n, { afterNextPatch: true });
+    for (const n of this.sim.takeHockeyNews()) this.broadcast(Msg.HockeyNews, n, { afterNextPatch: true });
   }
 
   private copyPlayer(p: SimPlayer, ps: PlayerState): void {
@@ -209,6 +225,10 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     state.seekers = sim.seekers;
     [state.redTicks, state.blueTicks] = sim.huntTicks as [number, number];
     [state.redPoints, state.bluePoints] = sim.huntPoints as [number, number];
+    state.hockey = sim.hockey;
+    state.ball.x = sim.ball.x;
+    state.ball.z = sim.ball.z;
+    state.ball.carrier = sim.ball.carrier;
 
     for (const p of sim.players.values()) {
       const ps = state.players.get(p.id);

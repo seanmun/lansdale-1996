@@ -1,7 +1,7 @@
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Anim, FightPhase, SnowState, TEAMS, hideSpots, huntOn } from "@lansdale/shared";
+import { Anim, FightPhase, SnowState, TEAMS, hideSpots, hockeyOn, huntOn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { useHud, type RosterEntry } from "../game/store";
@@ -44,6 +44,13 @@ function makeLabel(text: string, background = "rgba(20, 28, 44, 0.72)"): THREE.C
   return tex;
 }
 
+/** A hockey stick: the shaft runs from the hands, at the right hip, down to the blade on the ground in front. */
+const SHAFT_FROM = new THREE.Vector3(0.22, 0.95, -0.15);
+const SHAFT_TO = new THREE.Vector3(0.46, 0.05, -0.7);
+const SHAFT = SHAFT_FROM.distanceTo(SHAFT_TO);
+const SHAFT_MID = SHAFT_FROM.clone().add(SHAFT_TO).multiplyScalar(0.5);
+const SHAFT_TILT = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), SHAFT_FROM.clone().sub(SHAFT_TO).normalize());
+
 /** Falls back to the placeholder body if the character model cannot be loaded. */
 class ModelBoundary extends Component<{ fallback: ReactNode; onFail: () => void; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -63,6 +70,7 @@ class ModelBoundary extends Component<{ fallback: ReactNode; onFail: () => void;
 export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const root = useRef<THREE.Group>(null!);
   const tag = useRef<THREE.Sprite>(null);
+  const stick = useRef<THREE.Group>(null);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
   const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false });
 
@@ -78,6 +86,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     const s = state.current;
     const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
     const spot = view?.hide ? hideSpots(game.world)[view.hide - 1]?.kind : undefined;
+    if (stick.current) stick.current.visible = hockeyOn(game.huntState);
     if (entry.self) {
       if (!game.self) return;
       pose.current.x = game.selfPos.x;
@@ -115,6 +124,16 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
           <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => entry.self && (game.modelReady = true)} />
         </Suspense>
       </ModelBoundary>
+      <group ref={stick} visible={false}>
+        <mesh position={SHAFT_MID} quaternion={SHAFT_TILT} castShadow>
+          <boxGeometry args={[0.035, SHAFT, 0.035]} />
+          <meshStandardMaterial color="#c9a36a" roughness={0.7} />
+        </mesh>
+        <mesh position={[0.33, 0.05, -0.72]} rotation-y={0.15}>
+          <boxGeometry args={[0.3, 0.09, 0.03]} />
+          <meshStandardMaterial color="#1d1d22" roughness={0.6} />
+        </mesh>
+      </group>
       {!entry.self && (
         <sprite ref={tag} position={[0, 2.3, 0]} scale={[1.9, 0.475, 1]}>
           <spriteMaterial map={label} transparent depthWrite={false} />

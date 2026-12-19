@@ -1,4 +1,4 @@
-import type { PavedRect, Rect, WorldBox, WorldManifest } from "@lansdale/shared";
+import type { HockeyGround, PavedRect, Rect, WorldBox, WorldManifest } from "@lansdale/shared";
 
 /**
  * The bank block: S Broad St between W 3rd and W 4th, with the former PNC Bank
@@ -45,9 +45,9 @@ const LAMP_HEIGHT = 6.5;
 const lamp = (id: string, x: number, z: number, variant: string): WorldBox =>
   box(id, "prop", [x - 0.11, x + 0.11, z - 0.11, z + 0.11], LAMP_HEIGHT, { variant });
 
-/** A street hockey goal, 6 ft wide. The variant says which way its mouth faces. */
-const net = (id: string, x: number, z: number, variant: string): WorldBox =>
-  box(id, "prop", [x - 0.92, x + 0.92, z - 0.35, z + 0.35], 1.22, { variant });
+/** A street hockey goal, 6 ft wide, at one end of the lot. The variant says which way its mouth faces: east or west. */
+const net = (id: string, x: number, z: number, variant: "hockey-net-e" | "hockey-net-w"): WorldBox =>
+  box(id, "prop", [x - 0.35, x + 0.35, z - 0.92, z + 0.92], 1.22, { variant });
 
 const W = -44;
 const E = 44;
@@ -120,10 +120,21 @@ const boxes: WorldBox[] = [
   pile("lot-pile-e-3", [32.6, 34.8, 15, 19.6], 2.1),
   pile("lot-pile-ne", [35.6, 38.3, 2.9, 5.6], 2.3),
   pile("lot-pile-sw", [7.9, 10, 18.4, 20.3], 1),
+  // More of it, so each side of the lot is one long bank of snow: the boards of the hockey rink.
+  // The way in is past the bank's door, or over the top.
+  pile("lot-pile-w-4", [11.9, 13.6, 6.3, 9.5], 1.4),
+  pile("lot-pile-w-5", [11.8, 13.6, 12.5, 15.7], 1.1),
+  pile("lot-pile-w-6", [12, 13.6, 19.5, 20.5], 0.9),
+  pile("lot-pile-e-4", [32.6, 34.3, 7.1, 9.9], 1.3),
+  pile("lot-pile-e-5", [32.6, 34.6, 12.7, 14.9], 1.6),
+  pile("lot-pile-e-6", [32.6, 34.2, 0.9, 3.3], 1.2),
+  pile("lot-pile-e-7", [32.6, 34.1, 19.7, 20.5], 0.9),
+  // A chain-link fence along the W 4th St side stops the ball going into the road. The gap at the west end is the gate.
+  box("lot-fence-s", "fence", [15.2, 32.5, 20.5, 20.6], 1.8, { variant: "chainlink" }),
 
-  // Street hockey in the cleared west aisle, as the reference map notes.
-  net("hockey-net-n", 16.8, 5.2, "hockey-net-s"),
-  net("hockey-net-s", 16.8, 18, "hockey-net-n"),
+  // Street hockey: a net at each end of the plowed lot, with the two lamps on the centre island to play round.
+  net("hockey-net-w", 15.6, 11.5, "hockey-net-e"),
+  net("hockey-net-e", 30.6, 11.5, "hockey-net-w"),
 
   // Street lamps: two on the centre island of the lot and one at each side,
   // the rest along the sidewalks with the arm over the road.
@@ -203,6 +214,29 @@ const paved: PavedRect[] = [
 const lines: [number, number, number, number][] = [];
 for (let z = 3.2; z < 19; z += 2.65) lines.push([19.9, z, 26.2, z]);
 
+const netRect = (id: string): Rect => {
+  const b = boxes.find((o) => o.id === id)!;
+  return rect(b.x - b.hx, b.x + b.hx, b.z - b.hz, b.z + b.hz);
+};
+// The centre man first, then a winger either side, and so on outwards; two rows deep.
+const lineUp = (front: number, back: number, yaw: number) =>
+  [front, back].flatMap((x) => [0, -2.2, 2.2, -4.4, 4.4].map((dz) => ({ x, z: 11.5 + dz, yaw })));
+
+/**
+ * Street hockey in the bank's lot. The snow heaps down each side are the boards, and the bank's wall and
+ * the fence on W 4th St are the backstops. Red defends the west net.
+ */
+export const bankRink: HockeyGround = {
+  name: "the bank parking lot",
+  rink: { ...PLOWED, minZ: BANK.maxZ },
+  centre: { x: 23.1, z: 11.5 },
+  goals: [
+    { net: netRect("hockey-net-w"), open: "maxX" },
+    { net: netRect("hockey-net-e"), open: "minX" },
+  ],
+  starts: [lineUp(19.6, 17.6, -Math.PI / 2), lineUp(26.6, 28.6, Math.PI / 2)],
+};
+
 export const pncBlock: WorldManifest = {
   id: "pnc-block",
   name: "The bank",
@@ -230,18 +264,19 @@ export const pncBlock: WorldManifest = {
   decor: bankDecor(),
   // In the parking lot, facing the bank.
   // On the snowed-in west stalls, looking east across the lot.
+  hockey: bankRink,
   spawns: [
     { x: 10.3, z: 7.6, yaw: -Math.PI / 2 },
     { x: 9, z: 8.7, yaw: -Math.PI / 2 },
     { x: 10.3, z: 13.6, yaw: -Math.PI / 2 },
     { x: 9, z: 14.7, yaw: -Math.PI / 2 },
     // The rest of a full room stands a little ahead of them, on the plowed aisle.
-    { x: 15, z: 7, yaw: -Math.PI / 2 },
-    { x: 15, z: 8.6, yaw: -Math.PI / 2 },
-    { x: 15, z: 10.2, yaw: -Math.PI / 2 },
-    { x: 15, z: 11.8, yaw: -Math.PI / 2 },
-    { x: 15, z: 13.4, yaw: -Math.PI / 2 },
-    { x: 15, z: 15, yaw: -Math.PI / 2 },
+    { x: 17.6, z: 7, yaw: -Math.PI / 2 },
+    { x: 17.6, z: 8.6, yaw: -Math.PI / 2 },
+    { x: 17.6, z: 10.2, yaw: -Math.PI / 2 },
+    { x: 17.6, z: 11.8, yaw: -Math.PI / 2 },
+    { x: 17.6, z: 13.4, yaw: -Math.PI / 2 },
+    { x: 17.6, z: 15, yaw: -Math.PI / 2 },
   ],
   // East on 3rd, south on Broad, west on 4th, U-turn, then back the other way round.
   carRoute: [

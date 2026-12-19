@@ -87,6 +87,17 @@ export const WallHitState = schema(
 );
 export type WallHitState = SchemaType<typeof WallHitState>;
 
+/** The hockey ball. While `carrier` names a player it is on their stick, and x and z follow them. */
+export const BallState = schema(
+  {
+    x: t.float32(),
+    z: t.float32(),
+    carrier: t.string(),
+  },
+  "BallState",
+);
+export type BallState = SchemaType<typeof BallState>;
+
 export const GameState = schema(
   {
     tick: t.uint32(),
@@ -114,6 +125,9 @@ export const GameState = schema(
     blueTicks: t.uint16(),
     redPoints: t.uint16(),
     bluePoints: t.uint16(),
+    /** Whether the game is street hockey (goals are the team scores), and its ball. */
+    hockey: t.boolean(),
+    ball: BallState,
   },
   "GameState",
 );

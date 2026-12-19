@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FIGHT, FightPhase, HUNT, MAX_PLAYERS, SnowState, TEAMS, TICK_RATE, boxesIn, huntWinner, type HideKind } from "@lansdale/shared";
+import { FIGHT, FightPhase, HOCKEY, HUNT, MAX_PLAYERS, SnowState, TEAMS, TICK_RATE, boxesIn, huntWinner, type HideKind } from "@lansdale/shared";
 import { ACTIONS, DEFAULT_BINDINGS, keyLabel, saveBindings, type Action } from "../game/controls";
 import type { Game } from "../game/Game";
 import { useHud, type RosterEntry } from "../game/store";
@@ -115,10 +115,27 @@ function HidePrompt({ game }: { game: Game }) {
   return null;
 }
 
+/** What to do with the ball, or how to get it. */
+function HockeyPrompt({ game }: { game: Game }) {
+  const carrying = useHud((s) => s.carrying);
+  const waiting = useHud((s) => s.fightPhase === FightPhase.Countdown);
+  useHud((s) => s.bindingsVersion);
+  if (waiting) return <>Wait for the ball to drop</>;
+  if (!carrying) return <>Run into the ball to take it. Touch theirs to steal it, or stand in the way of a shot.</>;
+  if (isTouch) return <>Hold Shoot to wind up, let go to shoot. A tap is a pass.</>;
+  return (
+    <>
+      Hold <Key>Left mouse</Key> or <Key>{keyLabel(game.input.bindings.throw)}</Key> to wind up, release to shoot. A tap is a pass.
+    </>
+  );
+}
+
 function Prompt({ game }: { game: Game }) {
+  const hockey = useHud((s) => s.hockey && (s.fightPhase === FightPhase.Countdown || s.fightPhase === FightPhase.Playing));
   const hide = useHud((s) => s.hiding !== "" || (s.nearSpot !== "" && s.snow === SnowState.None));
   const jailed = useHud((s) => s.roster.find((p) => p.self)?.jailed);
   if (jailed) return <>You&rsquo;re in jail. If a teammate gets into the yard and touches you, everyone gets out.</>;
+  if (hockey) return <HockeyPrompt game={game} />;
   return hide ? <HidePrompt game={game} /> : <SnowPrompt game={game} />;
 }
 
@@ -160,6 +177,7 @@ function FightButtons({ game }: { game: Game }) {
   const rules = `${FIGHT.roundTicks / 1800} minutes, one point per hit`;
   const lonely = "Needs at least two players in the room";
   const hunting = `One team hides while the other counts to ${HUNT.countTicks / 1800} minutes in the back yard of ${game.world.hunt?.home ?? ""}`;
+  const rink = game.world.hockey;
   return (
     <div className="fight-buttons">
       <button data-testid="start-fight" disabled={!enough} title={enough ? `Everyone for themselves, ${rules}` : lonely} onClick={() => game.startFight(false)}>
@@ -171,6 +189,17 @@ function FightButtons({ game }: { game: Game }) {
       {game.world.hunt && (
         <button className="switch" data-testid="start-hunt" disabled={!enough} title={enough ? hunting : lonely} onClick={() => game.startHunt()}>
           Man hunt
+        </button>
+      )}
+      {rink && (
+        <button
+          className="switch"
+          data-testid="start-hockey"
+          disabled={!enough}
+          title={enough ? `Red vs Blue in ${rink.name}. No goalies. First to ${HOCKEY.goalsToWin}, or ${HOCKEY.roundTicks / 1800} minutes` : lonely}
+          onClick={() => game.startHockey()}
+        >
+          Street hockey
         </button>
       )}
       <button className="switch" data-testid="switch-team" onClick={() => game.switchTeam()}>
@@ -279,6 +308,65 @@ function Hunt({ game }: { game: Game }) {
   );
 }
 
+/** Street hockey: the face-off, the clock and the goals, then who won. */
+function Hockey({ game }: { game: Game }) {
+  const phase = useHud((s) => s.fightPhase);
+  const seconds = useHud((s) => s.fightSeconds);
+  const roster = useHud((s) => s.roster);
+  const goals = useHud((s) => s.teamScores);
+  const me = roster.find((p) => p.self);
+  const totals = (
+    <div className="team-scores" data-testid="team-scores">
+      {TEAMS.map((t, i) => (
+        <div key={t.name} style={{ background: t.color }}>
+          {t.name} <strong>{goals[i]}</strong>
+        </div>
+      ))}
+    </div>
+  );
+  if (phase === FightPhase.Countdown) {
+    return (
+      <div className="fight fight-big" data-testid="fight">
+        Face-off in <strong>{seconds}</strong>
+        {totals}
+        {me && (
+          <div className="your-team" style={{ background: TEAMS[me.team]!.color }} data-testid="your-team">
+            You&rsquo;re on the {TEAMS[me.team]!.name} team. Your net is behind you.
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (phase === FightPhase.Playing) {
+    return (
+      <div className={`fight fight-live${seconds <= 10 ? " last" : ""}`} data-testid="fight">
+        <div className="clock">{mmss(seconds)}</div>
+        {totals}
+        <div className="hunt-count">First to {HOCKEY.goalsToWin}</div>
+      </div>
+    );
+  }
+  const [red, blue] = goals;
+  const scorers = roster.filter((p) => p.score > 0).sort((a, b) => b.score - a.score || a.slot - b.slot);
+  return (
+    <div className="fight fight-over panel" data-testid="fight">
+      <h2>{red === blue ? "It's a tie" : `${TEAMS[red > blue ? 0 : 1].name} team wins!`}</h2>
+      {totals}
+      <ol className="scores" data-testid="scores">
+        {scorers.map((p) => (
+          <li key={p.id} className={p.self ? "me" : ""}>
+            <span className="dot" style={{ background: TEAMS[p.team]!.color }} />
+            <span className="who">{p.name}</span>
+            <strong>{p.score}</strong>
+          </li>
+        ))}
+      </ol>
+      <p className="hint">Play again:</p>
+      <FightButtons game={game} />
+    </div>
+  );
+}
+
 /** The snowball fight: the countdown, then the clock and scores, then who won. */
 function Fight({ game }: { game: Game }) {
   const phase = useHud((s) => s.fightPhase);
@@ -287,7 +375,9 @@ function Fight({ game }: { game: Game }) {
   const teams = useHud((s) => s.fightTeams);
   const teamScores = useHud((s) => s.teamScores);
   const hunt = useHud((s) => s.hunt);
+  const hockey = useHud((s) => s.hockey);
   if (phase === FightPhase.Idle) return null;
+  if (hockey) return <Hockey game={game} />;
   if (hunt) return <Hunt game={game} />;
   const me = roster.find((p) => p.self);
   if (phase === FightPhase.Countdown) {

@@ -12,6 +12,7 @@ Keyboard and mouse on a computer; on-screen controls on a phone or tablet.
 | Pack a snowball | E, while standing on snow |
 | Aim and throw | Hold left mouse or F to see the arc, release to throw |
 | Hide in a trash can, bush or evergreen, climb a tree, or (seeking in man hunt) search one | Q beside it; Q or jump to get out |
+| Shoot the ball (street hockey) | Hold left mouse or F to wind up, release to shoot; a tap is a pass |
 | Show controls | H |
 | Big map with street names and building numbers | M, or click the small map (tap it on a phone) |
 
@@ -34,6 +35,19 @@ Start it from the menu with at least one player on each team. One team, picked b
 5. The teams swap. Most points wins; level on points, whoever caught everyone faster.
 
 A snowball knocks a kid out of a tree, and a seeker who has just been hit cannot tag anyone for a second and a half. In a bare tree you can be seen; in a trash can, a bush or an evergreen you cannot. Hiding works outside man hunt as well.
+
+## Street hockey
+
+Start it from the menu with at least one player on each team. It is played in the bank's parking lot, with a net at each end and the two lamps on the centre island to play round. The banks of plowed snow down each side are the boards, and the bank's wall and the chain-link fence opposite it are the backstops. Red defends the west net. There are no goalies.
+
+1. Each team lines up in its own end and the ball is dropped in the middle. After every goal they line up again, and the clock stops until the ball is dropped.
+2. Run into a loose ball and it is on your stick. You are a little slower with it. Touch a ball someone on the other team is carrying to steal it: they have two thirds of a second with it first, and the one who lost it cannot touch it for a second.
+3. Hold the throw button to wind up and let go to shoot where the camera looks. A tap is a pass. On a phone the button says Shoot.
+4. A hard shot cannot be caught, only blocked: stand in its way and it comes off you. A slow ball goes to whoever reaches it.
+5. It has to be shot in through the front of the net. The back and sides are the frame, and the ball bounces off them, the lamps and the edge of the rink.
+6. First to five goals, or the most after five minutes of play. An own goal counts for the other team.
+
+Nobody can pack a snowball, hide or leave the rink while a game is on.
 
 ## How the snowball loop plays
 
