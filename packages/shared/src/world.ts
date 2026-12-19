@@ -68,8 +68,9 @@ export interface HockeyGoal {
 
 /** Where street hockey is played. */
 export interface HockeyGround {
-  /** Shown to the player, e.g. "the bank parking lot". */
+  /** Shown to the player, e.g. "the bank parking lot", and a short form for a button. */
   name: string;
+  label: string;
   /** Neither the ball nor the players leave this during a game. */
   rink: Rect;
   /** Where the ball is dropped. */
@@ -104,8 +105,8 @@ export interface WorldManifest {
   spawns: SpawnPoint[];
   /** Without one, man hunt cannot be played here. */
   hunt?: HuntGround;
-  /** Without one, street hockey cannot be played here. */
-  hockey?: HockeyGround;
+  /** The rinks. Without any, street hockey cannot be played here. */
+  hockey?: HockeyGround[];
   /** Closed loop of waypoints the car follows. */
   carRoute: { x: number; z: number }[];
   /** Closed loop round the town's streets that the snow plows share. Without one there are no plows. */

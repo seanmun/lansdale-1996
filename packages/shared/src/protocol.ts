@@ -79,6 +79,17 @@ export interface HockeyNews {
   team: number;
 }
 
+export interface StartHockeyMessage {
+  /** Which of the world's rinks to play on. The first when left out. */
+  rink?: number;
+}
+
+/** Anything but a small whole number is the first rink. The room checks there is such a rink. */
+export function parseStartHockey(raw: unknown): { rink: number } {
+  const rink = isObj(raw) ? raw.rink : 0;
+  return { rink: finite(rink) && Number.isInteger(rink) && rink >= 0 && rink < 64 ? rink : 0 };
+}
+
 export interface ShootMessage {
   yaw: number;
   /** How far the shot was wound up: 0 (a tap) to 1. */

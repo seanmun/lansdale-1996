@@ -3,7 +3,7 @@ import { FightPhase, HOCKEY, PLAYER, SnowState, inRect, ownHalf, playPace, type 
 import { lansdale, testStreet } from "@lansdale/world";
 import { GameSim } from "../src/sim/GameSim";
 
-const ground = testStreet.hockey!;
+const ground = testStreet.hockey![0]!;
 const input = (seq: number, over: Partial<PlayerInput> = {}): PlayerInput => ({ seq, mx: 0, mz: 0, yaw: 0, jump: false, sprint: false, ...over });
 const steps = (sim: GameSim, n: number) => {
   for (let i = 0; i < n; i++) sim.step();
@@ -226,11 +226,14 @@ describe("street hockey", () => {
     expect(sim.takeHockeyNews()).toEqual([{ kind: "off", by: "", team: 0 }]);
   });
 
-  it("has a rink in the bank's lot: nets inside it, face-off lines in each team's end, nothing on the spots", () => {
-    const rink = lansdale.hockey!;
+  it.each([0, 1])("has two rinks in town (%i): nets inside, face-off lines in each team's end, nothing on the spots", (n) => {
+    expect(lansdale.hockey!.map((r) => r.label)).toEqual(["Bank lot", "Pool court"]);
+    const rink = lansdale.hockey![n]!;
     const sim = new GameSim(lansdale);
     for (let i = 0; i < 10; i++) sim.addPlayer(`p${i}`, `p${i}`);
-    expect(sim.requestStartHockey("p0")).toBeNull();
+    expect(sim.requestStartHockey("p0", 2)).toMatch(/nowhere to play/);
+    expect(sim.requestStartHockey("p0", n)).toBeNull();
+    expect(sim.rink).toBe(n);
     for (const g of rink.goals) expect(inRect(rink.rink, (g.net.minX + g.net.maxX) / 2, (g.net.minZ + g.net.maxZ) / 2)).toBe(true);
     const spots = new Set<string>();
     for (const p of sim.players.values()) {
@@ -245,9 +248,18 @@ describe("street hockey", () => {
     [...sim.players.values()].forEach((p, i) => expect(Math.hypot(p.state.x - before[i]!.x, p.state.z - before[i]!.z)).toBeLessThan(1e-9));
     // A shot from the face-off spot straight at the east net goes in.
     steps(sim, HOCKEY.countdownTicks);
-    for (const p of sim.players.values()) put(p, 20 + p.slot * 0.9, 3.2);
-    Object.assign(sim.ball, { x: rink.centre.x, z: rink.centre.z, vx: 18, vz: 0 });
-    steps(sim, 30);
+    for (const p of sim.players.values()) put(p, rink.centre.x - 4 + p.slot * 0.9, rink.rink.minZ + 1);
+    Object.assign(sim.ball, { x: rink.centre.x, z: rink.centre.z, vx: 20, vz: 0 });
+    steps(sim, 40);
+    expect(sim.teamScores).toEqual([1, 0]);
+    // And one hit wide comes back off whatever is behind the net: it never leaves the rink.
+    while (sim.phase !== FightPhase.Playing) sim.step();
+    for (const p of sim.players.values()) put(p, rink.centre.x - 4 + p.slot * 0.9, rink.rink.minZ + 1);
+    Object.assign(sim.ball, { x: rink.centre.x, z: rink.centre.z + 3, vx: -21, vz: 0, carrier: "" });
+    for (let i = 0; i < 60; i++) {
+      sim.step();
+      expect(inRect(rink.rink, sim.ball.x, sim.ball.z)).toBe(true);
+    }
     expect(sim.teamScores).toEqual([1, 0]);
   });
 });

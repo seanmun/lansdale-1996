@@ -177,7 +177,7 @@ function FightButtons({ game }: { game: Game }) {
   const rules = `${FIGHT.roundTicks / 1800} minutes, one point per hit`;
   const lonely = "Needs at least two players in the room";
   const hunting = `One team hides while the other counts to ${HUNT.countTicks / 1800} minutes in the back yard of ${game.world.hunt?.home ?? ""}`;
-  const rink = game.world.hockey;
+  const rinks = game.world.hockey ?? [];
   return (
     <div className="fight-buttons">
       <button data-testid="start-fight" disabled={!enough} title={enough ? `Everyone for themselves, ${rules}` : lonely} onClick={() => game.startFight(false)}>
@@ -191,17 +191,18 @@ function FightButtons({ game }: { game: Game }) {
           Man hunt
         </button>
       )}
-      {rink && (
+      {rinks.map((rink, i) => (
         <button
+          key={rink.label}
           className="switch"
-          data-testid="start-hockey"
+          data-testid={i ? `start-hockey-${i}` : "start-hockey"}
           disabled={!enough}
-          title={enough ? `Red vs Blue in ${rink.name}. No goalies. First to ${HOCKEY.goalsToWin}, or ${HOCKEY.roundTicks / 1800} minutes` : lonely}
-          onClick={() => game.startHockey()}
+          title={enough ? `Red vs Blue on ${rink.name}. No goalies. First to ${HOCKEY.goalsToWin}, or ${HOCKEY.roundTicks / 1800} minutes` : lonely}
+          onClick={() => game.startHockey(i)}
         >
-          Street hockey
+          Hockey: {rink.label}
         </button>
-      )}
+      ))}
       <button className="switch" data-testid="switch-team" onClick={() => game.switchTeam()}>
         Switch me to <b style={{ color: lighter(other.color) }}>{other.name}</b>
       </button>

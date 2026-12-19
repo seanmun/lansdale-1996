@@ -150,6 +150,7 @@ export class SoloRoom {
       redScore: sim.teamScores[0],
       blueScore: sim.teamScores[1],
       hockey: sim.hockey,
+      rink: sim.rink,
       ball: sim.ball,
     });
   }

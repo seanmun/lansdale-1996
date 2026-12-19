@@ -71,8 +71,9 @@ export const testStreet: WorldManifest = {
     areaName: "the test street",
   },
   // On the street itself, kerb to kerb. Red defends the west net.
-  hockey: {
+  hockey: [{
     name: "the street",
+    label: "The street",
     rink: { minX: 20, maxX: 44, minZ: -4, maxZ: 4 },
     centre: { x: 32, z: 0 },
     goals: [
@@ -83,7 +84,7 @@ export const testStreet: WorldManifest = {
       [0, -1.5, 1.5, -3, 3].map((dz) => ({ x: 28, z: dz, yaw: -Math.PI / 2 })),
       [0, -1.5, 1.5, -3, 3].map((dz) => ({ x: 36, z: dz, yaw: Math.PI / 2 })),
     ],
-  },
+  }],
   // Eastbound in the +Z lane, loop around the bulb, westbound in the -Z lane.
   carRoute: [
     { x: -50, z: 2 },

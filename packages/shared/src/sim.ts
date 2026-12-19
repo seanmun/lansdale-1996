@@ -35,6 +35,7 @@ import {
   type CarSimState,
   type Traffic,
   type Ball,
+  type HockeyGround,
   type HockeyNews,
   type HuntNews,
   type ImpactEvent,
@@ -132,6 +133,8 @@ export class GameSim {
   private news: HuntNews[] = [];
   /** Whether the current game, or the last one, is street hockey. Goals are the team scores. */
   hockey = false;
+  /** Which of the world's rinks it is on. */
+  rink = 0;
   readonly ball: Ball = { x: 0, z: 0, vx: 0, vz: 0, carrier: "" };
   /** Nobody can steal the ball before this tick; who touched it last; and the playing time left when the clock was stopped. */
   private ballSafeUntil = 0;
@@ -297,13 +300,14 @@ export class GameSim {
   }
 
   /** Start a game of street hockey: Red against Blue, first to five. Returns null on success or why not. */
-  requestStartHockey(id: string): string | null {
+  requestStartHockey(id: string, rink = 0): string | null {
     if (!this.players.has(id)) return "unknown player";
     if (this.busy) return this.alreadyOn;
-    if (!this.world.hockey) return "there is nowhere to play hockey here";
+    if (!this.world.hockey?.[rink]) return "there is nowhere to play hockey here";
     if (this.players.size < HOCKEY.minPlayers) return `it takes ${HOCKEY.minPlayers} to play hockey`;
     if (this.onTeam(0).length === 0 || this.onTeam(1).length === 0) return "both teams need at least one player";
     this.hockey = true;
+    this.rink = rink;
     this.hunt = false;
     this.teams = true;
     this.teamScores.fill(0);
@@ -319,7 +323,7 @@ export class GameSim {
     if (!p) return "unknown player";
     if (!this.hockey || this.phase !== FightPhase.Playing || this.ball.carrier !== id) return "you do not have the ball";
     const b = this.ball;
-    carriedAt(this.world.hockey!, p.state.x, p.state.z, yaw, b);
+    carriedAt(this.ground, p.state.x, p.state.z, yaw, b);
     const speed = HOCKEY.tapSpeed + (HOCKEY.shotSpeed - HOCKEY.tapSpeed) * power;
     b.vx = -Math.sin(yaw) * speed;
     b.vz = -Math.cos(yaw) * speed;
@@ -327,6 +331,10 @@ export class GameSim {
     this.ballLastBy = id;
     p.nextBallTick = this.tick + HOCKEY.shotTicks;
     return null;
+  }
+
+  private get ground(): HockeyGround {
+    return this.world.hockey![this.rink]!;
   }
 
   /** What has happened in the hockey game since the last call. */
@@ -338,7 +346,7 @@ export class GameSim {
 
   /** Stand a player in their own end, ready for the ball to be dropped. */
   private toFaceoff(p: SimPlayer): void {
-    const line = this.world.hockey!.starts[p.team as 0 | 1];
+    const line = this.ground.starts[p.team as 0 | 1];
     const place = this.onTeam(p.team)
       .sort((a, b) => a.slot - b.slot)
       .indexOf(p);
@@ -355,7 +363,7 @@ export class GameSim {
   /** Everyone back to their own end, the ball in the middle, and a short wait. */
   private faceoff(ticks: number): void {
     for (const p of this.players.values()) this.toFaceoff(p);
-    const { centre } = this.world.hockey!;
+    const { centre } = this.ground;
     Object.assign(this.ball, { x: centre.x, z: centre.z, vx: 0, vz: 0, carrier: "" });
     this.ballLastBy = "";
     this.phase = FightPhase.Countdown;
@@ -407,7 +415,7 @@ export class GameSim {
 
   /** One tick of the ball: carried, stolen, or loose and sliding. Returns the goal it went into, or -1. */
   private moveBall(): number {
-    const ground = this.world.hockey!;
+    const ground = this.ground;
     const b = this.ball;
     // Someone in the air, or who has left, has no stick on the ground.
     const playing = [...this.players.values()].filter((p) => !p.hide && p.state.y < 0.6);

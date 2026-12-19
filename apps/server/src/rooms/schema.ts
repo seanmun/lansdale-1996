@@ -127,6 +127,7 @@ export const GameState = schema(
     bluePoints: t.uint16(),
     /** Whether the game is street hockey (goals are the team scores), and its ball. */
     hockey: t.boolean(),
+    rink: t.uint8(),
     ball: BallState,
   },
   "GameState",

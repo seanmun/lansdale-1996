@@ -228,6 +228,7 @@ const lineUp = (front: number, back: number, yaw: number) =>
  */
 export const bankRink: HockeyGround = {
   name: "the bank parking lot",
+  label: "Bank lot",
   rink: { ...PLOWED, minZ: BANK.maxZ },
   centre: { x: 23.1, z: 11.5 },
   goals: [
@@ -264,7 +265,7 @@ export const pncBlock: WorldManifest = {
   decor: bankDecor(),
   // In the parking lot, facing the bank.
   // On the snowed-in west stalls, looking east across the lot.
-  hockey: bankRink,
+  hockey: [bankRink],
   spawns: [
     { x: 10.3, z: 7.6, yaw: -Math.PI / 2 },
     { x: 9, z: 8.7, yaw: -Math.PI / 2 },

@@ -38,7 +38,10 @@ A snowball knocks a kid out of a tree, and a seeker who has just been hit cannot
 
 ## Street hockey
 
-Start it from the menu with at least one player on each team. It is played in the bank's parking lot, with a net at each end and the two lamps on the centre island to play round. The banks of plowed snow down each side are the boards, and the bank's wall and the chain-link fence opposite it are the backstops. Red defends the west net. There are no goalies.
+Start it from the menu with at least one player on each team, on either of two rinks. There are no goalies.
+
+- **Bank lot:** the bank's parking lot, with a net at each end and the two lamps on the centre island to play round. The banks of plowed snow down each side are the boards, and the bank's wall and the chain-link fence opposite it are the backstops. Red defends the west net.
+- **Pool court:** the basketball court beside the pool on E 4th St, under the hoops. The pool's fence is the backstop behind Red's net, and the snow shovelled off the court is banked up round the other three sides.
 
 1. Each team lines up in its own end and the ball is dropped in the middle. After every goal they line up again, and the clock stops until the ball is dropped.
 2. Run into a loose ball and it is on your stick. You are a little slower with it. Touch a ball someone on the other team is carrying to steal it: they have two thirds of a second with it first, and the one who lost it cannot touch it for a second.

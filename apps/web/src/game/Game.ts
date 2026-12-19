@@ -19,12 +19,14 @@ import {
   huntOn,
   playArea,
   playPace,
+  rinkOf,
   trafficPlan,
   type ActionRejected,
   type HockeyNews,
   type HuntNews,
   type ImpactEvent,
   type ShootMessage,
+  type StartHockeyMessage,
   type StartFightMessage,
   type ThrowMessage,
   type WorldManifest,
@@ -109,6 +111,7 @@ export interface StateView {
   bluePoints?: number;
   /** Street hockey, and its ball: on `carrier`'s stick, or loose at x, z. */
   hockey?: boolean;
+  rink?: number;
   ball?: { x: number; z: number; carrier: string };
 }
 
@@ -184,7 +187,7 @@ export class Game {
   private countedDown = -1;
   private phase: number = FightPhase.Idle;
   /** The man hunt, as of the latest state. */
-  huntState = { hunt: false, hockey: false, phase: FightPhase.Idle as number, seekers: 0 };
+  huntState = { hunt: false, hockey: false, rink: 0, phase: FightPhase.Idle as number, seekers: 0 };
   /** The hockey ball when it is loose, and who has it when it is not. */
   readonly ballBuffer = new SnapshotBuffer();
   ballCarrier = "";
@@ -232,7 +235,7 @@ export class Game {
 
   /** Where to draw the hockey ball right now. Returns false when there is no game. */
   ballPos(nowMs: number, out: { x: number; z: number }): boolean {
-    const ground = this.world.hockey;
+    const ground = rinkOf(this.world, this.huntState);
     if (!ground || !this.huntState.hockey || this.huntState.phase === FightPhase.Idle) return false;
     const pose = this.scratch;
     if (this.ballCarrier === this.selfId) {
@@ -300,8 +303,8 @@ export class Game {
   }
 
   /** Ask the room to start a game of street hockey. */
-  startHockey(): void {
-    if (this.connected) this.room.send(Msg.StartHockey);
+  startHockey(rink: number): void {
+    if (this.connected) this.room.send(Msg.StartHockey, { rink } satisfies StartHockeyMessage);
   }
 
   /** Ask to change sides. Only between fights. */
@@ -424,7 +427,7 @@ export class Game {
     if (Number.isNaN(this.tickOffset) || Math.abs(offset - this.tickOffset) > 6) this.tickOffset = offset;
     else this.tickOffset += (offset - this.tickOffset) * 0.05;
 
-    this.huntState = { hunt: state.hunt ?? false, hockey: state.hockey ?? false, phase: state.phase ?? FightPhase.Idle, seekers: state.seekers ?? 0 };
+    this.huntState = { hunt: state.hunt ?? false, hockey: state.hockey ?? false, rink: state.rink ?? 0, phase: state.phase ?? FightPhase.Idle, seekers: state.seekers ?? 0 };
     if (state.ball) {
       if (state.ball.carrier !== this.ballCarrier && state.ball.carrier && this.huntState.phase === FightPhase.Playing) sfx.pack();
       this.ballCarrier = state.ball.carrier;
@@ -491,14 +494,14 @@ export class Game {
     const huntTicks = [state.redTicks ?? 0, state.blueTicks ?? 0] as const;
     const huntPoints = [state.redPoints ?? 0, state.bluePoints ?? 0] as const;
     const hockey = this.huntState.hockey;
-    const huntKey = `${hunt}:${seekers}:${huntTicks}:${huntPoints}:${hockey}`;
+    const huntKey = `${hunt}:${seekers}:${huntTicks}:${huntPoints}:${hockey}:${this.huntState.rink}`;
     if (huntKey !== this.huntKey) {
       this.huntKey = huntKey;
-      useHud.getState().set({ hunt, seekers, huntTicks, huntPoints, hockey });
+      useHud.getState().set({ hunt, seekers, huntTicks, huntPoints, hockey, rink: this.huntState.rink });
     }
     setHuntNight(huntOn(this.huntState));
     if (phase !== this.phase) {
-      const rink = this.world.hockey;
+      const rink = rinkOf(this.world, this.huntState);
       if (phase === FightPhase.Countdown && hockey && rink && this.self) {
         // Line up for the face-off looking up the rink, with your own net behind you.
         const { net } = rink.goals[(this.self.team ?? 0) as 0 | 1];

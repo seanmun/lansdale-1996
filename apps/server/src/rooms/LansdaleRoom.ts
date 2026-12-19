@@ -9,6 +9,7 @@ import {
   isValidRoomCode,
   parseInput,
   parseShoot,
+  parseStartHockey,
   parseStartFight,
   parseThrow,
   randomRoomCode,
@@ -105,8 +106,8 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       this.reject(client, "use", this.sim.requestUse(client.sessionId));
     });
 
-    this.onMessage(Msg.StartHockey, (client) => {
-      this.reject(client, "startHockey", this.sim.requestStartHockey(client.sessionId));
+    this.onMessage(Msg.StartHockey, (client, raw: unknown) => {
+      this.reject(client, "startHockey", this.sim.requestStartHockey(client.sessionId, parseStartHockey(raw).rink));
     });
 
     this.onMessage(Msg.Shoot, (client, raw: unknown) => {
@@ -226,6 +227,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     [state.redTicks, state.blueTicks] = sim.huntTicks as [number, number];
     [state.redPoints, state.bluePoints] = sim.huntPoints as [number, number];
     state.hockey = sim.hockey;
+    state.rink = sim.rink;
     state.ball.x = sim.ball.x;
     state.ball.z = sim.ball.z;
     state.ball.carrier = sim.ball.carrier;

@@ -11,6 +11,7 @@ const BALL_DRAWN = HOCKEY.ballRadius * 1.35;
 /** Street hockey, while a game is on: the ball and the face-off spot. */
 export function Rink({ game }: { game: Game }) {
   const on = useHud((s) => s.hockey && s.fightPhase !== FightPhase.Idle);
+  const rink = useHud((s) => s.rink);
   const ball = useRef<THREE.Mesh>(null);
   const halo = useRef<THREE.Mesh>(null);
   const at = useRef({ x: 0, z: 0 });
@@ -32,7 +33,7 @@ export function Rink({ game }: { game: Game }) {
     mesh.rotation.set(spin.current, 0, spin.current * 0.6);
   });
 
-  const ground = game.world.hockey;
+  const ground = game.world.hockey?.[rink];
   if (!on || !ground) return null;
   const paint = <meshBasicMaterial color={LINE} transparent opacity={0.75} />;
   return (

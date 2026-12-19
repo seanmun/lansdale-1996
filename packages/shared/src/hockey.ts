@@ -17,6 +17,13 @@ export interface Ball {
 export interface HockeyView {
   hockey: boolean;
   phase: number;
+  /** Which of the world's rinks the game is on. */
+  rink: number;
+}
+
+/** The rink a game is being played on, if the world has it. */
+export function rinkOf(world: WorldManifest, s: { rink: number }): HockeyGround | undefined {
+  return world.hockey?.[s.rink];
 }
 
 /** Whether hockey is being played: waiting for a face-off, or the ball is live. */
@@ -42,7 +49,8 @@ export function ownHalf(ground: HockeyGround, team: number): Rect {
 
 /** Where a player is kept by the game being played, hockey or man hunt. Null is anywhere. */
 export function playArea(world: WorldManifest, s: HockeyView & HuntView, p: { team: number; jailed: boolean }): Rect | null {
-  if (world.hockey && hockeyOn(s)) return s.phase === FightPhase.Countdown ? ownHalf(world.hockey, p.team) : world.hockey.rink;
+  const ground = rinkOf(world, s);
+  if (ground && hockeyOn(s)) return s.phase === FightPhase.Countdown ? ownHalf(ground, p.team) : ground.rink;
   return huntArea(world, s, p);
 }
 
