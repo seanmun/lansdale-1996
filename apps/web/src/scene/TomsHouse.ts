@@ -33,7 +33,7 @@ const BALL = new THREE.SphereGeometry(1, 8, 6);
 type Point = [number, number];
 
 /** A flat outline (convex, in metres) pushed one unit deep along Z, centred on Z = 0. */
-function prism(outline: Point[]): THREE.BufferGeometry {
+export function prism(outline: Point[]): THREE.BufferGeometry {
   const n = outline.length;
   let area = 0;
   for (let i = 0; i < n; i++) {
@@ -70,7 +70,7 @@ function prism(outline: Point[]): THREE.BufferGeometry {
   return g;
 }
 
-function seeded(id: string): () => number {
+export function seeded(id: string): () => number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
   return () => {

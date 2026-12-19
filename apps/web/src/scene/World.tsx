@@ -10,6 +10,7 @@ import { daylight } from "./Sky";
 import { SnowGround } from "./Snow";
 import { FAIRVIEW } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
+import { deli } from "./Deli";
 
 const SNOW_COLOR = "#f7fafd";
 /** Streets lie under a thin layer of packed snow, with slush where the tyres run. */
@@ -334,7 +335,7 @@ function findOpenSides(boxes: WorldBox[]): void {
   const walls = boxes.filter((b) => b.kind === "house" || b.kind === "building");
   for (const box of walls) {
     const face = box.kind === "house" ? facingOf(box) : null;
-    if (!face || box.variant?.startsWith("garage") || box.variant === "tom-part") continue;
+    if (!face || box.variant?.startsWith("garage") || box.variant === "tom-part" || box.variant === "deli-part") continue;
     const open = SIDES[face].filter((side) => {
       const [ox, oz] = OUT[side];
       // A strip of ground just outside the wall: anything built there hides it.
@@ -1501,13 +1502,14 @@ function buildSection(data: SectionData): Built {
   }
   for (const b of data.decor) {
     if (b.variant?.startsWith("tom-")) tomsHouse(solid, glow, text, b);
+    else if (b.variant === "deli-e") deli(solid, glow, text, b);
     else if (b.variant === "one-way") oneWay(solid, text, b);
     else if (b.variant === "bush-arch") bushArch(solid, b);
     else if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   for (const b of data.boxes) {
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
-    if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part") continue;
+    if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part") continue;
     if (b.kind === "house") house(solid, glow, text, b);
     else if (b.kind === "building") building(solid, glow, text, b);
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);

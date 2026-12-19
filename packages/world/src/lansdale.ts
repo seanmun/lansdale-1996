@@ -6,6 +6,7 @@ import { fairviewRow } from "./fairview";
 import { secretGarden } from "./fourth";
 import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
+import { DELI, deli } from "./deli";
 
 /**
  * The neighbourhood: Broad St, Main St, Lansdale Ave and 7th St, with the bank
@@ -82,6 +83,11 @@ const tomOutline = buildings.find((b) => b.address === TOM_HOUSE.address);
 const tom = tomOutline ? tomsHouse(tomOutline) : null;
 const notTom = (b: WorldBox) => !tom || b.address !== TOM_HOUSE.address;
 
+// So is Giuliano's Deli. The map data faced it the wrong way, so the yard and steps made for it go too.
+const deliOutline = buildings.find((b) => b.address === DELI.outline);
+const giulianos = deliOutline ? deli(deliOutline) : null;
+const notDeli = (b: WorldBox) => !giulianos || !(b.id === deliOutline!.id || b.id.startsWith(`${deliOutline!.id}-`));
+
 // The Fairview Ave row, dressed from photographs.
 const fairview = fairviewRow(buildings, porches);
 const garden = secretGarden(porches);
@@ -117,8 +123,8 @@ const town1996: WorldManifest = {
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
   paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...poolRinkBoxes, ...buildings.filter(notTom).map(fairview.dress), ...(tom?.boxes ?? []), ...terrain.map(fairview.dress), ...porches.filter(notTom).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
-  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...fairview.decor, ...garden.decor],
+  boxes: [...bankBoxes, ...poolRinkBoxes, ...buildings.filter(notTom).filter(notDeli).map(fairview.dress), ...(tom?.boxes ?? []), ...(giulianos?.boxes ?? []), ...terrain.filter(notDeli).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
+  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...fairview.decor, ...garden.decor],
   spawns: pncBlock.spawns,
   hunt,
   hockey: [...(pncBlock.hockey ?? []), poolRink],

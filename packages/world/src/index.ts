@@ -5,6 +5,7 @@ import { testStreet } from "./testStreet";
 
 export { lansdale, pncBlock, testStreet };
 export { TOM_HOUSE, houseFrame } from "./tomsHouse";
+export { DELI } from "./deli";
 export { FAIRVIEW } from "./fairview";
 export type { Facing, HouseFrame } from "./tomsHouse";
 
