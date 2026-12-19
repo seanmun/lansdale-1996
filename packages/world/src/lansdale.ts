@@ -41,7 +41,7 @@ function box(id: string, kind: WorldBox["kind"], r: Rect, height: number, extra:
 }
 
 // Hand-built: the bank, the lot's snow heaps, hockey nets, hedge and lamps.
-const HAND_BUILT = /^(bank|lot-|hockey-net|lamp-lot)/; // includes the lot's fence
+const HAND_BUILT = /^(bank|lot-|hockey-net|lamp-lot)/;
 const bankBoxes = pncBlock.boxes.filter((b) => HAND_BUILT.test(b.id));
 
 const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label, address]) =>

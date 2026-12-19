@@ -129,8 +129,12 @@ const boxes: WorldBox[] = [
   pile("lot-pile-e-5", [32.6, 34.6, 12.7, 14.9], 1.6),
   pile("lot-pile-e-6", [32.6, 34.2, 0.9, 3.3], 1.2),
   pile("lot-pile-e-7", [32.6, 34.1, 19.7, 20.5], 0.9),
-  // A chain-link fence along the W 4th St side stops the ball going into the road. The gap at the west end is the gate.
-  box("lot-fence-s", "fence", [15.2, 32.5, 20.5, 20.6], 1.8, { variant: "chainlink" }),
+  // And along the side away from the bank, so the ball stays out of the road.
+  pile("lot-pile-s-1", [13.7, 17.9, 20.6, 22.3], 1.2),
+  pile("lot-pile-s-2", [18, 22.4, 20.6, 22.6], 1.6),
+  pile("lot-pile-s-3", [22.5, 26.1, 20.6, 22.2], 1.1),
+  pile("lot-pile-s-4", [26.2, 30.3, 20.6, 22.5], 1.5),
+  pile("lot-pile-s-5", [30.4, 32.5, 20.6, 22.1], 1.0),
 
   // Street hockey: a net at each end of the plowed lot, with the two lamps on the centre island to play round.
   net("hockey-net-w", 15.6, 11.5, "hockey-net-e"),
@@ -223,8 +227,8 @@ const lineUp = (front: number, back: number, yaw: number) =>
   [front, back].flatMap((x) => [0, -2.2, 2.2, -4.4, 4.4].map((dz) => ({ x, z: 11.5 + dz, yaw })));
 
 /**
- * Street hockey in the bank's lot. The snow heaps down each side are the boards, and the bank's wall and
- * the fence on W 4th St are the backstops. Red defends the west net.
+ * Street hockey in the bank's lot. The snow heaps round three sides are the boards, and the bank's wall is
+ * the backstop on the fourth. Red defends the west net.
  */
 export const bankRink: HockeyGround = {
   name: "the bank parking lot",
