@@ -59,7 +59,7 @@ Map data: (c) OpenStreetMap contributors (ODbL) and Overture Maps Foundation (Es
 | Move | Arrow keys or W A S D, relative to the camera |
 | Camera | Hold a mouse button and drag |
 | Sprint / Jump | Left Shift / Space |
-| Pack a snowball | E, while standing on snow (lawns, not the road or sidewalk) |
+| Pack a snowball | E, while standing on snow: a lawn, an unplowed street, on or beside a snow pile, a banked yard, a shed roof (not a cleared road or sidewalk) |
 | Aim and throw | Hold left mouse or F to see the arc, release to throw |
 | Hide in a trash can, bush or evergreen, climb a tree, or (seeking in man hunt) search one | Q beside it; Q or jump to get out |
 | Shoot the ball (street hockey) | Hold left mouse or F to wind up, release to shoot; a tap is a pass |

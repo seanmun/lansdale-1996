@@ -205,7 +205,7 @@ export class Game {
     room.onMessage(Msg.SnowballImpact, (ev: ImpactEvent) => this.onImpact(ev));
     room.onMessage(Msg.ActionRejected, (r: ActionRejected) => {
       if (r.action !== "collectSnow" && r.action !== "throwSnowball") this.toast(`${r.reason[0]!.toUpperCase()}${r.reason.slice(1)}.`);
-      if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn or an unplowed street." : `Can't pack snow: ${r.reason}.`);
+      if (r.action === "collectSnow") this.toast(r.reason === "no snow here" ? "No snow here. Try a lawn, a snow pile or an unplowed street." : `Can't pack snow: ${r.reason}.`);
     });
     room.onMessage(Msg.HuntNews, (n: HuntNews) => this.onNews(n));
     room.onMessage(Msg.HockeyNews, (n: HockeyNews) => this.onHockeyNews(n));
@@ -354,7 +354,7 @@ export class Game {
     p.renderPosition(this.acc / DT, this.selfPos);
 
     const hud = useHud.getState();
-    const onSnow = p.state.grounded && p.state.y < 0.01 && canPackAt(this.world, this.plows, p.state.x, p.state.z);
+    const onSnow = p.state.grounded && canPackAt(this.world, this.plows, p.state.x, p.state.z, p.state.y);
     if (hud.onSnow !== onSnow || hud.snow !== self.snow) hud.set({ onSnow, snow: self.snow });
 
     const spots = hideSpots(this.world);
@@ -371,7 +371,7 @@ export class Game {
     if (input.consume("collect") && !hiding && self.snow === SnowState.None && this.connected) {
       // The server decides; this local check just avoids a pointless round trip.
       if (onSnow) this.room.send(Msg.CollectSnow);
-      else this.toast("No snow here. Try a lawn.");
+      else this.toast("No snow here. Try a lawn or a snow pile.");
     }
     const released = input.consumeThrow();
     const carrying = this.carrying;

@@ -27,6 +27,7 @@ import {
   type PlayerInput,
   type PlayerSimState,
   type Snowball,
+  type WorldBox,
   type WorldManifest,
 } from "./index";
 
@@ -513,6 +514,24 @@ describe("plowed lanes", () => {
     boxes: [],
     plowRoute: route,
   };
+
+  it("snow can be packed on top of whatever it has piled up on, and from a heap you are standing beside", () => {
+    const b = (id: string, x: number, top: number, variant?: string): WorldBox => ({ id, kind: "prop", x, y: top / 2, z: 5, hx: 1, hy: top / 2, hz: 0.5, ...(variant ? { variant } : {}) });
+    // All on a shovelled sidewalk, where the ground itself has nothing to pack.
+    const lot = { ...town, boxes: [b("pile", 0, 1.4, "snowpile"), b("yard", 20, 0.8, "yard"), b("shed", 40, 2, "shed-w"), b("wall", 60, 1), b("snow-wall", 80, 0.5)] };
+    const pack = (x: number, y: number, z = 5) => canPackAt(lot, [{ odo: 0 }], x, z, y);
+    expect(pack(-30, 0)).toBe(false);
+    // On top of each.
+    expect([pack(0, 1.4), pack(20, 0.8), pack(40, 2), pack(80, 0.5)]).toEqual([true, true, true, true]);
+    // A bare wall has none, and neither has the air over a yard.
+    expect(pack(60, 1)).toBe(false);
+    expect(pack(20, 1.6)).toBe(false);
+    // Beside a heap, within reach; not from further off, and not beside a banked yard.
+    expect(pack(0, 0, 4.2)).toBe(true);
+    expect(pack(1.8, 0)).toBe(true);
+    expect(pack(2.6, 0)).toBe(false);
+    expect(pack(21.5, 0)).toBe(false);
+  });
 
   it("a street can be packed until a plow has cleared the lane, and again once it snows over", () => {
     // Deep snow, an untouched street and a sidewalk.

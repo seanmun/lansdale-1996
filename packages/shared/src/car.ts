@@ -1,5 +1,6 @@
-import { CAR, CarMode, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
-import { isOnSnow, isOnStreet, type WorldManifest } from "./world";
+import { CAR, CarMode, PLAYER, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
+import { boxesAt } from "./spatial";
+import { isOnSnow, isOnStreet, type WorldBox, type WorldManifest } from "./world";
 
 export interface CarSimState {
   x: number;
@@ -144,8 +145,29 @@ export function isPlowed(world: WorldManifest, plows: readonly { odo: number }[]
   return false;
 }
 
-/** Snow that can be packed: deep snow anywhere, or the thin layer on a street no plow has cleared. */
-export function canPackAt(world: WorldManifest, plows: readonly { odo: number }[], x: number, z: number): boolean {
+/** A heap of plowed or shovelled snow: enough of it to pack from while standing next to it. */
+const isHeap = (b: WorldBox) => b.variant === "snowpile" || b.id.startsWith("snow-");
+/** Things with snow lying on top of them: a heap, a banked-up yard, a shed roof, a bush. */
+const isSnowy = (b: WorldBox) =>
+  isHeap(b) || b.variant === "yard" || (b.variant?.startsWith("shed") ?? false) || b.variant === "bush" || b.variant === "bigbush" || b.variant === "hidebush";
+/** How far from the side of a heap you can be and still scoop snow off it. */
+const HEAP_REACH = 0.6;
+
+/**
+ * Snow that can be packed by someone whose feet are at height `y`: deep snow anywhere, the thin layer on a
+ * street no plow has cleared, the top of anything snow has piled up on, or a heap within arm's reach.
+ */
+export function canPackAt(world: WorldManifest, plows: readonly { odo: number }[], x: number, z: number, y = 0): boolean {
+  const near = boxesAt(world, x, z);
+  for (const b of near) {
+    if (!isHeap(b) || y > b.y + b.hy || y < b.y - b.hy - 0.3) continue;
+    const reach = PLAYER.radius + HEAP_REACH;
+    if (Math.hypot(Math.max(Math.abs(x - b.x) - b.hx, 0), Math.max(Math.abs(z - b.z) - b.hz, 0)) < reach) return true;
+  }
+  if (y > 0.01) {
+    // Up on something: it is the snow on that which counts, not the ground below.
+    return near.some((b) => isSnowy(b) && Math.abs(b.y + b.hy - y) < 0.06 && Math.abs(x - b.x) < b.hx + PLAYER.radius && Math.abs(z - b.z) < b.hz + PLAYER.radius);
+  }
   return isOnSnow(world, x, z) || (isOnStreet(world, x, z) && !isPlowed(world, plows, x, z));
 }
 
