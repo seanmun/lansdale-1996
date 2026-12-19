@@ -9,7 +9,7 @@ import { Plows } from "./Plows";
 import { Traffic } from "./Traffic";
 import { AimArc, Bursts, Shards, Snowballs, Snowfall } from "./Effects";
 import { Jail } from "./Jail";
-import { Rink } from "./Rink";
+import { Rink, RinkSnow } from "./Rink";
 import { Lamps } from "./Lamps";
 import { DayNight } from "./Sky";
 import { World } from "./World";
@@ -127,6 +127,7 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Plows game={game} />
       <Traffic game={game} />
       <Jail game={game} />
+      <RinkSnow game={game} />
       <Rink game={game} />
       <Avatars game={game} />
       <Snowballs game={game} />
