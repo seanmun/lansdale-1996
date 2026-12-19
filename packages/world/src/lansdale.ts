@@ -7,6 +7,7 @@ import { secretGarden } from "./fourth";
 import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
 import { DELI, deli } from "./deli";
+import { lawnFigures } from "./christmas";
 
 /**
  * The neighbourhood: Broad St, Main St, Lansdale Ave and 7th St, with the bank
@@ -134,4 +135,7 @@ const town1996: WorldManifest = {
 };
 
 /** The town, with somewhere to hide in its back yards. The yard man hunt starts in is left open. */
-export const lansdale: WorldManifest = { ...town1996, boxes: [...town1996.boxes, ...hideouts(town1996, [hunt.yard])] };
+const hidden: WorldManifest = { ...town1996, boxes: [...town1996.boxes, ...hideouts(town1996, [hunt.yard])] };
+
+/** And dressed for Christmas: light-up reindeer and plastic Santas on some of the front lawns. */
+export const lansdale: WorldManifest = { ...hidden, boxes: [...hidden.boxes, ...lawnFigures(hidden, [hunt.yard])] };

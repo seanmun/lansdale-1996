@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAR, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { TOM_HOUSE, lansdale, worlds } from "./index";
+import { TOM_HOUSE, christmasTrim, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -98,5 +98,34 @@ describe("traffic", () => {
     expect(hit).toBe(`traffic-${jeep + 1}`);
     for (let i = 0; i < 30; i++) sim.step();
     expect(state.speed).toBe(0);
+  });
+});
+
+describe("Christmas in Lansdale", () => {
+  const homes = lansdale.boxes.filter((b) => b.kind === "house" && /^(porched|porchedup|rowup|front)-/.test(b.variant ?? ""));
+  const figures = lansdale.boxes.filter((b) => b.variant?.startsWith("xmas-"));
+
+  it("lights about half the homes, mostly in white, the same every time", () => {
+    const trims = homes.map((h) => christmasTrim(h.id));
+    const lit = trims.filter((t) => t !== null);
+    expect(lit.length / homes.length).toBeGreaterThan(0.4);
+    expect(lit.length / homes.length).toBeLessThan(0.56);
+    expect(lit.filter((t) => t.strand === "white").length).toBeGreaterThan(lit.length / 2);
+    expect(homes.map((h) => christmasTrim(h.id))).toEqual(trims);
+  });
+
+  it("stands reindeer and Santas on front lawns, clear of everything else", () => {
+    expect(figures.some((f) => f.variant!.startsWith("xmas-deer"))).toBe(true);
+    expect(figures.some((f) => f.variant!.startsWith("xmas-santa"))).toBe(true);
+    for (const f of figures) {
+      const base = f.y - f.hy;
+      for (const o of lansdale.boxes) {
+        if (o === f || Math.abs(o.x - f.x) >= o.hx + f.hx + 0.25 || Math.abs(o.z - f.z) >= o.hz + f.hz + 0.25) continue;
+        // The only thing near it is the banked yard it stands on.
+        expect(o.variant).toBe("yard");
+        expect(o.y + o.hy).toBeLessThanOrEqual(base + 0.001);
+      }
+      for (const r of [...lansdale.roads, ...lansdale.sidewalks, ...(lansdale.paved ?? [])]) expect(inRect(r, f.x, f.z)).toBe(false);
+    }
   });
 });

@@ -7,6 +7,8 @@ export { lansdale, pncBlock, testStreet };
 export { TOM_HOUSE, houseFrame } from "./tomsHouse";
 export { DELI } from "./deli";
 export { FAIRVIEW } from "./fairview";
+export { christmasTrim } from "./christmas";
+export type { Strand, Trim } from "./christmas";
 export type { Facing, HouseFrame } from "./tomsHouse";
 
 /** Versioned world manifests by id. Server and client must load the same one. */

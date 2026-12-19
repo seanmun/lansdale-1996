@@ -8,9 +8,10 @@ import { isLamp } from "./Lamps";
 import { HockeyNet, Prop, SnowPile } from "./Props";
 import { daylight } from "./Sky";
 import { SnowGround } from "./Snow";
-import { FAIRVIEW } from "@lansdale/world";
+import { FAIRVIEW, christmasTrim } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
 import { deli } from "./Deli";
+import { Bulbs, deliLights, houseLights, lightDeer, lightMaterials, plasticSanta, porchLights, tomsLights, type LightMaterials } from "./Christmas";
 
 const SNOW_COLOR = "#f7fafd";
 /** Streets lie under a thin layer of packed snow, with slush where the tyres run. */
@@ -1479,8 +1480,40 @@ function brokenGeometry(panes: Pane[], broken: Iterable<number>): THREE.BufferGe
   return out.build();
 }
 
+/** String a home's Christmas lights, if it put any up. */
+function trimHouse(bulbs: Bulbs, box: WorldBox): void {
+  const variant = box.variant ?? "";
+  const face = facingOf(box);
+  if (!face || !/^(porched|porchedup|rowup|front)-/.test(variant) || box.address === DUTCH_COLONIAL || box.address === GOTHIC_BRICK) return;
+  const trim = christmasTrim(box.id);
+  if (!trim) return;
+  const fv = FAIRVIEW.get(box.id);
+  const strip = THIRD_ROW.includes(box.id);
+  const width = face === "n" || face === "s" ? box.hx : box.hz;
+  houseLights(bulbs, box, strip ? { ...trim, roof: true } : trim, {
+    face,
+    h: box.hy * 2 + (fv === undefined ? 0 : 0.9 - 0.3 * Math.floor((fv % 8) / 2)),
+    roof: strip ? "strip" : variant.startsWith("row") ? "flat" : "pitched",
+    rise: 2.2,
+    up: /up-[nsew]$/.test(variant) ? RAISE : 0,
+    open: openSides.get(box.id) ?? [],
+    window: strip ? null : fv !== undefined ? [1.44, 1.56] : [Math.min(1.5, width * 0.5), 1.3],
+  });
+}
+
+function trimPorch(bulbs: Bulbs, box: WorldBox): void {
+  const home = box.id.replace(/-porch$/, "");
+  // These two kinds of porch have no roof of the usual sort to hang a string from.
+  if (box.address === DUTCH_COLONIAL || THIRD_ROW.includes(home)) return;
+  const trim = christmasTrim(home);
+  if (trim) porchLights(bulbs, box, facingOf(box) ?? "s", trim);
+}
+
 interface Built {
   panes: Pane[];
+  bulbs: THREE.BufferGeometry | null;
+  lit: THREE.BufferGeometry | null;
+  pools: THREE.BufferGeometry | null;
   flats: THREE.BufferGeometry | null;
   solid: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
@@ -1494,6 +1527,9 @@ function buildSection(data: SectionData): Built {
   const glow = new Mesher();
   const text = new Lettering();
   const wire = new Wire();
+  const bulbs = new Bulbs();
+  const lit = new Mesher();
+  const pools = new Mesher();
   for (const s of data.signs) streetSign(solid, text, s);
   for (const f of data.flats) flats.flat(f.color, f.rect, f.y);
   for (const [x, z, alongX] of data.dashes) flats.add(UNIT_PLANE, "#d8c46a", x, 0.04, z, alongX ? 3 : 0.18, 1, alongX ? 0.18 : 3);
@@ -1501,8 +1537,13 @@ function buildSection(data: SectionData): Built {
     flats.add(UNIT_PLANE, "#e8e8e2", (x1 + x2) / 2, 0.045, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1), 1, 0.12, 0, Math.atan2(-(z2 - z1), x2 - x1), 0);
   }
   for (const b of data.decor) {
-    if (b.variant?.startsWith("tom-")) tomsHouse(solid, glow, text, b);
-    else if (b.variant === "deli-e") deli(solid, glow, text, b);
+    if (b.variant?.startsWith("tom-")) {
+      tomsHouse(solid, glow, text, b);
+      tomsLights(bulbs, b);
+    } else if (b.variant === "deli-e") {
+      deli(solid, glow, text, b);
+      deliLights(bulbs, b);
+    }
     else if (b.variant === "one-way") oneWay(solid, text, b);
     else if (b.variant === "bush-arch") bushArch(solid, b);
     else if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
@@ -1510,7 +1551,11 @@ function buildSection(data: SectionData): Built {
   for (const b of data.boxes) {
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part") continue;
-    if (b.kind === "house") house(solid, glow, text, b);
+    if (b.kind === "house") {
+      house(solid, glow, text, b);
+      trimHouse(bulbs, b);
+    } else if (b.variant?.startsWith("xmas-deer")) lightDeer(solid, bulbs, pools, b);
+    else if (b.variant?.startsWith("xmas-santa")) plasticSanta(lit, pools, b);
     else if (b.kind === "building") building(solid, glow, text, b);
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
     else if (b.kind === "fence") fence(solid, b);
@@ -1518,7 +1563,10 @@ function buildSection(data: SectionData): Built {
     else if (b.kind === "tree") tree(solid, b);
     else if (b.variant === "trashcan") trashCan(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
-    else if (b.variant?.startsWith("porch-")) porch(solid, text, b);
+    else if (b.variant?.startsWith("porch-")) {
+      porch(solid, text, b);
+      trimPorch(bulbs, b);
+    }
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else if (b.variant === "bush") bush(solid, b);
     else if (b.variant === "hedge") hedge(solid, b);
@@ -1526,7 +1574,7 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
-  return { panes: [...solid.panes, ...glow.panes], flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -1540,7 +1588,7 @@ interface Materials {
 /** How long after a hit a window breaking is still news: older ones were broken before this section was drawn. */
 const FRESH_TICKS = 45;
 
-function Section({ data, materials, game }: { data: SectionData; materials: Materials; game: Game }) {
+function Section({ data, materials, lights, game }: { data: SectionData; materials: Materials; lights: LightMaterials; game: Game }) {
   const built = useMemo(() => buildSection(data), [data]);
   const holes = useRef<THREE.Mesh>(null);
   const seen = useRef(-1);
@@ -1573,6 +1621,9 @@ function Section({ data, materials, game }: { data: SectionData; materials: Mate
       built.glow?.dispose();
       built.text?.dispose();
       built.wire?.dispose();
+      built.bulbs?.dispose();
+      built.lit?.dispose();
+      built.pools?.dispose();
     },
     [built],
   );
@@ -1584,6 +1635,10 @@ function Section({ data, materials, game }: { data: SectionData; materials: Mate
       <mesh ref={holes} material={materials.solid} />
       {built.text && <mesh geometry={built.text} material={materials.text} />}
       {built.wire && <mesh geometry={built.wire} material={materials.wire} renderOrder={2} />}
+      {built.lit && <mesh geometry={built.lit} material={lights.lit} castShadow />}
+      {built.pools && <mesh geometry={built.pools} material={lights.pool} renderOrder={1} />}
+      {built.bulbs && <points geometry={built.bulbs} material={lights.bulb} />}
+      {built.bulbs && <points geometry={built.bulbs} material={lights.halo} renderOrder={3} />}
       {[...data.boxes, ...data.decor].filter(isSpecial).map((box) => {
         if (box.variant === "snowpile") return <SnowPile key={box.id} box={box} />;
         if (box.variant?.startsWith("hockey-net")) return <HockeyNet key={box.id} box={box} />;
@@ -1618,6 +1673,8 @@ export function World({ game }: { game: Game }) {
     }),
     [],
   );
+  const lights = useMemo(() => lightMaterials(), []);
+  useEffect(() => () => lights.dispose(), [lights]);
   useEffect(
     () => () => {
       materials.text.map?.dispose();
@@ -1630,6 +1687,7 @@ export function World({ game }: { game: Game }) {
   useFrame(({ clock }) => {
     // Lit windows: a soft glow by day, bright after dark.
     materials.glow.emissiveIntensity = 0.45 + 1.5 * daylight.night;
+    lights.set(daylight.night);
     if (clock.elapsedTime < nextCheck.current) return;
     nextCheck.current = clock.elapsedTime + 0.3;
     const p = game.selfPos;
@@ -1651,7 +1709,7 @@ export function World({ game }: { game: Game }) {
       </mesh>
       <SnowGround game={game} />
       {active.map((s) => (
-        <Section key={s.key} data={s} materials={materials} game={game} />
+        <Section key={s.key} data={s} materials={materials} lights={lights} game={game} />
       ))}
     </group>
   );
