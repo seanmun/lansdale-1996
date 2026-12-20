@@ -12,6 +12,7 @@ export const HOME_OF: Record<string, { address: string; front: "n" | "s" | "e" |
   tommy: { address: "124 E 4th St", front: "e" },
   jason: { address: "32 E 4th St", front: "e" },
   lisa: { address: "108 E 3rd St", front: "e" },
+  gerry: { address: "118 E 3rd St", front: "e" },
   hanna: { address: "208 E 3rd St", front: "e" },
   tom: { address: "301 E 6th St", front: "w" },
   matt: { address: "301 E 6th St", front: "w" },
