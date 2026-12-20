@@ -94,13 +94,55 @@ interface Props {
   state: RefObject<AvatarState>;
   faded: boolean;
   onReady?: () => void;
-  /** A grown-up: how tall to stand, and a colour to wash the whole model with so no two look alike. */
+  /** A grown-up, who is not one of CHARACTERS: the model file, how tall he stands, and the colour of his coat. */
+  url?: string;
   height?: number;
-  tint?: string;
+  coat?: string;
 }
 
-export function CharacterModel({ character, state, faded, onReady, height: tall, tint }: Props) {
-  const gltf = useModel(characterUrl(character));
+/** The grown-up model wears a pure red coat so that it can be told from everything else he has on. */
+const repainted = new Map<string, THREE.Texture>();
+
+/** The same texture with everything coat-red turned to another colour, keeping its light and shade. */
+function recoat(map: THREE.Texture, coat: string): THREE.Texture {
+  const key = `${map.uuid}:${coat}`;
+  const done = repainted.get(key);
+  if (done) return done;
+  const image = map.image as CanvasImageSource & { width: number; height: number };
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(image, 0, 0);
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = data.data;
+  const want = { h: 0, s: 0, l: 0 };
+  new THREE.Color(coat).getHSL(want, THREE.SRGBColorSpace);
+  const c = new THREE.Color();
+  const hsl = { h: 0, s: 0, l: 0 };
+  const rgb = { r: 0, g: 0, b: 0 };
+  for (let i = 0; i < px.length; i += 4) {
+    c.setRGB(px[i]! / 255, px[i + 1]! / 255, px[i + 2]! / 255, THREE.SRGBColorSpace).getHSL(hsl, THREE.SRGBColorSpace);
+    // Red, and strongly so: his face is ruddy, but nowhere near this.
+    if ((hsl.h > 0.035 && hsl.h < 0.95) || hsl.s < 0.5) continue;
+    // The coat's mid red is about 0.42 light: keep each pixel's shading around the new colour's own lightness.
+    c.setHSL(want.h, want.s * Math.min(1, hsl.s / 0.7), Math.min(0.95, hsl.l * (want.l / 0.42)), THREE.SRGBColorSpace);
+    // Back out of the renderer's linear working space into the texture's own.
+    c.getRGB(rgb, THREE.SRGBColorSpace);
+    px[i] = Math.round(rgb.r * 255);
+    px[i + 1] = Math.round(rgb.g * 255);
+    px[i + 2] = Math.round(rgb.b * 255);
+  }
+  ctx.putImageData(data, 0, 0);
+  const out = map.clone();
+  out.image = canvas;
+  out.needsUpdate = true;
+  repainted.set(key, out);
+  return out;
+}
+
+export function CharacterModel({ character, state, faded, onReady, url, height: tall, coat }: Props) {
+  const gltf = useModel(url ?? characterUrl(character));
   const shared = useModel(ANIMATIONS_URL);
   const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene), [shared, gltf]);
 
@@ -152,9 +194,12 @@ export function CharacterModel({ character, state, faded, onReady, height: tall,
       const own = o.material as THREE.MeshStandardMaterial;
       own.transparent = faded;
       own.opacity = faded ? 0.45 : 1;
-      if (tint) own.color.set(tint);
+      if (coat && own.map) {
+        const source = (o.userData.sourceMap ??= own.map) as THREE.Texture;
+        own.map = recoat(source, coat);
+      }
     });
-  }, [scene, ball, faded, tint]);
+  }, [scene, ball, faded, coat]);
 
   useEffect(() => () => void mixer.stopAllAction(), [mixer]);
   useEffect(() => {

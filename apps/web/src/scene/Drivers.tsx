@@ -7,9 +7,9 @@ import type { Pose } from "../game/interp";
 import type { AvatarState } from "./Avatar";
 import { CharacterModel } from "./CharacterModel";
 
-/** Until there is a grown-up model, the tallest kid stands in, washed a different colour for each vehicle. */
-const STAND_IN = "jason";
-const WASH = ["#c9a47e", "#9db3c9", "#b9c49a", "#c9a0a0", "#a9a3c9", "#c9c19a"];
+/** One grown-up for every driver, loaded the first time one gets out. Each vehicle's driver has his own colour of coat. */
+const DRIVER_URL = "/models/driver.glb";
+const COATS = ["#b3262b", "#2f5fa8", "#2f7a4d", "#c77a1e", "#5a4a8a", "#3d4650", "#8a5a2b", "#1f7f86", "#a83a6e", "#6b7a2a"];
 
 function DriverBody({ game, index }: { game: Game; index: number }) {
   const root = useRef<THREE.Group>(null!);
@@ -29,7 +29,7 @@ function DriverBody({ game, index }: { game: Game; index: number }) {
   return (
     <group ref={root} visible={false}>
       <Suspense fallback={null}>
-        <CharacterModel character={STAND_IN} state={state} faded={false} height={DRIVER.height} tint={WASH[index % WASH.length]} />
+        <CharacterModel character="" url={DRIVER_URL} state={state} faded={false} height={DRIVER.height} coat={COATS[index % COATS.length]} />
       </Suspense>
     </group>
   );
