@@ -22,6 +22,8 @@ const CHARACTER_FIT: Record<string, { head?: number; arms?: number }> = {
 };
 /** Matte cloth and skin, the same for every character. */
 const SURFACE_ROUGHNESS = 0.9;
+/** How much of its own colour a kid gives off regardless of the light on it. */
+const SELF_LIGHT = 0.38;
 const FPS = 30;
 
 type ActionName = "idle" | "walk" | "run" | "air" | "climb" | "collect" | "throw" | "hit" | "wave";
@@ -176,6 +178,14 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
           mat.metalness = 0;
           mat.roughness = SURFACE_ROUGHNESS;
           mat.normalMap = mat.roughnessMap = mat.metalnessMap = null;
+          mat.needsUpdate = true;
+        }
+        // The kids carry some light of their own, so a face turned from the sun is not lost in
+        // shadow: the cartoon cast is drawn evenly lit and reads badly when half of it goes dark.
+        if (!tall && mat.isMeshStandardMaterial && mat.map && mat.emissiveMap !== mat.map) {
+          mat.emissive = new THREE.Color(1, 1, 1);
+          mat.emissiveMap = mat.map;
+          mat.emissiveIntensity = SELF_LIGHT;
           mat.needsUpdate = true;
         }
       }
