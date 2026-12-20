@@ -9,23 +9,16 @@ import { ANIMATIONS_URL, characterUrl, useModel } from "./gltf";
 /** Oversized-head look from the brief, applied to the head bone at runtime. */
 const HEAD_SCALE = 1.35;
 /**
- * The characters were made at different times and came out with different proportions. This brings
- * them toward one another without making them the same kid: `head` is a factor on the head's size
- * (measured across the head against the height: Sean's and Anthony's were built a good deal bigger
- * than the rest, Jason's smaller), and `arms` lengthens the upper arm and forearm of the ones whose
- * reach fell well short of their height. Looks only.
+ * Per-character corrections to the shared head enlargement: `head` is a factor on the head's size
+ * and `arms` lengthens the arms. The cartoon cast was drawn from one style sheet with heads already
+ * large, so they all take the same smaller factor. Jason is tall and starts from a smaller enlargement, so his factor differs; Hanna is left as built.
+ * Looks only.
  */
+const CARTOON = { head: 0.82 };
 const CHARACTER_FIT: Record<string, { head?: number; arms?: number }> = {
-  sean: { head: 0.82 },
-  anthony: { head: 0.9 },
-  matt: { head: 0.96 },
-  lisa: { head: 0.97, arms: 1.14 },
-  kevin: { head: 1.04 },
-  tommy: { head: 1.04 },
-  patrick: { head: 1.04, arms: 1.1 },
-  gerry: { head: 1.05, arms: 1.14 },
-  sam: { head: 1.05, arms: 1.2 },
-  jason: { head: 1.1 },
+  sean: CARTOON, tom: CARTOON, matt: CARTOON, anthony: CARTOON, kevin: CARTOON, tommy: CARTOON,
+  lisa: CARTOON, patrick: CARTOON, gerry: CARTOON, sam: CARTOON,
+  jason: { head: 0.86 },
 };
 /** Matte cloth and skin, the same for every character. */
 const SURFACE_ROUGHNESS = 0.9;
