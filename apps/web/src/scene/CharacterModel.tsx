@@ -18,7 +18,7 @@ const HEAD_SCALE = 1.35;
 const CHARACTER_FIT: Record<string, { head?: number; arms?: number }> = {
   sean: { head: 0.59 }, tom: { head: 0.64 }, matt: { head: 0.58 }, anthony: { head: 0.62 },
   kevin: { head: 0.62 }, tommy: { head: 0.64 }, jason: { head: 0.74 }, lisa: { head: 0.61 },
-  patrick: { head: 0.61 }, gerry: { head: 0.7 }, sam: { head: 0.58 },
+  patrick: { head: 0.61 }, gerry: { head: 0.67 }, sam: { head: 0.58 },
 };
 /** Matte cloth and skin, the same for every character. */
 const SURFACE_ROUGHNESS = 0.9;
