@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 38;
+export const PROTOCOL_VERSION = 39;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 
@@ -16,6 +16,7 @@ export const CHARACTERS = [
   { id: "hanna", name: "Hanna" },
   { id: "patrick", name: "Patrick" },
   { id: "gerry", name: "Gerry" },
+  { id: "sam", name: "Sam" },
 ] as const;
 /** Anthony's little brothers and Patrick stand shorter and Jason and Hanna are the tallest. Looks only: every player has the same hit box. */
 export const CHARACTER_SIZE: Record<string, number> = { kevin: 0.92, tommy: 0.85, jason: 1.08, hanna: 1.08, patrick: 0.92 };
