@@ -81,6 +81,12 @@ export interface HockeyGround {
   starts: [SpawnPoint[], SpawnPoint[]];
 }
 
+/** The ceramic pig: where it stands, and the frozen pool it can be thrown into. */
+export interface PigGround {
+  home: { x: number; z: number };
+  ice: Rect[];
+}
+
 export interface WorldManifest {
   id: string;
   /** Shown in the HUD. */
@@ -107,6 +113,8 @@ export interface WorldManifest {
   hunt?: HuntGround;
   /** The rinks. Without any, street hockey cannot be played here. */
   hockey?: HockeyGround[];
+  /** The ceramic pig by the pool. Without one there is no pig. */
+  pig?: PigGround;
   /** Closed loop of waypoints the car follows. */
   carRoute: { x: number; z: number }[];
   /** Closed loop round the town's streets that the snow plows share. Without one there are no plows. */

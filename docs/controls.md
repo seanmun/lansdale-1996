@@ -12,6 +12,8 @@ Keyboard and mouse on a computer; on-screen controls on a phone or tablet.
 | Pack a snowball | E, while standing on snow |
 | Aim and throw | Hold left mouse or F to see the arc, release to throw |
 | Hide in a trash can, bush or evergreen, climb a tree, or (seeking in man hunt) search one | Q beside it; Q or jump to get out |
+| Grab the ceramic pig by the pool, or let go of it | Q beside it |
+| Heave the pig you are carrying | F or left mouse |
 | Shoot the ball (street hockey) | Hold left mouse or F to wind up, release to shoot; a tap is a pass |
 | Look behind you | Hold R. You keep running the way you were going |
 | Show controls | H |
@@ -36,6 +38,12 @@ Start it from the menu with at least one player on each team. One team, picked b
 5. The teams swap. Most points wins; level on points, whoever caught everyone faster.
 
 A snowball knocks a kid out of a tree, and a seeker who has just been hit cannot tag anyone for a second and a half. In a bare tree you can be seen; in a trash can, a bush or an evergreen you cannot. Hiding works outside man hunt as well.
+
+## The pig in the pool
+
+A ceramic pig stands in the corner of the pool fence on E 4th St. It is far too heavy for one: it only comes off the ground when two kids have hold of it (up to four can), and they carry it at a crawl, staying close together. Let go, wander off or get tackled and it drops.
+
+Heave it onto the frozen pool and it goes through the ice. After 45 seconds it is back in its corner and the pool has frozen over. Heaved anywhere else it just lands, and can be picked up again. It needs two players, so it cannot be done in a solo game.
 
 ## Angry drivers
 

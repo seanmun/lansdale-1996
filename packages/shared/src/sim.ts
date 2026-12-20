@@ -14,6 +14,15 @@ import {
   type Driver,
   type DriverNews,
   PLOW,
+  PIG,
+  PigMode,
+  createPig,
+  onPoolIce,
+  pigInReach,
+  pigPace,
+  stepFlyingPig,
+  type Pig,
+  type PigNews,
   DT,
   FIGHT,
   FightPhase,
@@ -158,6 +167,9 @@ export class GameSim {
   private ballLastBy = "";
   private hockeyLeft = 0;
   private hockeyNews: HockeyNews[] = [];
+  /** The ceramic pig by the pool, in worlds that have one. */
+  readonly pig: Pig;
+  private pigNews: PigNews[] = [];
   private readonly walls = new Set<string>();
   private nextSnowballId = 1;
   private nextEventId = 1;
@@ -174,6 +186,7 @@ export class GameSim {
       ...others.map(({ state, spec, route }) => ({ state, spec, route })),
     ];
     this.drivers = [this.car, ...this.vehicles].map(() => createDriver());
+    this.pig = createPig(world);
   }
 
   addPlayer(id: string, name: string, character: string = DEFAULT_CHARACTER): SimPlayer {
@@ -244,6 +257,7 @@ export class GameSim {
     if (p.hide) return "not while you are hiding";
     if (p.caughtUntil) return "the driver has hold of you";
     if (hockeyOn(this)) return "no snowballs during hockey";
+    if (this.pig.holders.includes(id)) return "your hands are full of pig";
     if (p.snow !== SnowState.None) return "already holding or packing a snowball";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
     if (!p.state.grounded) return "must be standing on the ground";
@@ -498,6 +512,7 @@ export class GameSim {
     if (p.caughtUntil) return "the driver has hold of you";
     if (hockeyOn(this)) return "not during a game";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
+    if (this.usePig(p)) return null;
     const spot = hideSpotNear(this.world, p.state.x, p.state.y, p.state.z);
     if (!spot) return "there is nowhere to hide here";
     const inside = [...this.players.values()].find((o) => o.hide === spot);
@@ -525,6 +540,95 @@ export class GameSim {
     p.snow = SnowState.None;
     p.anim = Anim.Idle;
     return null;
+  }
+
+  /** Get a hand on the pig, or let go of it. False when the pig is not what they are next to. */
+  private usePig(p: SimPlayer): boolean {
+    const pig = this.pig;
+    if (!this.world.pig) return false;
+    const at = pig.holders.indexOf(p.id);
+    if (at >= 0) {
+      pig.holders.splice(at, 1);
+      return true;
+    }
+    if (pig.holders.length >= PIG.hands || !pigInReach(pig, p.state.x, p.state.y, p.state.z)) return false;
+    pig.holders.push(p.id);
+    p.snow = SnowState.None;
+    return true;
+  }
+
+  /** Heave the pig you are helping to carry, the way you are looking. Returns null on success or why not. */
+  requestHeave(id: string, yaw: number): string | null {
+    const pig = this.pig;
+    if (!this.players.has(id)) return "unknown player";
+    if (pig.mode !== PigMode.Held || !pig.holders.includes(id)) return "you are not carrying the pig";
+    pig.mode = PigMode.Flying;
+    pig.vx = -Math.sin(yaw) * PIG.heave;
+    pig.vz = -Math.cos(yaw) * PIG.heave;
+    pig.vy = PIG.heaveUp;
+    this.thrownBy = pig.holders.splice(0);
+    return null;
+  }
+  private thrownBy: string[] = [];
+
+  /** What has happened to the pig since the last call. */
+  takePigNews(): PigNews[] {
+    const out = this.pigNews;
+    this.pigNews = [];
+    return out;
+  }
+
+  private stepPig(): void {
+    const pig = this.pig;
+    if (!this.world.pig) return;
+    if (pig.mode === PigMode.Sunk) {
+      if (this.tick < pig.backTick) return;
+      Object.assign(pig, createPig(this.world));
+      this.pigNews.push({ kind: "back", by: [] });
+      return;
+    }
+    if (pig.mode === PigMode.Flying) {
+      if (!stepFlyingPig(pig, this.world, DT)) return;
+      const by = this.thrownBy;
+      this.thrownBy = [];
+      if (onPoolIce(this.world, pig.x, pig.z)) {
+        pig.mode = PigMode.Sunk;
+        pig.holeX = pig.x;
+        pig.holeZ = pig.z;
+        pig.backTick = this.tick + PIG.sunkTicks;
+        this.pigNews.push({ kind: "splash", by });
+      } else {
+        pig.mode = PigMode.Resting;
+        this.pigNews.push({ kind: "thud", by });
+      }
+      return;
+    }
+    // Anyone who has wandered off, been caught or gone into hiding has let go.
+    for (let i = pig.holders.length - 1; i >= 0; i--) {
+      const p = this.players.get(pig.holders[i]!);
+      const gone = !p || !p.connected || p.hide > 0 || p.jailed || p.caughtUntil > 0 || hockeyOn(this);
+      if (gone || Math.hypot(p.state.x - pig.x, p.state.z - pig.z) > PIG.leash) pig.holders.splice(i, 1);
+    }
+    const carried = pig.holders.length >= PIG.lift;
+    if (carried) {
+      let x = 0;
+      let y = Infinity;
+      let z = 0;
+      for (const id of pig.holders) {
+        const s = this.players.get(id)!.state;
+        x += s.x;
+        z += s.z;
+        y = Math.min(y, s.y);
+      }
+      pig.x = x / pig.holders.length;
+      pig.z = z / pig.holders.length;
+      pig.y = y + PIG.carryHeight;
+    }
+    if (carried !== (pig.mode === PigMode.Held)) {
+      pig.mode = carried ? PigMode.Held : PigMode.Resting;
+      if (!carried) pig.y = 0;
+      this.pigNews.push({ kind: carried ? "up" : "down", by: [...pig.holders] });
+    }
   }
 
   /** What has happened in the hunt since the last call. */
@@ -682,6 +786,7 @@ export class GameSim {
     else this.stepFight();
 
     for (const p of this.players.values()) this.stepPlayer(p);
+    this.stepPig();
     this.stepDrivers();
 
     for (const v of this.traffic) stepVehicle(v, this.playerPositions(), this.traffic, DT);
@@ -738,7 +843,7 @@ export class GameSim {
     p.budget = Math.min(p.budget + INPUT.budgetPerTick, INPUT.burst);
     let last: PlayerInput | null = null;
     const area = playArea(this.world, this, p);
-    const pace = playPace(this, p, this.ball.carrier === p.id);
+    const pace = playPace(this, p, this.ball.carrier === p.id) * pigPace(this.pig, p.id);
     while (p.budget >= 1 && p.queue.length > 0) {
       last = p.queue.shift()!;
       // Someone hiding stays put until they ask to come out.

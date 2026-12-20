@@ -11,6 +11,7 @@ import { AimArc, Bursts, Shards, Snowballs, Snowfall } from "./Effects";
 import { DeliSign } from "./DeliSign";
 import { Drivers } from "./Drivers";
 import { Jail } from "./Jail";
+import { Pig } from "./Pig";
 import { Rink, RinkSnow } from "./Rink";
 import { Lamps } from "./Lamps";
 import { DayNight } from "./Sky";
@@ -136,6 +137,7 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Rink game={game} />
       <Avatars game={game} />
       <Drivers game={game} />
+      <Pig game={game} />
       <Snowballs game={game} />
       <Bursts game={game} />
       <Shards game={game} />

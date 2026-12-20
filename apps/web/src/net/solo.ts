@@ -1,4 +1,4 @@
-import { DT, GameSim, Msg, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
+import { DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
 
@@ -108,6 +108,9 @@ export class SoloRoom {
       if (msg) this.reject("throwSnowball", this.sim.requestThrow(SELF, msg.yaw, msg.pitch, msg.power));
     } else if (type === Msg.Use) {
       this.reject("use", this.sim.requestUse(SELF));
+    } else if (type === Msg.Heave) {
+      const msg = parseHeave(payload);
+      if (msg) this.reject("heave", this.sim.requestHeave(SELF, msg.yaw));
     } else if (type === Msg.StartFight) {
       this.reject("startFight", this.sim.requestStartFight(SELF, parseStartFight(payload).teams));
     }
@@ -127,6 +130,7 @@ export class SoloRoom {
       this.emit();
       for (const ev of this.sim.events) this.handlers.get(Msg.SnowballImpact)?.({ ...ev });
       for (const n of this.sim.takeDriverNews()) this.handlers.get(Msg.DriverNews)?.(n);
+      for (const n of this.sim.takePigNews()) this.handlers.get(Msg.PigNews)?.(n);
     }
   }
 
@@ -155,6 +159,7 @@ export class SoloRoom {
       hockey: sim.hockey,
       rink: sim.rink,
       ball: sim.ball,
+      pig: { x: sim.pig.x, y: sim.pig.y, z: sim.pig.z, mode: sim.pig.mode, holders: sim.pig.holders.join(","), holeX: sim.pig.holeX, holeZ: sim.pig.holeZ },
     });
   }
 }

@@ -115,6 +115,20 @@ function HidePrompt({ game }: { game: Game }) {
   return null;
 }
 
+/** The ceramic pig by the pool. */
+function PigPrompt({ game }: { game: Game }) {
+  const pig = useHud((s) => s.pig);
+  useHud((s) => s.bindingsVersion);
+  if (pig === "near") return <><HideKey game={game} /> grab the pig. It takes two to lift.</>;
+  if (pig === "wait") return <>It won&rsquo;t budge. Get a friend to grab the other side. <HideKey game={game} /> let go</>;
+  if (isTouch) return <>Carry it to the pool together, then tap Heave to throw it in</>;
+  return (
+    <>
+      Carry it to the pool together. <Key>Left mouse</Key> or <Key>{keyLabel(game.input.bindings.throw)}</Key> to heave it in, <Key>{keyLabel(game.input.bindings.hide)}</Key> to let go
+    </>
+  );
+}
+
 /** What to do with the ball, or how to get it. */
 function HockeyPrompt({ game }: { game: Game }) {
   const carrying = useHud((s) => s.carrying);
@@ -136,10 +150,12 @@ function Prompt({ game }: { game: Game }) {
   const jailed = useHud((s) => s.roster.find((p) => p.self)?.jailed);
   const caught = useHud((s) => s.caughtSeconds);
   const chasedBy = useHud((s) => s.chasedBy);
+  const pig = useHud((s) => s.pig);
   if (caught) return <>The driver tackled you. You&rsquo;re out for {caught} more {caught === 1 ? "second" : "seconds"}, then it&rsquo;s back to the bank.</>;
   if (chasedBy) return <>The {chasedBy} driver is after you. Run, hide or get over a fence!</>;
   if (jailed) return <>You&rsquo;re in jail. If a teammate gets into the yard and touches you, everyone gets out.</>;
   if (hockey) return <HockeyPrompt game={game} />;
+  if (pig) return <PigPrompt game={game} />;
   return hide ? <HidePrompt game={game} /> : <SnowPrompt game={game} />;
 }
 

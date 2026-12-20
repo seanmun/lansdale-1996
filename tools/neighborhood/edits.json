@@ -159,13 +159,43 @@
   },
   {
    "rect": [
-    716,
+    702,
+    712,
+    -184,
+    -159
+   ],
+   "color": "#c4c8cc",
+   "note": "pool deck round the diving well"
+  },
+  {
+   "rect": [
+    718,
     741,
-    -179,
+    -150,
     -129
    ],
-   "color": "#a9cfe0",
-   "note": "pool"
+   "color": "#e6f1f6",
+   "note": "pool ice: the 3 ft end, by the entrance at #560"
+  },
+  {
+   "rect": [
+    718,
+    741,
+    -179,
+    -150
+   ],
+   "color": "#d6e7f0",
+   "note": "pool ice: the 5 ft end, at the back"
+  },
+  {
+   "rect": [
+    704.5,
+    718,
+    -179,
+    -164
+   ],
+   "color": "#bfd7e5",
+   "note": "pool ice: the 8 ft diving well, the short leg of the L, on the left from the entrance"
   },
   {
    "rect": [
@@ -1522,6 +1552,62 @@
    "base": 0,
    "variant": "bush",
    "note": "the bush in the middle of the football field"
+  },
+  {
+   "id": "dive-stand-1",
+   "footprint": [
+    702.6,
+    704.4,
+    -175.95,
+    -175.05
+   ],
+   "height": 1,
+   "kind": "prop",
+   "color": "#8f969e",
+   "base": 0,
+   "note": "diving board stand"
+  },
+  {
+   "id": "dive-board-1",
+   "footprint": [
+    702.8,
+    707.4,
+    -175.75,
+    -175.25
+   ],
+   "height": 0.1,
+   "kind": "prop",
+   "color": "#e9f0ee",
+   "base": 1,
+   "note": "diving board, out over the 8 ft well"
+  },
+  {
+   "id": "dive-stand-2",
+   "footprint": [
+    702.6,
+    704.4,
+    -168.45,
+    -167.55
+   ],
+   "height": 1,
+   "kind": "prop",
+   "color": "#8f969e",
+   "base": 0,
+   "note": "diving board stand"
+  },
+  {
+   "id": "dive-board-2",
+   "footprint": [
+    702.8,
+    707.4,
+    -168.25,
+    -167.75
+   ],
+   "height": 0.1,
+   "kind": "prop",
+   "color": "#e9f0ee",
+   "base": 1,
+   "note": "diving board, out over the 8 ft well"
   }
  ],
  "spotlights": [

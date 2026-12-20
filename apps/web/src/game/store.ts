@@ -51,6 +51,8 @@ interface HudState {
   nearSpot: HideKind | "";
   /** Whole seconds until the driver who caught the player lets go (0 when free), and the vehicle of the one after them ("" for none). */
   caughtSeconds: number;
+  /** The ceramic pig: within reach, a hand on it but waiting for help, or carrying it. */
+  pig: "" | "near" | "wait" | "carry";
   chasedBy: string;
   /** Bumped when key bindings change so prompts show the new keys. */
   bindingsVersion: number;
@@ -80,6 +82,7 @@ export const useHud = create<HudState>((set) => ({
   hiding: "",
   nearSpot: "",
   caughtSeconds: 0,
+  pig: "",
   chasedBy: "",
   bindingsVersion: 0,
   set: (patch) => set(patch),

@@ -7,6 +7,7 @@ export * from "./physics";
 export * from "./car";
 export * from "./snowball";
 export * from "./driver";
+export * from "./pig";
 export * from "./protocol";
 export * from "./prediction";
 export * from "./sim";

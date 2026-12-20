@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 
@@ -232,6 +232,23 @@ export const HOCKEY = {
   shotTicks: 12,
   /** At a face-off each team waits this far back from the ball. */
   faceoffGap: 2,
+} as const;
+/** The ceramic pig by the pool: too heavy for one. */
+export const PIG = {
+  /** How close you have to be to get a hand on it, and how far you can stray before you lose your grip. */
+  reach: 1.7,
+  leash: 2.4,
+  /** How many it takes to get it off the ground, and how many can get a hand on it. */
+  lift: 2,
+  hands: 4,
+  /** Carrying it is slow going. */
+  pace: 0.45,
+  /** How high it is carried, and how hard it is heaved: forward and up (m/s). It lands about three meters off. */
+  carryHeight: 0.7,
+  heave: 5.5,
+  heaveUp: 4.5,
+  /** Once it is through the ice it stays at the bottom this long (45 s), then it is back where it started and the pool has frozen over. */
+  sunkTicks: 1350,
 } as const;
 /** The sides in a team fight. A player's `team` is an index into this. */
 export const TEAMS = [

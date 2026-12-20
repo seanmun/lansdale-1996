@@ -19,6 +19,11 @@ import {
   hideSpots,
   hockeyOn,
   huntOn,
+  PIG,
+  PigMode,
+  pigInReach,
+  pigPace,
+  type PigNews,
   playArea,
   playPace,
   rinkOf,
@@ -129,6 +134,8 @@ export interface StateView {
   hockey?: boolean;
   rink?: number;
   ball?: { x: number; z: number; carrier: string };
+  /** The ceramic pig: see PigState. */
+  pig?: { x: number; y: number; z: number; mode: number; holders: string; holeX: number; holeZ: number };
 }
 
 export interface WallHitView {
@@ -209,6 +216,9 @@ export class Game {
   /** The hockey ball when it is loose, and who has it when it is not. */
   readonly ballBuffer = new SnapshotBuffer();
   ballCarrier = "";
+  /** The ceramic pig: who has hold of it, and where it went through the ice. */
+  readonly pig = { x: 0, y: 0, z: 0, mode: PigMode.Resting as number, holders: [] as string[], holeX: 0, holeZ: 0 };
+  pigBuffer = new SnapshotBuffer();
   private huntKey = "";
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -228,6 +238,7 @@ export class Game {
     room.onMessage(Msg.HuntNews, (n: HuntNews) => this.onNews(n));
     room.onMessage(Msg.HockeyNews, (n: HockeyNews) => this.onHockeyNews(n));
     room.onMessage(Msg.DriverNews, (n: DriverNews) => this.onDriverNews(n));
+    room.onMessage(Msg.PigNews, (n: PigNews) => this.onPigNews(n));
     room.onDrop(() => {
       this.connected = false;
       useHud.getState().set({ status: "reconnecting" });
@@ -243,7 +254,7 @@ export class Game {
     });
 
     this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
-    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hockey: false, carrying: false, hiding: "", nearSpot: "", caughtSeconds: 0, chasedBy: "" });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hockey: false, carrying: false, hiding: "", nearSpot: "", caughtSeconds: 0, chasedBy: "", pig: "" });
     setHuntNight(false);
   }
 
@@ -269,6 +280,37 @@ export class Game {
     return true;
   }
   private readonly scratch: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
+
+  /** Where to draw the pig right now: between whoever is carrying it, or where the server last had it. */
+  pigPos(nowMs: number, out: { x: number; y: number; z: number }): boolean {
+    if (!this.world.pig) return false;
+    const pose = this.scratch;
+    if (this.pig.mode === PigMode.Held && this.pig.holders.length >= PIG.lift) {
+      let x = 0;
+      let y = Infinity;
+      let z = 0;
+      let n = 0;
+      for (const id of this.pig.holders) {
+        if (id === this.selfId) pose.x = this.selfPos.x, pose.y = this.selfPos.y, pose.z = this.selfPos.z;
+        else if (!this.remotePose(id, nowMs, pose)) continue;
+        x += pose.x;
+        z += pose.z;
+        y = Math.min(y, pose.y);
+        n++;
+      }
+      if (n === this.pig.holders.length) {
+        out.x = x / n;
+        out.y = y + PIG.carryHeight;
+        out.z = z / n;
+        return true;
+      }
+    }
+    if (!this.pigBuffer.sample(nowMs - INTERP_DELAY_MS, pose)) return false;
+    out.x = pose.x;
+    out.y = pose.y;
+    out.z = pose.z;
+    return true;
+  }
 
   get selfId(): string {
     return this.room.sessionId;
@@ -383,17 +425,26 @@ export class Game {
     const nearSpot = near ? spots[near - 1]!.kind : "";
     if (hud.hiding !== hiding || hud.nearSpot !== nearSpot) hud.set({ hiding, nearSpot });
     // Jumping also gets you out: it is what a kid in a hurry will press.
+    // The pig: a hand on it, waiting for help, or carrying it.
+    const holdingPig = this.pig.holders.includes(this.selfId);
+    const pig = !this.world.pig || hiding ? "" : holdingPig ? (this.pig.mode === PigMode.Held ? "carry" : "wait") : pigInReach(this.pig, p.state.x, p.state.y, p.state.z) && this.pig.holders.length < PIG.hands ? "near" : "";
+    if (hud.pig !== pig) hud.set({ pig });
     if (input.consume("hide") || (input.consume("jump") && hiding)) {
-      if (this.connected && (hiding || near)) this.room.send(Msg.Use);
+      if (this.connected && (hiding || near || pig)) this.room.send(Msg.Use);
     }
 
     if (input.consume("help")) hud.set({ showHelp: !hud.showHelp });
-    if (input.consume("collect") && !hiding && self.snow === SnowState.None && this.connected) {
+    if (input.consume("collect") && !hiding && !holdingPig && self.snow === SnowState.None && this.connected) {
       // The server decides; this local check just avoids a pointless round trip.
       if (onSnow) this.room.send(Msg.CollectSnow);
       else this.toast("No snow here. Try a lawn or a snow pile.");
     }
     const released = input.consumeThrow();
+    if (released && pig === "carry" && this.connected) {
+      this.room.send(Msg.Heave, { yaw: input.yaw });
+      this.throwAt.set(this.selfId, performance.now());
+      sfx.whoosh(0);
+    }
     const carrying = this.carrying;
     if (hud.carrying !== carrying) hud.set({ carrying });
     if (released && carrying && this.connected && this.huntState.phase === FightPhase.Playing) {
@@ -453,6 +504,14 @@ export class Game {
       this.ballCarrier = state.ball.carrier;
       this.ballBuffer.push(now, state.ball.x, 0, state.ball.z, 0);
     }
+    if (state.pig) {
+      const g = this.pig;
+      // Back from the bottom of the pool, or just thrown: nothing to blend from.
+      if ((g.mode === PigMode.Sunk) !== (state.pig.mode === PigMode.Sunk)) this.pigBuffer = new SnapshotBuffer();
+      Object.assign(g, { x: state.pig.x, y: state.pig.y, z: state.pig.z, mode: state.pig.mode, holeX: state.pig.holeX, holeZ: state.pig.holeZ });
+      g.holders = state.pig.holders ? state.pig.holders.split(",") : [];
+      this.pigBuffer.push(now, g.x, g.y, g.z, 0);
+    }
     const roster: RosterEntry[] = [];
     for (const [id, view] of state.players) {
       const self = id === this.selfId;
@@ -468,7 +527,7 @@ export class Game {
           this.selfPos.z = view.z;
         }
         this.predictor.area = playArea(this.world, this.huntState, { team: view.team ?? 0, jailed: view.jailed ?? false });
-        this.predictor.pace = playPace(this.huntState, { team: view.team ?? 0 }, this.ballCarrier === id);
+        this.predictor.pace = playPace(this.huntState, { team: view.team ?? 0 }, this.ballCarrier === id) * pigPace(this.pig, id);
         this.predictor.held = (view.hide ?? 0) > 0;
         this.predictor.frozen = (view.caughtUntil ?? 0) > 0;
         if (this.self) {
@@ -616,6 +675,32 @@ export class Game {
       if (mine) sfx.impact(0);
     } else if (mine) {
       this.toast(n.kind === "lost" ? "You lost him. He's going back." : "He's had enough. He's going back.");
+    }
+  }
+
+  private onPigNews(n: PigNews): void {
+    const mine = n.by.includes(this.selfId);
+    const d = this.distanceTo(this.pig.x, this.pig.z);
+    if (n.kind === "splash") {
+      const who = n.by.map((id) => this.nameOf(id)).join(" and ");
+      this.toast(mine ? "CRASH! The pig went straight through the ice." : `CRASH! ${who || "Somebody"} threw the pig in the pool.`);
+      sfx.shatter(d);
+      sfx.impact(d);
+      // The splash: a few bursts of spray where it went in.
+      for (let i = 0; i < 4; i++) this.pendingImpacts.push({ eventId: 0, snowballId: 0, by: "", kind: "ground", target: "", x: this.pig.holeX || this.pig.x, y: 0.3 + i * 0.3, z: this.pig.holeZ || this.pig.z });
+    } else if (d > 40) {
+      return;
+    } else if (n.kind === "up") {
+      if (mine) this.toast("Up it comes. It weighs a ton. Get it to the pool!");
+      sfx.pack();
+    } else if (n.kind === "down") {
+      if (mine) this.toast("The pig is down. It takes two to lift.");
+      sfx.impact(d);
+    } else if (n.kind === "thud") {
+      if (mine) this.toast("Thud. It has to land on the pool to break the ice.");
+      sfx.impact(d);
+    } else if (n.kind === "back") {
+      this.toast("Somebody fished the pig out. It is back in its corner, and the pool has frozen over.");
     }
   }
 

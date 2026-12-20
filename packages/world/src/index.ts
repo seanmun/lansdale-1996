@@ -7,6 +7,7 @@ export { lansdale, pncBlock, testStreet };
 export { TOM_HOUSE, houseFrame } from "./tomsHouse";
 export { DELI } from "./deli";
 export { TWIN, twinFrame, twinSteps } from "./twin";
+export { POOL } from "./pool";
 export { FAIRVIEW } from "./fairview";
 export { christmasTrim } from "./christmas";
 export type { Strand, Trim } from "./christmas";

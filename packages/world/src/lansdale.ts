@@ -3,6 +3,7 @@ import type { HuntGround, PavedRect, Rect, RoadRect, WorldBox, WorldManifest } f
 import { lansdaleGenerated as town } from "./lansdaleGenerated";
 import { pncBlock } from "./pncBlock";
 import { fairviewRow } from "./fairview";
+import { poolPig } from "./pool";
 import { secretGarden } from "./fourth";
 import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
@@ -137,6 +138,7 @@ const town1996: WorldManifest = {
   spawns: pncBlock.spawns,
   hunt,
   hockey: [...(pncBlock.hockey ?? []), poolRink],
+  pig: poolPig,
   carRoute: town.carRoute,
   plowRoute: town.plowRoute,
   trafficRoutes: town.trafficRoutes,

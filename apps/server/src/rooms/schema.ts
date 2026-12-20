@@ -114,6 +114,21 @@ export const DriverState = schema(
 );
 export type DriverState = SchemaType<typeof DriverState>;
 
+/** The ceramic pig. `holders` is the ids of everyone with a hand on it, joined by commas. */
+export const PigState = schema(
+  {
+    x: t.float32(),
+    y: t.float32(),
+    z: t.float32(),
+    mode: t.uint8(),
+    holders: t.string(),
+    holeX: t.float32(),
+    holeZ: t.float32(),
+  },
+  "PigState",
+);
+export type PigState = SchemaType<typeof PigState>;
+
 export const GameState = schema(
   {
     tick: t.uint32(),
@@ -147,6 +162,7 @@ export const GameState = schema(
     hockey: t.boolean(),
     rink: t.uint8(),
     ball: BallState,
+    pig: PigState,
   },
   "GameState",
 );

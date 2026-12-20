@@ -10,6 +10,7 @@ import {
   isValidRoomCode,
   parseInput,
   parseShoot,
+  parseHeave,
   parseStartHockey,
   parseStartFight,
   parseThrow,
@@ -21,7 +22,7 @@ import {
 } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import { GameSim, type SimPlayer } from "../sim/GameSim";
-import { BallState, CarState, DriverState, GameState, PlayerState, PlowState, SnowballState, WallHitState } from "./schema";
+import { BallState, CarState, DriverState, GameState, PigState, PlayerState, PlowState, SnowballState, WallHitState } from "./schema";
 
 /**
  * One shared street. The room owns the authoritative GameSim, feeds it
@@ -64,6 +65,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     this.state.protocolVersion = PROTOCOL_VERSION;
     this.state.car = new CarState();
     this.state.ball = new BallState();
+    this.state.pig = new PigState();
     for (const _ of this.sim.plows) this.state.plows.push(new PlowState());
     for (const _ of this.sim.vehicles) this.state.traffic.push(new CarState());
     for (const _ of this.sim.drivers) this.state.drivers.push(new DriverState());
@@ -119,6 +121,15 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
         return;
       }
       this.reject(client, "shoot", this.sim.requestShoot(client.sessionId, msg.yaw, msg.power));
+    });
+
+    this.onMessage(Msg.Heave, (client, raw: unknown) => {
+      const msg = parseHeave(raw);
+      if (!msg) {
+        this.stats.malformed++;
+        return;
+      }
+      this.reject(client, "heave", this.sim.requestHeave(client.sessionId, msg.yaw));
     });
 
     // Unknown message types are counted and ignored rather than crashing or kicking.
@@ -195,6 +206,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     for (const n of this.sim.takeNews()) this.broadcast(Msg.HuntNews, n, { afterNextPatch: true });
     for (const n of this.sim.takeHockeyNews()) this.broadcast(Msg.HockeyNews, n, { afterNextPatch: true });
     for (const n of this.sim.takeDriverNews()) this.broadcast(Msg.DriverNews, n, { afterNextPatch: true });
+    for (const n of this.sim.takePigNews()) this.broadcast(Msg.PigNews, n, { afterNextPatch: true });
   }
 
   private copyPlayer(p: SimPlayer, ps: PlayerState): void {
@@ -235,6 +247,13 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     state.ball.x = sim.ball.x;
     state.ball.z = sim.ball.z;
     state.ball.carrier = sim.ball.carrier;
+    state.pig.x = sim.pig.x;
+    state.pig.y = sim.pig.y;
+    state.pig.z = sim.pig.z;
+    state.pig.mode = sim.pig.mode;
+    state.pig.holders = sim.pig.holders.join(",");
+    state.pig.holeX = sim.pig.holeX;
+    state.pig.holeZ = sim.pig.holeZ;
 
     for (const p of sim.players.values()) {
       const ps = state.players.get(p.id);

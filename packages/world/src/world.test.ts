@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAR, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
+import { POOL, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -149,6 +149,29 @@ describe("Christmas in Lansdale", () => {
         expect(o.y + o.hy).toBeLessThanOrEqual(base + 0.001);
       }
       for (const r of [...lansdale.roads, ...lansdale.sidewalks, ...(lansdale.paved ?? [])]) expect(inRect(r, f.x, f.z)).toBe(false);
+    }
+  });
+});
+
+describe("the pool on E 4th St", () => {
+  it("is an L of ice: the 3 ft end by the entrance, the 5 ft end beyond, and the diving well on the left", () => {
+    // Each part is a rectangle of bare ice laid out in the neighbourhood edits.
+    for (const part of Object.values(POOL)) expect(lansdale.paved!.some((p) => p.minX === part.minX && p.maxX === part.maxX && p.minZ === part.minZ && p.maxZ === part.maxZ)).toBe(true);
+    const entrance = lansdale.boxes.find((b) => b.id === "b0560")!;
+    // +X is away from E 4th St; the entrance looks that way, so left is -Z.
+    expect(POOL.shallow.minX).toBeGreaterThan(entrance.x);
+    expect(POOL.middle.minX).toBe(POOL.shallow.maxX);
+    expect(POOL.deep.maxZ).toBe(POOL.middle.minZ);
+    expect(POOL.deep.maxX).toBe(POOL.middle.maxX);
+    expect((POOL.deep.maxX - POOL.deep.minX) * (POOL.deep.maxZ - POOL.deep.minZ)).toBeLessThan((POOL.middle.maxX - POOL.middle.minX) * (POOL.middle.maxZ - POOL.middle.minZ));
+  });
+
+  it("has two diving boards out over the well", () => {
+    const boards = lansdale.boxes.filter((b) => b.id.startsWith("dive-board"));
+    expect(boards).toHaveLength(2);
+    for (const b of boards) {
+      expect(inRect(POOL.deep, b.x, b.z + b.hz - 0.5)).toBe(true);
+      expect(b.y - b.hy).toBeCloseTo(1);
     }
   });
 });

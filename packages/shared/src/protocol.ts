@@ -3,7 +3,7 @@ import { wrapAngle } from "./car";
 import type { PlayerInput } from "./physics";
 import type { ImpactKind } from "./snowball";
 
-/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight, SwitchTeam, StartHunt, Use, StartHockey, Shoot. Server -> client: the rest. */
+/** Message names. Client -> server: Input, CollectSnow, ThrowSnowball, StartFight, SwitchTeam, StartHunt, Use, StartHockey, Shoot, Heave. Server -> client: the rest. */
 export const Msg = {
   Input: "input",
   CollectSnow: "collectSnow",
@@ -19,6 +19,9 @@ export const Msg = {
   Shoot: "shoot",
   HockeyNews: "hockeyNews",
   DriverNews: "driverNews",
+  /** Throw the pig you are helping to carry. */
+  Heave: "heave",
+  PigNews: "pigNews",
   SnowballImpact: "snowballImpact",
   ActionRejected: "actionRejected",
 } as const;
@@ -110,7 +113,7 @@ export interface ShootMessage {
 }
 
 export interface ActionRejected {
-  action: "collectSnow" | "throwSnowball" | "startFight" | "switchTeam" | "startHunt" | "use" | "startHockey" | "shoot";
+  action: "collectSnow" | "throwSnowball" | "startFight" | "switchTeam" | "startHunt" | "use" | "startHockey" | "shoot" | "heave";
   reason: string;
 }
 
@@ -142,6 +145,12 @@ export function parseThrow(raw: unknown): ThrowMessage | null {
   if (pitch < SNOW.minPitch - 1e-3 || pitch > SNOW.maxPitch + 1e-3) return null;
   if (!finite(power) || power < 0 || power > 1) return null;
   return { yaw: wrapAngle(yaw), pitch, power };
+}
+
+/** Which way to heave the pig, or null if the message is malformed. */
+export function parseHeave(raw: unknown): { yaw: number } | null {
+  if (!isObj(raw) || !finite(raw.yaw) || Math.abs(raw.yaw) > 1e4) return null;
+  return { yaw: wrapAngle(raw.yaw) };
 }
 
 export function parseShoot(raw: unknown): ShootMessage | null {

@@ -95,15 +95,21 @@ export function TouchControls({ game }: { game: Game }) {
   const holding = snow === SnowState.Holding;
   const hockey = useHud((s) => s.hockey && (s.fightPhase === FightPhase.Countdown || s.fightPhase === FightPhase.Playing));
   const carrying = useHud((s) => s.carrying);
+  const pig = useHud((s) => s.pig);
   return (
     <>
       <Stick game={game} />
       <div className="touch-buttons">
-        {(hiding || nearSpot) && <HoldButton game={game} action="hide" label={hiding ? "Get out" : seeking ? "Search" : nearSpot === "tree" || nearSpot === "pine" ? "Climb" : "Hide"} className="hide ready" />}
+        {pig && !hiding ? (
+          <HoldButton game={game} action="hide" label={pig === "near" ? "Grab pig" : "Let go"} className="hide ready" />
+        ) : null}
+        {(hiding || (nearSpot && !pig)) && <HoldButton game={game} action="hide" label={hiding ? "Get out" : seeking ? "Search" : nearSpot === "tree" || nearSpot === "pine" ? "Climb" : "Hide"} className="hide ready" />}
         <HoldButton game={game} action="lookBack" label="Look back" className="back" />
         <HoldButton game={game} action="jump" label="Jump" className="jump" />
         {hockey ? (
           <HoldButton key="shoot" game={game} action="throw" label="Shoot" className={`main ${carrying ? "ready" : ""}`} />
+        ) : pig === "carry" ? (
+          <HoldButton key="heave" game={game} action="throw" label="Heave" className="main ready" />
         ) : holding ? (
           <HoldButton key="throw" game={game} action="throw" label="Throw" className="main ready" />
         ) : (
