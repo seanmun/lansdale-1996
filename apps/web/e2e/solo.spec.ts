@@ -6,10 +6,12 @@ const game = "window.__lansdale";
 test("solo: open the page, run, pack a snowball and throw it", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?solo");
+  await page.goto("/?solo&at=17.3,27.8");
   await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
   await page.screenshot({ path: "test-results/solo-start.png" });
 
+  // Started by the bank instead of at home, so look east, the way the run goes.
+  await page.evaluate(`${game}.input.yaw = ${-Math.PI / 2}`);
   const x0 = (await page.evaluate(`${game}.selfPos.x`)) as number;
   await page.keyboard.down("ArrowUp");
   // A short run east, staying on the unplowed snow. It ends at a distance, not a time: a slow software

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CAR, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { POOL, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
+import { CAR, CHARACTERS, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
+import { HOME_OF, POOL, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -173,5 +173,38 @@ describe("the pool on E 4th St", () => {
       expect(inRect(POOL.deep, b.x, b.z + b.hz - 0.5)).toBe(true);
       expect(b.y - b.hy).toBeCloseTo(1);
     }
+  });
+});
+
+describe("where everyone starts", () => {
+  it("is on the sidewalk outside their own house, facing the street, with room for the whole household", () => {
+    for (const { id } of CHARACTERS) {
+      const spots = lansdale.homes![id]!;
+      const house = lansdale.boxes.find((b) => b.address === HOME_OF[id]!.address)!;
+      expect(spots.length).toBeGreaterThanOrEqual(4);
+      for (const s of spots) {
+        expect(lansdale.sidewalks.some((r) => inRect(r, s.x, s.z))).toBe(true);
+        expect(Math.hypot(s.x - house.x, s.z - house.z)).toBeLessThan(30);
+        // Nothing to be stuck in.
+        expect(lansdale.boxes.some((b) => b.y - b.hy < 1.7 && Math.abs(b.x - s.x) < b.hx + 0.4 && Math.abs(b.z - s.z) < b.hz + 0.4)).toBe(false);
+      }
+      // Looking away from the house.
+      const first = spots[0]!;
+      const ahead = { x: first.x - Math.sin(first.yaw) * 3, z: first.z - Math.cos(first.yaw) * 3 };
+      expect(Math.hypot(ahead.x - house.x, ahead.z - house.z)).toBeGreaterThan(Math.hypot(first.x - house.x, first.z - house.z));
+    }
+  });
+
+  it("puts housemates side by side, and a world without the houses starts everyone where it always did", () => {
+    const sim = new GameSim(lansdale);
+    const [a, k, t] = [sim.addPlayer("a", "Anthony", "anthony"), sim.addPlayer("k", "Kevin", "kevin"), sim.addPlayer("t", "Tommy", "tommy")];
+    const twin = lansdale.boxes.find((b) => b.address === "124 E 4th St")!;
+    for (const p of [a, k, t]) expect(Math.hypot(p.state.x - twin.x, p.state.z - twin.z)).toBeLessThan(30);
+    expect(Math.hypot(a.state.x - k.state.x, a.state.z - k.state.z)).toBeGreaterThan(1);
+    expect(Math.hypot(a.state.x - t.state.x, a.state.z - t.state.z)).toBeGreaterThan(1);
+    expect(Math.hypot(k.state.x - t.state.x, k.state.z - t.state.z)).toBeGreaterThan(1);
+    const street = new GameSim(worlds["test-street"]!);
+    const s = street.addPlayer("s", "Sean", "sean");
+    expect(s.state).toMatchObject({ x: worlds["test-street"]!.spawns[0]!.x, z: worlds["test-street"]!.spawns[0]!.z });
   });
 });

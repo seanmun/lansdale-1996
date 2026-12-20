@@ -4,6 +4,7 @@ import { lansdaleGenerated as town } from "./lansdaleGenerated";
 import { pncBlock } from "./pncBlock";
 import { fairviewRow } from "./fairview";
 import { poolPig } from "./pool";
+import { homes } from "./homes";
 import { secretGarden } from "./fourth";
 import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
@@ -148,4 +149,7 @@ const town1996: WorldManifest = {
 const hidden: WorldManifest = { ...town1996, boxes: [...town1996.boxes, ...hideouts(town1996, [hunt.yard])] };
 
 /** And dressed for Christmas: light-up reindeer and plastic Santas on some of the front lawns. */
-export const lansdale: WorldManifest = { ...hidden, boxes: [...hidden.boxes, ...lawnFigures(hidden, [hunt.yard])] };
+const dressed: WorldManifest = { ...hidden, boxes: [...hidden.boxes, ...lawnFigures(hidden, [hunt.yard])] };
+
+/** And everyone starts outside their own house. */
+export const lansdale: WorldManifest = { ...dressed, homes: homes(dressed) };

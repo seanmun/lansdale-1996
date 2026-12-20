@@ -53,7 +53,7 @@ Hit a car, a pickup, a Jeep or a snowmobile with a snowball and its driver stops
 2. When he is within a couple of steps he dives at you. If the tackle misses he is face down in the snow for a second and a half, then up and after you again.
 3. He does not give up easily: he chases for 75 seconds, or until he has not seen you for 12 seconds, and then goes back to his vehicle.
 4. A snowball knocks him flat on his back for 10 seconds. When he gets up he chases whoever threw it, with the clock started again.
-5. If he tackles you, you are out for 15 seconds and then put back at the bank. In a snowball fight it also costs you (and your team) 2 points.
+5. If he tackles you, you are out for 15 seconds and then put back outside your own house. In a snowball fight it also costs you (and your team) 2 points.
 
 Drivers stay in their seats during man hunt and street hockey.
 

@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 33;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 

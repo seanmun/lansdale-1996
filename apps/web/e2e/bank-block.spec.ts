@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const game = "window.__lansdale";
 
-/** Smoke test of the default world and the character model, with screenshots for review. */
+/** Smoke test of the town and the character model, with screenshots for review. */
 test("the bank block loads with the character model", async ({ browser }) => {
   const code = `BANK-${Date.now().toString(36)}`;
   const errors: string[] = [];
@@ -53,14 +53,15 @@ test("the bank block loads with the character model", async ({ browser }) => {
   await p1.screenshot({ path: "test-results/self-side-running.png" });
   await p1.keyboard.up("KeyA");
 
-  // Walk out of the lot toward Broad St and check the walk animation from behind.
-  await p1.evaluate(`${game}.input.yaw = ${Math.PI / 2}`);
+  // Everyone starts outside their own house: Sean on the Fairview Ave sidewalk. Walk up onto the lawn,
+  // and check the walk animation from behind.
+  await p1.evaluate(`${game}.input.yaw = ${-Math.PI / 2}`);
   await p1.locator("canvas").first().click({ position: { x: 600, y: 300 } });
   await p1.keyboard.down("KeyW");
   await p1.waitForTimeout(900);
   await p1.screenshot({ path: "test-results/character-walking.png" });
   await p1.keyboard.up("KeyW");
-  // The unplowed part of the lot is deep snow: pack one and throw it.
+  // The lawn is deep snow: pack one and throw it.
   await expect(p1.getByTestId("prompt")).toContainText("to pack a snowball");
   await p1.keyboard.press("KeyE");
   await p1.waitForTimeout(450);

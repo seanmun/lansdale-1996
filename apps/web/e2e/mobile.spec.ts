@@ -9,13 +9,15 @@ test("phone: stick moves, Pack and Throw buttons work", async ({ browser }) => {
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?solo");
+  await page.goto("/?solo&at=17.3,27.8");
   await page.waitForFunction(`${game}?.modelReady === true`, undefined, { timeout: 60_000 });
 
   const stick = page.locator(".stick");
   const box = (await stick.boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
+  // Started by the bank instead of at home, so look east, the way the run goes.
+  await page.evaluate(`${game}.input.yaw = ${-Math.PI / 2}`);
   const x0 = (await page.evaluate(`${game}.selfPos.x`)) as number;
   // Push the stick up: run east across the lot, staying on the unplowed snow.
   await stick.dispatchEvent("pointerdown", { pointerId: 7, clientX: cx, clientY: cy - 30, bubbles: true });

@@ -106,6 +106,8 @@ export interface SimPlayer {
   nextBallTick: number;
   /** A driver has hold of them until this tick. 0 when nobody has. */
   caughtUntil: number;
+  /** Where they came in, and where a driver sends them back to. */
+  start: { x: number; z: number; yaw: number };
 }
 
 /** Where a snowball struck the wall of a house or building, and when. */
@@ -195,7 +197,7 @@ export class GameSim {
     let slot = 0;
     while (used.has(slot)) slot++;
     if (slot >= MAX_PLAYERS) throw new Error("room is full");
-    const spawn = this.world.spawns[slot]!;
+    const spawn = this.startOf(character, slot);
     const reds = [...this.players.values()].filter((p) => p.team === 0).length;
     const player: SimPlayer = {
       id,
@@ -226,12 +228,19 @@ export class GameSim {
       nextTagTick: 0,
       nextBallTick: 0,
       caughtUntil: 0,
+      start: spawn,
     };
     this.players.set(id, player);
     if (hockeyOn(this)) this.toFaceoff(player);
     // A seeker who turns up while the others count joins them in the yard.
     if (this.phase === FightPhase.Countdown && this.hunt && player.team === this.seekers) this.toStart(player);
     return player;
+  }
+
+  /** Outside their own house if this world has it, at the first place nobody is standing; otherwise where the world starts everyone. */
+  private startOf(character: string, slot: number): { x: number; z: number; yaw: number } {
+    const taken = (s: { x: number; z: number }) => [...this.players.values()].some((p) => Math.hypot(p.state.x - s.x, p.state.z - s.z) < 0.9);
+    return (this.world.homes?.[character] ?? []).find((s) => !taken(s)) ?? this.world.spawns[slot]!;
   }
 
   removePlayer(id: string): void {
@@ -959,7 +968,7 @@ export class GameSim {
       if (!on) p.caughtUntil = 0;
       else if (this.tick >= p.caughtUntil) {
         // Let go, and sent back to where they came in.
-        const spawn = this.world.spawns[p.slot]!;
+        const spawn = p.start;
         p.caughtUntil = 0;
         p.yaw = spawn.yaw;
         this.put(p, spawn.x, 0, spawn.z);

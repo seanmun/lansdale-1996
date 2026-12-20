@@ -109,6 +109,8 @@ export interface WorldManifest {
   /** Boxes that are drawn but never collided with: windows, awnings, trim. */
   decor?: WorldBox[];
   spawns: SpawnPoint[];
+  /** Where each character starts instead, by character id: outside their own house. Places for several, nearest the door first. */
+  homes?: Record<string, SpawnPoint[]>;
   /** Without one, man hunt cannot be played here. */
   hunt?: HuntGround;
   /** The rinks. Without any, street hockey cannot be played here. */
