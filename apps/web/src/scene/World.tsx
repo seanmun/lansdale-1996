@@ -11,6 +11,7 @@ import { SnowGround } from "./Snow";
 import { FAIRVIEW, christmasTrim } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
 import { deli } from "./Deli";
+import { twin, twinLights } from "./Twin";
 import { Bulbs, deliLights, houseLights, lightDeer, lightMaterials, plasticSanta, porchLights, tomsLights, type LightMaterials } from "./Christmas";
 
 const SNOW_COLOR = "#f7fafd";
@@ -336,7 +337,7 @@ function findOpenSides(boxes: WorldBox[]): void {
   const walls = boxes.filter((b) => b.kind === "house" || b.kind === "building");
   for (const box of walls) {
     const face = box.kind === "house" ? facingOf(box) : null;
-    if (!face || box.variant?.startsWith("garage") || box.variant === "tom-part" || box.variant === "deli-part") continue;
+    if (!face || box.variant?.startsWith("garage") || box.variant === "tom-part" || box.variant === "deli-part" || box.variant === "twin-part") continue;
     const open = SIDES[face].filter((side) => {
       const [ox, oz] = OUT[side];
       // A strip of ground just outside the wall: anything built there hides it.
@@ -1543,6 +1544,9 @@ function buildSection(data: SectionData): Built {
     } else if (b.variant === "deli-e") {
       deli(solid, glow, text, b);
       deliLights(bulbs, b);
+    } else if (b.variant === "twin-e") {
+      twin(solid, glow, text, b);
+      twinLights(bulbs, b);
     }
     else if (b.variant === "one-way") oneWay(solid, text, b);
     else if (b.variant === "bush-arch") bushArch(solid, b);
@@ -1550,7 +1554,7 @@ function buildSection(data: SectionData): Built {
   }
   for (const b of data.boxes) {
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
-    if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part") continue;
+    if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part") continue;
     if (b.kind === "house") {
       house(solid, glow, text, b);
       trimHouse(bulbs, b);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAR, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { TOM_HOUSE, christmasTrim, lansdale, worlds } from "./index";
+import { TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -54,6 +54,29 @@ describe.each(Object.values(worlds))("world $id", (world) => {
     for (const b of world.boxes) {
       expect(inRect(world.bounds, b.x - b.hx, b.z - b.hz)).toBe(true);
       expect(inRect(world.bounds, b.x + b.hx, b.z + b.hz)).toBe(true);
+    }
+  });
+});
+
+describe("122 and 124 E 4th St", () => {
+  const ids = ["b0634", "b0635"];
+  const parts = lansdale.boxes.filter((b) => ids.some((id) => b.id === id || b.id.startsWith(`${id}-`)));
+
+  it("stands as one twin in place of the two generated outlines, their banked yards and their porches", () => {
+    expect(parts.filter((b) => b.kind === "house").map((b) => b.address ?? b.id).sort()).toEqual(["122 E 4th St", "124 E 4th St", "b0634-rear"]);
+    expect(parts.some((b) => b.variant === "yard" || b.variant?.startsWith("porch-"))).toBe(false);
+    expect(lansdale.decor?.filter((b) => b.variant === "twin-e").length).toBe(1);
+    // The trash can out the back is still there to hide in.
+    expect(parts.some((b) => b.variant === "trashcan")).toBe(true);
+  });
+
+  it("has steps up to the porch that a kid can walk, and nothing of it in the yard next door", () => {
+    const floors = parts.filter((b) => b.variant === "stair").map((b) => b.hy * 2).sort((a, b) => a - b);
+    expect(floors[0]).toBeCloseTo(TWIN.deck / 3);
+    expect(floors.at(-1)).toBeCloseTo(TWIN.deck);
+    const next = lansdale.boxes.filter((b) => b.id.startsWith("b0637-"));
+    for (const p of parts) {
+      for (const o of next) expect(Math.abs(p.x - o.x) < p.hx + o.hx - 1e-6 && Math.abs(p.z - o.z) < p.hz + o.hz - 1e-6).toBe(false);
     }
   });
 });

@@ -7,6 +7,7 @@ import { secretGarden } from "./fourth";
 import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
 import { DELI, deli } from "./deli";
+import { TWIN, twin } from "./twin";
 import { lawnFigures } from "./christmas";
 
 /**
@@ -89,6 +90,13 @@ const deliOutline = buildings.find((b) => b.address === DELI.outline);
 const giulianos = deliOutline ? deli(deliOutline) : null;
 const notDeli = (b: WorldBox) => !giulianos || !(b.id === deliOutline!.id || b.id.startsWith(`${deliOutline!.id}-`));
 
+// And 122 and 124 E 4th St, the brick twin with the porch all the way round. Its lawn is level, so
+// the banked yards, steps and porches made for the two halves go too.
+const twinHalves = TWIN.addresses.map((a) => buildings.find((b) => b.address === a));
+const twins = twinHalves[0] && twinHalves[1] ? twin(twinHalves[0], twinHalves[1]) : null;
+const TWIN_MADE = /-(yard|bank\d|step\d|walk|stair\d|porch)$/;
+const notTwin = (b: WorldBox) => !twins || !twinHalves.some((h) => b.id === h!.id || (b.id.startsWith(`${h!.id}-`) && TWIN_MADE.test(b.id)));
+
 // The Fairview Ave row, dressed from photographs.
 const fairview = fairviewRow(buildings, porches);
 const garden = secretGarden(porches);
@@ -124,8 +132,8 @@ const town1996: WorldManifest = {
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
   paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...poolRinkBoxes, ...buildings.filter(notTom).filter(notDeli).map(fairview.dress), ...(tom?.boxes ?? []), ...(giulianos?.boxes ?? []), ...terrain.filter(notDeli).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
-  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...fairview.decor, ...garden.decor],
+  boxes: [...bankBoxes, ...poolRinkBoxes, ...buildings.filter(notTom).filter(notDeli).filter(notTwin).map(fairview.dress), ...(tom?.boxes ?? []), ...(giulianos?.boxes ?? []), ...(twins?.boxes ?? []), ...terrain.filter(notDeli).filter(notTwin).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).filter(notTwin).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
+  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...(twins ? [twins.look] : []), ...fairview.decor, ...garden.decor],
   spawns: pncBlock.spawns,
   hunt,
   hockey: [...(pncBlock.hockey ?? []), poolRink],
