@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 
@@ -252,20 +252,26 @@ export const CarMode = { Driving: 0, Yielding: 1, Startled: 2 } as const;
 export const DRIVER = {
   /** Once the vehicle has stopped he takes this long to get out (0.7 s). */
   getOutTicks: 20,
-  /** A kid runs at 7.5: on open ground he gains, slowly. */
-  speed: 8.2,
-  /** He chases for this long (20 s)... */
-  chaseTicks: 600,
-  /** ...or until he has not seen the kid for this long (4 s): round a corner, or in a can, a bush or an evergreen. */
-  lostTicks: 120,
+  /** A kid runs at 7.5: he never gains on one who keeps running. He gets you when you stop, turn back or run into something. */
+  speed: 7.2,
+  /** He does not give up easily: he chases for this long (75 s)... */
+  chaseTicks: 2250,
+  /** ...or until he has not seen the kid for this long (12 s): round a corner, or in a can, a bush or an evergreen. */
+  lostTicks: 360,
+  /** Closer than this (between middles) he dives: this fast, for this long (0.3 s, about 3.3 m). */
+  tackleRange: 2.5,
+  tackleSpeed: 11,
+  tackleTicks: 9,
+  /** A dive that misses leaves him face down in the snow for this long (1.5 s) before he is up and after you again. */
+  downTicks: 45,
   /** A snowball slows him to this much of his speed for this long (1.5 s), and adds this much to the chase (5 s). */
   slowPace: 0.4,
   slowTicks: 45,
   extendTicks: 150,
-  /** How close he has to get to grab someone (between their middles), and how far up or down. */
-  reach: 0.95,
+  /** How close the dive has to get to bring someone down (between their middles), and how far up or down. */
+  reach: 1.05,
   reachUp: 1,
-  /** He holds on this long (2.5 s) to say his piece, then goes back to his vehicle; if he is not there in this long (25 s), he is anyway. */
+  /** He stands over them this long (2.5 s) to say his piece, then goes back to his vehicle; if he is not there in this long (25 s), he is anyway. */
   scoldTicks: 75,
   returnTicks: 750,
   /** Someone caught is out for this long (15 s), then put back where they started. In a snowball fight it costs this many points. */
@@ -276,4 +282,5 @@ export const DRIVER = {
   sightEvery: 5,
 } as const;
 /** Scolding: he has caught someone and is telling them off. */
-export const DriverMode = { Inside: 0, GettingOut: 1, Chasing: 2, Scolding: 3, Returning: 4 } as const;
+/** Tackling: in the air, diving at the kid. Down: missed, and flat in the snow. */
+export const DriverMode = { Inside: 0, GettingOut: 1, Chasing: 2, Scolding: 3, Returning: 4, Tackling: 5, Down: 6 } as const;

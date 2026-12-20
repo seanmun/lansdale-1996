@@ -71,6 +71,8 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const root = useRef<THREE.Group>(null!);
   const tag = useRef<THREE.Sprite>(null);
   const stick = useRef<THREE.Group>(null);
+  const body = useRef<THREE.Group>(null!);
+  const down = useRef(0);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
   const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false });
 
@@ -81,12 +83,17 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const label = useMemo(() => makeLabel(labelText, tagColor), [labelText, tagColor]);
   useEffect(() => () => label.dispose(), [label]);
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     const now = performance.now();
     const s = state.current;
     const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
     const spot = view?.hide ? hideSpots(game.world)[view.hide - 1]?.kind : undefined;
     if (stick.current) stick.current.visible = hockeyOn(game.huntState);
+    // Tackled by a driver: face down in the snow until he lets them up.
+    const tackled = (view?.caughtUntil ?? 0) > 0;
+    down.current += ((tackled ? 1 : 0) - down.current) * Math.min(1, dt * (tackled ? 14 : 5));
+    body.current.rotation.x = -down.current * 1.45;
+    body.current.position.y = down.current * 0.14;
     if (entry.self) {
       if (!game.self) return;
       pose.current.x = game.selfPos.x;
@@ -119,11 +126,13 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const placeholder = <PlaceholderBody state={state} slot={entry.slot} faded={!entry.connected} />;
   return (
     <group ref={root}>
-      <ModelBoundary fallback={placeholder} onFail={() => entry.self && (game.modelFailed = true)}>
-        <Suspense fallback={placeholder}>
-          <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => entry.self && (game.modelReady = true)} />
-        </Suspense>
-      </ModelBoundary>
+      <group ref={body}>
+        <ModelBoundary fallback={placeholder} onFail={() => entry.self && (game.modelFailed = true)}>
+          <Suspense fallback={placeholder}>
+            <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => entry.self && (game.modelReady = true)} />
+          </Suspense>
+        </ModelBoundary>
+      </group>
       <group ref={stick} visible={false}>
         <mesh position={SHAFT_MID} quaternion={SHAFT_TILT} castShadow>
           <boxGeometry args={[0.035, SHAFT, 0.035]} />

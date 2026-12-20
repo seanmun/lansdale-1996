@@ -612,7 +612,7 @@ export class Game {
       this.toast(mine ? `${who} is coming after you. Run!` : `${who} is after ${this.nameOf(n.target)}!`);
       sfx.honk(mine ? 0 : 25);
     } else if (n.kind === "caught") {
-      this.toast(mine ? `${who} caught you!` : `${who} caught ${this.nameOf(n.target)}.`);
+      this.toast(mine ? `${who} tackled you!` : `${who} tackled ${this.nameOf(n.target)}.`);
       if (mine) sfx.impact(0);
     } else if (mine) {
       this.toast(n.kind === "lost" ? "You lost him. He's going back." : "He's had enough. He's going back.");

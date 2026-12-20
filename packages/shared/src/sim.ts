@@ -8,6 +8,7 @@ import {
   createDriver,
   doorOf,
   driverOut,
+  dive,
   runToward,
   stood,
   type Driver,
@@ -825,6 +826,11 @@ export class GameSim {
   private pelt(d: Driver, by: string): void {
     d.slowUntil = this.tick + DRIVER.slowTicks;
     if (d.mode === DriverMode.Scolding || !this.fairGame(by)) return;
+    if (d.mode === DriverMode.Tackling || d.mode === DriverMode.Down) {
+      // Mid-dive or face down: he will be after them when he is up.
+      if (d.mode === DriverMode.Down) d.target = by;
+      return;
+    }
     if (d.mode === DriverMode.Chasing) {
       d.target = by;
       d.until = Math.min(d.until + DRIVER.extendTicks, this.tick + DRIVER.chaseTicks);
@@ -908,8 +914,34 @@ export class GameSim {
           this.goBack(d);
           continue;
         }
-        runToward(d, d.seenX, d.seenZ, DRIVER.speed * (this.tick < d.slowUntil ? DRIVER.slowPace : 1), this.world);
+        const slowed = this.tick < d.slowUntil;
+        const gap = Math.hypot(t.x - d.state.x, t.z - d.state.z);
+        if (!slowed && !target.hide && gap < DRIVER.tackleRange && Math.abs(t.y - d.state.y) < DRIVER.reachUp) {
+          // Close enough: he throws himself at where they are.
+          d.mode = DriverMode.Tackling;
+          d.diveUntil = this.tick + DRIVER.tackleTicks;
+          if (gap > 0.01) d.yaw = Math.atan2(-(t.x - d.state.x), -(t.z - d.state.z));
+          continue;
+        }
+        runToward(d, d.seenX, d.seenZ, DRIVER.speed * (slowed ? DRIVER.slowPace : 1), this.world);
+      } else if (d.mode === DriverMode.Tackling) {
+        if (!target || target.caughtUntil) {
+          this.goBack(d);
+          continue;
+        }
+        dive(d, this.world);
+        const t = target.state;
         if (!target.hide && Math.hypot(t.x - d.state.x, t.z - d.state.z) < DRIVER.reach && Math.abs(t.y - d.state.y) < DRIVER.reachUp) this.grab(i, d, target);
+        else if (this.tick >= d.diveUntil) {
+          d.mode = DriverMode.Down;
+          d.diveUntil = this.tick + DRIVER.downTicks;
+        }
+      } else if (d.mode === DriverMode.Down) {
+        if (this.tick < d.diveUntil) continue;
+        // Up again, and he saw which way they went.
+        d.mode = DriverMode.Chasing;
+        d.seenTick = this.tick;
+        d.stall = d.dodge = d.tries = 0;
       } else if (d.mode === DriverMode.Scolding) {
         if (target) d.yaw = Math.atan2(-(target.state.x - d.state.x), -(target.state.z - d.state.z));
         if (this.tick >= d.until) this.goBack(d);

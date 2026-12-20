@@ -14,23 +14,32 @@ const COATS = ["#b3262b", "#2f5fa8", "#2f7a4d", "#c77a1e", "#5a4a8a", "#3d4650",
 function DriverBody({ game, index }: { game: Game; index: number }) {
   const root = useRef<THREE.Group>(null!);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
+  const body = useRef<THREE.Group>(null!);
+  const lean = useRef(0);
   const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false });
-  useFrame(() => {
+  useFrame((_, dt) => {
     const d = game.drivers[index];
     const now = performance.now();
     const known = d !== undefined && driverOut(d) && d.buffer.sample(now - INTERP_DELAY_MS, pose.current);
     root.current.visible = known;
     if (!d || !known) return;
-    state.current.anim = d.mode === DriverMode.Scolding ? Anim.Idle : Anim.Run;
+    const flat = d.mode === DriverMode.Tackling || d.mode === DriverMode.Down;
+    state.current.anim = d.mode === DriverMode.Scolding || d.mode === DriverMode.Down ? Anim.Idle : Anim.Run;
+    // The dive: he goes over forwards, fast, and gets up slower.
+    lean.current += ((flat ? 1 : 0) - lean.current) * Math.min(1, dt * (flat ? 14 : 5));
+    body.current.rotation.x = -lean.current * 1.45;
+    body.current.position.y = lean.current * 0.2;
     state.current.sinceHit = (now - (game.hitAt.get(`driver-${index + 1}`) ?? -1e12)) / 1000;
     root.current.position.set(pose.current.x, pose.current.y, pose.current.z);
     root.current.rotation.y = pose.current.yaw;
   });
   return (
     <group ref={root} visible={false}>
-      <Suspense fallback={null}>
-        <CharacterModel character="" url={DRIVER_URL} state={state} faded={false} height={DRIVER.height} coat={COATS[index % COATS.length]} />
-      </Suspense>
+      <group ref={body}>
+        <Suspense fallback={null}>
+          <CharacterModel character="" url={DRIVER_URL} state={state} faded={false} height={DRIVER.height} coat={COATS[index % COATS.length]} />
+        </Suspense>
+      </group>
     </group>
   );
 }

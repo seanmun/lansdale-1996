@@ -136,7 +136,7 @@ function Prompt({ game }: { game: Game }) {
   const jailed = useHud((s) => s.roster.find((p) => p.self)?.jailed);
   const caught = useHud((s) => s.caughtSeconds);
   const chasedBy = useHud((s) => s.chasedBy);
-  if (caught) return <>The driver caught you. You&rsquo;re out for {caught} more {caught === 1 ? "second" : "seconds"}, then it&rsquo;s back to the bank.</>;
+  if (caught) return <>The driver tackled you. You&rsquo;re out for {caught} more {caught === 1 ? "second" : "seconds"}, then it&rsquo;s back to the bank.</>;
   if (chasedBy) return <>The {chasedBy} driver is after you. Run, hide or get over a fence!</>;
   if (jailed) return <>You&rsquo;re in jail. If a teammate gets into the yard and touches you, everyone gets out.</>;
   if (hockey) return <HockeyPrompt game={game} />;

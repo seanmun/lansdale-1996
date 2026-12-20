@@ -71,7 +71,7 @@ describe("angry drivers", () => {
     expect(sim.car.mode).toBe(CarMode.Driving);
   });
 
-  it("gains on a kid running down the street, and a snowball slows him", () => {
+  it("never gains on a kid who keeps running, dives at one who stops, and a snowball slows him", () => {
     const { sim, a, d, run } = provoked();
     run(60);
     expect(d.mode).toBe(DriverMode.Chasing);
@@ -84,10 +84,8 @@ describe("angry drivers", () => {
     run(30, flee);
     const before = gap();
     run(60, flee);
-    const gained = before - gap();
-    expect(gained).toBeGreaterThan(0.5);
-    expect(gained).toBeLessThan(3);
-    // Stop him with one in the chest: now the kid pulls away.
+    expect(gap()).toBeGreaterThan(before);
+    // Stop him with one in the chest: now the kid pulls away faster.
     a.snow = SnowState.Holding;
     put(a, d.state.x + 6, d.state.z);
     expect(sim.requestThrow("a", Math.PI / 2, 0)).toBeNull();
@@ -96,6 +94,25 @@ describe("angry drivers", () => {
     const close = gap();
     run(20, flee);
     expect(gap()).toBeGreaterThan(close);
+    // He is still coming a long while later.
+    for (let t = 0; t < 900; t += 10) {
+      put(a, d.state.x + 30, d.state.z > 0 ? -12 : 12);
+      run(10);
+    }
+    expect(d.mode).toBe(DriverMode.Chasing);
+    // A kid who steps aside as he dives leaves him face down in the snow; then he is up again.
+    put(a, d.state.x, d.state.z + DRIVER.tackleRange - 0.2);
+    run(2);
+    expect(d.mode).toBe(DriverMode.Tackling);
+    put(a, d.state.x - 8, d.state.z);
+    run(DRIVER.tackleTicks);
+    expect(d.mode).toBe(DriverMode.Down);
+    expect(a.caughtUntil).toBe(0);
+    const lay = { ...d.state };
+    run(DRIVER.downTicks - 5);
+    expect(d.state.x).toBe(lay.x);
+    run(10);
+    expect(d.mode).toBe(DriverMode.Chasing);
   });
 
   it("gives up on a kid he cannot catch, and loses one he cannot see", () => {

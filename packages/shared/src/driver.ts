@@ -5,8 +5,8 @@ import type { WorldManifest } from "./world";
 
 /**
  * The driver of a car, a pickup, a Jeep or a snowmobile. Hit his vehicle with a snowball and he
- * stops, gets out and comes after whoever threw it. He runs a little faster than a kid, but he
- * will not climb a fence or look in a trash can, and he gives up after a while.
+ * stops, gets out and comes after whoever threw it. He is no faster than a kid, but he keeps
+ * coming, and when he is close he dives. He will not climb a fence or look in a trash can.
  */
 export interface Driver {
   /** Where he is when he is out of the vehicle. */
@@ -24,6 +24,8 @@ export interface Driver {
   seenZ: number;
   /** A snowball in the face slows him until this tick. */
   slowUntil: number;
+  /** The tick a dive, or lying in the snow after one, ends. */
+  diveUntil: number;
   /** Ticks he has made no headway; ticks left of going round whatever is in the way, and which way round. */
   stall: number;
   dodge: number;
@@ -32,12 +34,12 @@ export interface Driver {
 }
 
 export function createDriver(): Driver {
-  return { state: { x: 0, y: 0, z: 0, vy: 0, grounded: true }, yaw: 0, mode: DriverMode.Inside, target: "", until: 0, seenTick: 0, seenX: 0, seenZ: 0, slowUntil: 0, stall: 0, dodge: 0, side: 1, tries: 0 };
+  return { state: { x: 0, y: 0, z: 0, vy: 0, grounded: true }, yaw: 0, mode: DriverMode.Inside, target: "", until: 0, seenTick: 0, seenX: 0, seenZ: 0, slowUntil: 0, diveUntil: 0, stall: 0, dodge: 0, side: 1, tries: 0 };
 }
 
 /** Whether he is out on foot, where he can be seen and hit. */
 export function driverOut(d: { mode: number }): boolean {
-  return d.mode === DriverMode.Chasing || d.mode === DriverMode.Scolding || d.mode === DriverMode.Returning;
+  return d.mode >= DriverMode.Chasing;
 }
 
 /** Where the driver's door is: on the left of a vehicle, half way along it. */
@@ -66,6 +68,11 @@ export function clearSight(world: WorldManifest, ax: number, az: number, bx: num
  * Run one step toward a point. He goes straight at it; when something stops him he goes
  * round it, one way and then the other, a little further each time.
  */
+/** One step of a dive: straight ahead the way he is facing, whatever is there. */
+export function dive(d: Driver, world: WorldManifest): void {
+  stepPlayer(d.state, { seq: 0, mx: 0, mz: 1, yaw: d.yaw, jump: false, sprint: true }, world, DT, null, DRIVER.tackleSpeed / PLAYER.runSpeed);
+}
+
 export function runToward(d: Driver, x: number, z: number, speed: number, world: WorldManifest): void {
   const s = d.state;
   const dx = x - s.x;

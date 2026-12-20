@@ -40,10 +40,11 @@ A snowball knocks a kid out of a tree, and a seeker who has just been hit cannot
 
 Hit a car, a pickup, a Jeep or a snowmobile with a snowball and its driver stops, gets out and comes after whoever threw it. The plow drivers stay in their cabs.
 
-1. He runs a little faster than you do on open ground. He will not climb a fence, and he cannot see you in a trash can, a bush or an evergreen.
-2. He gives up after 20 seconds, or 4 seconds after losing sight of you, and goes back to his vehicle.
-3. A snowball slows him for a moment, but then he chases whoever threw it, and for longer.
-4. If he catches you, you are out for 15 seconds and then put back at the bank. In a snowball fight it also costs you (and your team) 2 points.
+1. He is a little slower than you are, so he never catches a kid who keeps running. He gets you when you stop, double back or run into something. He will not climb a fence, and he cannot see you in a trash can, a bush or an evergreen.
+2. When he is within a couple of steps he dives at you. If the tackle misses he is face down in the snow for a second and a half, then up and after you again.
+3. He does not give up easily: he chases for 75 seconds, or until he has not seen you for 12 seconds, and then goes back to his vehicle.
+4. A snowball slows him for a moment, but then he chases whoever threw it, and for longer.
+5. If he tackles you, you are out for 15 seconds and then put back at the bank. In a snowball fight it also costs you (and your team) 2 points.
 
 Drivers stay in their seats during man hunt and street hockey.
 
