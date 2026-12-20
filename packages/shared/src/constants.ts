@@ -1,5 +1,5 @@
 /** Bump when the wire protocol or simulation rules change incompatibly. */
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 28;
 export const ROOM_NAME = "lansdale";
 export const MAX_PLAYERS = 10;
 
@@ -264,10 +264,8 @@ export const DRIVER = {
   tackleTicks: 9,
   /** A dive that misses leaves him face down in the snow for this long (1.5 s) before he is up and after you again. */
   downTicks: 45,
-  /** A snowball slows him to this much of his speed for this long (1.5 s), and adds this much to the chase (5 s). */
-  slowPace: 0.4,
-  slowTicks: 45,
-  extendTicks: 150,
+  /** A snowball knocks him flat on his back for this long (10 s). When he gets up it is whoever threw it he wants. */
+  knockTicks: 300,
   /** How close the dive has to get to bring someone down (between their middles), and how far up or down. */
   reach: 1.05,
   reachUp: 1,
@@ -283,4 +281,5 @@ export const DRIVER = {
 } as const;
 /** Scolding: he has caught someone and is telling them off. */
 /** Tackling: in the air, diving at the kid. Down: missed, and flat in the snow. */
-export const DriverMode = { Inside: 0, GettingOut: 1, Chasing: 2, Scolding: 3, Returning: 4, Tackling: 5, Down: 6 } as const;
+/** Floored: hit by a snowball, and flat on his back. */
+export const DriverMode = { Inside: 0, GettingOut: 1, Chasing: 2, Scolding: 3, Returning: 4, Tackling: 5, Down: 6, Floored: 7 } as const;

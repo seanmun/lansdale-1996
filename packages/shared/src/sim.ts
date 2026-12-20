@@ -822,22 +822,12 @@ export class GameSim {
     }
   }
 
-  /** A snowball from `by` hit a driver who is out on foot: it slows him, and now it is them he wants. */
+  /** A snowball from `by` hit a driver who is out on foot: it knocks him flat, and when he gets up it is them he wants. */
   private pelt(d: Driver, by: string): void {
-    d.slowUntil = this.tick + DRIVER.slowTicks;
-    if (d.mode === DriverMode.Scolding || !this.fairGame(by)) return;
-    if (d.mode === DriverMode.Tackling || d.mode === DriverMode.Down) {
-      // Mid-dive or face down: he will be after them when he is up.
-      if (d.mode === DriverMode.Down) d.target = by;
-      return;
-    }
-    if (d.mode === DriverMode.Chasing) {
-      d.target = by;
-      d.until = Math.min(d.until + DRIVER.extendTicks, this.tick + DRIVER.chaseTicks);
-      d.seenTick = this.tick;
-    } else {
-      this.chase(this.drivers.indexOf(d), d, by);
-    }
+    if (d.mode === DriverMode.Floored) return;
+    d.mode = DriverMode.Floored;
+    d.diveUntil = this.tick + DRIVER.knockTicks;
+    if (this.fairGame(by)) d.target = by;
   }
 
   private chase(i: number, d: Driver, target: string): void {
@@ -891,7 +881,6 @@ export class GameSim {
           continue;
         }
         d.state = { x: door.x, y: 0, z: door.z, vy: 0, grounded: true };
-        d.slowUntil = 0;
         this.chase(i, d, d.target);
       } else if (d.mode === DriverMode.Chasing) {
         if (!target || target.caughtUntil) {
@@ -914,16 +903,15 @@ export class GameSim {
           this.goBack(d);
           continue;
         }
-        const slowed = this.tick < d.slowUntil;
         const gap = Math.hypot(t.x - d.state.x, t.z - d.state.z);
-        if (!slowed && !target.hide && gap < DRIVER.tackleRange && Math.abs(t.y - d.state.y) < DRIVER.reachUp) {
+        if (!target.hide && gap < DRIVER.tackleRange && Math.abs(t.y - d.state.y) < DRIVER.reachUp) {
           // Close enough: he throws himself at where they are.
           d.mode = DriverMode.Tackling;
           d.diveUntil = this.tick + DRIVER.tackleTicks;
           if (gap > 0.01) d.yaw = Math.atan2(-(t.x - d.state.x), -(t.z - d.state.z));
           continue;
         }
-        runToward(d, d.seenX, d.seenZ, DRIVER.speed * (slowed ? DRIVER.slowPace : 1), this.world);
+        runToward(d, d.seenX, d.seenZ, DRIVER.speed, this.world);
       } else if (d.mode === DriverMode.Tackling) {
         if (!target || target.caughtUntil) {
           this.goBack(d);
@@ -936,6 +924,11 @@ export class GameSim {
           d.mode = DriverMode.Down;
           d.diveUntil = this.tick + DRIVER.downTicks;
         }
+      } else if (d.mode === DriverMode.Floored) {
+        if (this.tick < d.diveUntil) continue;
+        // Up, and furious.
+        if (this.fairGame(d.target)) this.chase(i, d, d.target);
+        else this.goBack(d);
       } else if (d.mode === DriverMode.Down) {
         if (this.tick < d.diveUntil) continue;
         // Up again, and he saw which way they went.
@@ -946,7 +939,7 @@ export class GameSim {
         if (target) d.yaw = Math.atan2(-(target.state.x - d.state.x), -(target.state.z - d.state.z));
         if (this.tick >= d.until) this.goBack(d);
       } else {
-        runToward(d, door.x, door.z, PLAYER.runSpeed * (this.tick < d.slowUntil ? DRIVER.slowPace : 1), this.world);
+        runToward(d, door.x, door.z, PLAYER.runSpeed, this.world);
         if (this.tick >= d.until || Math.hypot(door.x - d.state.x, door.z - d.state.z) < 0.9) {
           d.mode = DriverMode.Inside;
           d.target = "";

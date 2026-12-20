@@ -23,12 +23,14 @@ function DriverBody({ game, index }: { game: Game; index: number }) {
     const known = d !== undefined && driverOut(d) && d.buffer.sample(now - INTERP_DELAY_MS, pose.current);
     root.current.visible = known;
     if (!d || !known) return;
+    // A snowball puts him on his back; a dive, on his face.
+    const floored = d.mode === DriverMode.Floored;
     const flat = d.mode === DriverMode.Tackling || d.mode === DriverMode.Down;
-    state.current.anim = d.mode === DriverMode.Scolding || d.mode === DriverMode.Down ? Anim.Idle : Anim.Run;
+    state.current.anim = d.mode === DriverMode.Scolding || d.mode === DriverMode.Down || floored ? Anim.Idle : Anim.Run;
     // The dive: he goes over forwards, fast, and gets up slower.
-    lean.current += ((flat ? 1 : 0) - lean.current) * Math.min(1, dt * (flat ? 14 : 5));
+    lean.current += ((flat ? 1 : floored ? -1 : 0) - lean.current) * Math.min(1, dt * (flat || floored ? 14 : 5));
     body.current.rotation.x = -lean.current * 1.45;
-    body.current.position.y = lean.current * 0.2;
+    body.current.position.y = Math.abs(lean.current) * 0.2;
     state.current.sinceHit = (now - (game.hitAt.get(`driver-${index + 1}`) ?? -1e12)) / 1000;
     root.current.position.set(pose.current.x, pose.current.y, pose.current.z);
     root.current.rotation.y = pose.current.yaw;

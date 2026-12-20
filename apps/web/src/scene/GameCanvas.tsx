@@ -69,7 +69,9 @@ function Driver({ game }: { game: Game }) {
 
   useFrame((_, dt) => {
     game.frame(Math.min(dt, 0.25));
-    const { yaw, pitch } = game.input;
+    const { pitch } = game.input;
+    // Looking back: the same camera from the other side. Running and throwing still go the way they did.
+    const yaw = game.input.yaw + (game.input.lookingBack ? Math.PI : 0);
     const cp = Math.cos(pitch);
     // Unit vector from the player toward the camera.
     const bx = Math.sin(yaw) * cp;

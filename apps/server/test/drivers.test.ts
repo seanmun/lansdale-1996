@@ -71,7 +71,7 @@ describe("angry drivers", () => {
     expect(sim.car.mode).toBe(CarMode.Driving);
   });
 
-  it("never gains on a kid who keeps running, dives at one who stops, and a snowball slows him", () => {
+  it("never gains on a kid who keeps running, dives at one who stops, and a snowball floors him", () => {
     const { sim, a, d, run } = provoked();
     run(60);
     expect(d.mode).toBe(DriverMode.Chasing);
@@ -85,15 +85,20 @@ describe("angry drivers", () => {
     const before = gap();
     run(60, flee);
     expect(gap()).toBeGreaterThan(before);
-    // Stop him with one in the chest: now the kid pulls away faster.
+    // One in the chest puts him on his back for ten seconds; then he is up and after whoever threw it.
     a.snow = SnowState.Holding;
     put(a, d.state.x + 6, d.state.z);
     expect(sim.requestThrow("a", Math.PI / 2, 0)).toBeNull();
     run(12);
-    expect(d.slowUntil).toBeGreaterThan(sim.tick);
-    const close = gap();
-    run(20, flee);
-    expect(gap()).toBeGreaterThan(close);
+    expect(d.mode).toBe(DriverMode.Floored);
+    const fell = { ...d.state };
+    run(DRIVER.knockTicks - 20, flee);
+    expect(d.mode).toBe(DriverMode.Floored);
+    expect(d.state.x).toBe(fell.x);
+    expect(d.state.z).toBe(fell.z);
+    run(20);
+    expect(d.mode).toBe(DriverMode.Chasing);
+    expect(d.target).toBe("a");
     // He is still coming a long while later.
     for (let t = 0; t < 900; t += 10) {
       put(a, d.state.x + 30, d.state.z > 0 ? -12 : 12);
@@ -158,11 +163,11 @@ describe("angry drivers", () => {
     expect(sim.requestThrow("b", Math.PI / 2, 0, 1)).toBeNull();
     run(8);
     expect(d.target).toBe("b");
-    run(200);
+    expect(d.mode).toBe(DriverMode.Floored);
+    run(DRIVER.knockTicks + 200);
     expect(news.at(-1)).toEqual({ kind: "caught", driver: 0, target: "b" });
     expect(b.score).toBe(0);
     expect(a.score).toBe(5);
-    expect(driverOut(d)).toBe(true);
   });
 
   it("stays in the car during a man hunt, and lets go of anyone when one starts", () => {

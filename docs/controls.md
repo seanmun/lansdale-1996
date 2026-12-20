@@ -13,6 +13,7 @@ Keyboard and mouse on a computer; on-screen controls on a phone or tablet.
 | Aim and throw | Hold left mouse or F to see the arc, release to throw |
 | Hide in a trash can, bush or evergreen, climb a tree, or (seeking in man hunt) search one | Q beside it; Q or jump to get out |
 | Shoot the ball (street hockey) | Hold left mouse or F to wind up, release to shoot; a tap is a pass |
+| Look behind you | Hold R. You keep running the way you were going |
 | Show controls | H |
 | Big map with street names and building numbers | M, or click the small map (tap it on a phone) |
 
@@ -22,7 +23,7 @@ The arrow keys always move and cannot be rebound. Every other key in the table c
 
 ## Phones and tablets
 
-A stick appears at the bottom left: push it to move, all the way to run. Drag a finger anywhere else on the scene to turn the camera, and pinch with two fingers to zoom. Buttons at the bottom right jump, pack a snowball (when standing on snow) and throw (hold to see the arc, let go to throw). Landscape gives the most room.
+A stick appears at the bottom left: push it to move, all the way to run. Drag a finger anywhere else on the scene to turn the camera, and pinch with two fingers to zoom. Buttons at the bottom right look behind you (hold it), jump, pack a snowball (when standing on snow) and throw (hold to see the arc, let go to throw). Landscape gives the most room.
 
 ## Man hunt
 
@@ -43,7 +44,7 @@ Hit a car, a pickup, a Jeep or a snowmobile with a snowball and its driver stops
 1. He is a little slower than you are, so he never catches a kid who keeps running. He gets you when you stop, double back or run into something. He will not climb a fence, and he cannot see you in a trash can, a bush or an evergreen.
 2. When he is within a couple of steps he dives at you. If the tackle misses he is face down in the snow for a second and a half, then up and after you again.
 3. He does not give up easily: he chases for 75 seconds, or until he has not seen you for 12 seconds, and then goes back to his vehicle.
-4. A snowball slows him for a moment, but then he chases whoever threw it, and for longer.
+4. A snowball knocks him flat on his back for 10 seconds. When he gets up he chases whoever threw it, with the clock started again.
 5. If he tackles you, you are out for 15 seconds and then put back at the bank. In a snowball fight it also costs you (and your team) 2 points.
 
 Drivers stay in their seats during man hunt and street hockey.

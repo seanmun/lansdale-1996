@@ -100,6 +100,7 @@ export function TouchControls({ game }: { game: Game }) {
       <Stick game={game} />
       <div className="touch-buttons">
         {(hiding || nearSpot) && <HoldButton game={game} action="hide" label={hiding ? "Get out" : seeking ? "Search" : nearSpot === "tree" || nearSpot === "pine" ? "Climb" : "Hide"} className="hide ready" />}
+        <HoldButton game={game} action="lookBack" label="Look back" className="back" />
         <HoldButton game={game} action="jump" label="Jump" className="jump" />
         {hockey ? (
           <HoldButton key="shoot" game={game} action="throw" label="Shoot" className={`main ${carrying ? "ready" : ""}`} />

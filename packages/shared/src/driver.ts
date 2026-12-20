@@ -22,9 +22,7 @@ export interface Driver {
   seenTick: number;
   seenX: number;
   seenZ: number;
-  /** A snowball in the face slows him until this tick. */
-  slowUntil: number;
-  /** The tick a dive, or lying in the snow after one, ends. */
+  /** The tick a dive, or lying in the snow after one or after a snowball, ends. */
   diveUntil: number;
   /** Ticks he has made no headway; ticks left of going round whatever is in the way, and which way round. */
   stall: number;
@@ -34,7 +32,7 @@ export interface Driver {
 }
 
 export function createDriver(): Driver {
-  return { state: { x: 0, y: 0, z: 0, vy: 0, grounded: true }, yaw: 0, mode: DriverMode.Inside, target: "", until: 0, seenTick: 0, seenX: 0, seenZ: 0, slowUntil: 0, diveUntil: 0, stall: 0, dodge: 0, side: 1, tries: 0 };
+  return { state: { x: 0, y: 0, z: 0, vy: 0, grounded: true }, yaw: 0, mode: DriverMode.Inside, target: "", until: 0, seenTick: 0, seenX: 0, seenZ: 0, diveUntil: 0, stall: 0, dodge: 0, side: 1, tries: 0 };
 }
 
 /** Whether he is out on foot, where he can be seen and hit. */

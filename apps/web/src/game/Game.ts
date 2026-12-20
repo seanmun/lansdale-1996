@@ -664,7 +664,7 @@ export class Game {
       const friendly = useHud.getState().fightTeams && this.teamOf(ev.by) === this.teamOf(ev.target);
       const points = ev.score === undefined ? (fighting ? (friendly ? " Same team: no point." : " No point: too soon.") : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
       if (ev.target.startsWith("driver-")) {
-        if (ev.by === this.selfId) this.toast("Right in the driver's face! That slowed him down. Now he wants you.");
+        if (ev.by === this.selfId) this.toast("Right in the driver's face! He's flat on his back for 10 seconds. Run!");
       } else if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
       else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!${points}`);
     } else if (ev.kind === "car" && ev.by === this.selfId) {

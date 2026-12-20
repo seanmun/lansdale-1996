@@ -111,6 +111,11 @@ export class InputController {
     }
   }
 
+  /** True while the look-back key or button is held: the camera swings round in front, like a glance over the shoulder. */
+  get lookingBack(): boolean {
+    return this.down("lookBack");
+  }
+
   /** True while the throw button (mouse or key) is held: show the aiming arc. */
   get aiming(): boolean {
     return this.mouseAim || this.down("throw");

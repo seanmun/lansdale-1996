@@ -582,6 +582,12 @@ kbd {
   height: 96px;
   font-size: 17px;
 }
+.hud .touch-btn.back {
+  width: 60px;
+  height: 60px;
+  font-size: 12px;
+  line-height: 1.1;
+}
 .hud .touch-btn.ready {
   background: rgba(214, 69, 69, 0.85);
   border-color: #fff;
