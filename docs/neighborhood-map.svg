@@ -893,11 +893,12 @@
 <rect x="151.8" y="291.1" width="2.6" height="2.1" fill="#5d6b7a" stroke="#333" stroke-width="0.15"/>
 <rect x="182.6" y="291.1" width="2.6" height="2.1" fill="#9a8468" stroke="#333" stroke-width="0.15"/>
 <rect x="757.3" y="394.8" width="52.9" height="0.5" fill="#444"/>
-<rect x="809.7" y="394.8" width="0.5" height="107.4" fill="#444"/>
+<rect x="809.7" y="394.8" width="0.5" height="101.9" fill="#444"/>
 <rect x="757.3" y="394.8" width="0.5" height="46.4" fill="#444"/>
 <rect x="757.3" y="440.8" width="16.7" height="0.5" fill="#444"/>
-<rect x="773.5" y="440.8" width="0.5" height="61.4" fill="#444"/>
-<rect x="776.4" y="501.8" width="33.8" height="0.5" fill="#444"/>
+<rect x="773.5" y="440.8" width="0.5" height="55.9" fill="#444"/>
+<rect x="773.5" y="496.2" width="2" height="0.5" fill="#444"/>
+<rect x="805.4" y="496.2" width="4.8" height="0.5" fill="#444"/>
 <rect x="649.3" y="273.4" width="9.4" height="0.6" fill="#444"/>
 <rect x="649.3" y="273.4" width="0.6" height="9.3" fill="#444"/>
 <rect x="775.9" y="299.8" width="13.2" height="0.5" fill="#444"/>

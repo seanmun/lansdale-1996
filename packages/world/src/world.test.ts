@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAR, CHARACTERS, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { HOME_OF, POOL, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
+import { HOME_OF, POOL, POOL_HOUSE, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -173,6 +173,42 @@ describe("the pool on E 4th St", () => {
       expect(inRect(POOL.deep, b.x, b.z + b.hz - 0.5)).toBe(true);
       expect(b.y - b.hy).toBeCloseTo(1);
     }
+  });
+});
+
+describe("the pool house at 560 E 4th St", () => {
+  const parts = lansdale.boxes.filter((b) => b.variant === "poolhouse-part");
+  const house = lansdale.boxes.find((b) => b.id === POOL_HOUSE.outline)!;
+
+  it("stands in place of the outline, under its own name", () => {
+    expect(lansdale.boxes.filter((b) => b.id === POOL_HOUSE.outline)).toHaveLength(1);
+    expect(house.address).toBe(POOL_HOUSE.name);
+    expect(lansdale.decor!.some((b) => b.variant === "poolhouse-w")).toBe(true);
+  });
+
+  it("lets you walk from the sidewalk straight through to the pool deck", () => {
+    const right = parts.find((b) => b.id.endsWith("-right"))!;
+    const from = house.z + house.hz;
+    const to = right.z - right.hz;
+    expect(to - from).toBeCloseTo(POOL_HOUSE.hall);
+    // Down the middle of each pair of doors, nothing stands lower than a kid's head.
+    for (const z of [from + 1, to - 1]) {
+      for (let x = -121; x < POOL.shallow.minX; x += 0.25) {
+        const hit = lansdale.boxes.find((b) => b.y - b.hy < 1.8 && b.y + b.hy > 0.2 && Math.abs(x - b.x) < b.hx + 0.35 && Math.abs(z - b.z) < b.hz + 0.35);
+        expect(hit?.id).toBeUndefined();
+      }
+    }
+  });
+
+  it("has the pool fence meet its corners, so the building is the only way in from 4th St", () => {
+    const fences = lansdale.boxes.filter((b) => b.id.startsWith("pool-fence-s"));
+    expect(fences).toHaveLength(2);
+    const front = house.x - house.hx;
+    for (const f of fences) expect(Math.abs(f.x - front)).toBeLessThan(0.2);
+    const zs = fences.map((f) => [f.z - f.hz, f.z + f.hz]).sort((a, b) => a[0]! - b[0]!);
+    expect(zs[0]![1]!).toBeGreaterThan(house.z - house.hz - 0.1);
+    const right = parts.find((b) => b.id.endsWith("-right"))!;
+    expect(zs[1]![0]!).toBeLessThan(right.z + right.hz + 0.1);
   });
 });
 

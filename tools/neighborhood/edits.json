@@ -1155,7 +1155,7 @@
     752.88,
     753,
     -203,
-    -96
+    -101.5
    ],
    "height": 2.1,
    "kind": "fence",
@@ -1197,7 +1197,7 @@
     716.68,
     716.8,
     -157,
-    -96
+    -101.5
    ],
    "height": 2.1,
    "kind": "fence",
@@ -1206,12 +1206,26 @@
    "variant": "chainlink"
   },
   {
-   "id": "pool-fence-s",
+   "id": "pool-fence-s-1",
    "footprint": [
-    719.6,
+    716.68,
+    718.25,
+    -101.6,
+    -101.48
+   ],
+   "height": 2.1,
+   "kind": "fence",
+   "color": "#8f969e",
+   "base": 0,
+   "variant": "chainlink"
+  },
+  {
+   "id": "pool-fence-s-2",
+   "footprint": [
+    748.65,
     753,
-    -96,
-    -95.88
+    -101.6,
+    -101.48
    ],
    "height": 2.1,
    "kind": "fence",

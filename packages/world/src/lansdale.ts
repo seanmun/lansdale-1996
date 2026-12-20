@@ -10,6 +10,7 @@ import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
 import { DELI, deli } from "./deli";
 import { TWIN, twin } from "./twin";
+import { POOL_HOUSE, poolHouse } from "./poolHouse";
 import { lawnFigures } from "./christmas";
 
 /**
@@ -99,6 +100,11 @@ const twins = twinHalves[0] && twinHalves[1] ? twin(twinHalves[0], twinHalves[1]
 const TWIN_MADE = /-(yard|bank\d|step\d|walk|stair\d|porch)$/;
 const notTwin = (b: WorldBox) => !twins || !twinHalves.some((h) => b.id === h!.id || (b.id.startsWith(`${h!.id}-`) && TWIN_MADE.test(b.id)));
 
+// And the pool house at 560 E 4th St, with the way to the pool through the middle of it.
+const poolOutline = buildings.find((b) => b.id === POOL_HOUSE.outline);
+const pool560 = poolOutline ? poolHouse(poolOutline) : null;
+const notPool = (b: WorldBox) => !pool560 || b.id !== POOL_HOUSE.outline;
+
 // The Fairview Ave row, dressed from photographs.
 const fairview = fairviewRow(buildings, porches);
 const garden = secretGarden(porches);
@@ -132,10 +138,10 @@ const town1996: WorldManifest = {
     rect([7.5, 38.5, 0.5, 2.5]), // walk along the bank's lot-side wall
   ],
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
-  paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)],
+  paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2), ...(pool560 ? [pool560.walk] : [])],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...poolRinkBoxes, ...buildings.filter(notTom).filter(notDeli).filter(notTwin).map(fairview.dress), ...(tom?.boxes ?? []), ...(giulianos?.boxes ?? []), ...(twins?.boxes ?? []), ...terrain.filter(notDeli).filter(notTwin).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).filter(notTwin).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
-  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...(twins ? [twins.look] : []), ...fairview.decor, ...garden.decor],
+  boxes: [...bankBoxes, ...poolRinkBoxes, ...buildings.filter(notTom).filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...(tom?.boxes ?? []), ...(pool560?.boxes ?? []), ...(giulianos?.boxes ?? []), ...(twins?.boxes ?? []), ...terrain.filter(notDeli).filter(notTwin).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).filter(notTwin).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
+  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...(twins ? [twins.look] : []), ...(pool560 ? [pool560.look] : []), ...fairview.decor, ...garden.decor],
   spawns: pncBlock.spawns,
   hunt,
   hockey: [...(pncBlock.hockey ?? []), poolRink],

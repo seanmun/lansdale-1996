@@ -8,6 +8,7 @@ export { TOM_HOUSE, houseFrame } from "./tomsHouse";
 export { DELI } from "./deli";
 export { TWIN, twinFrame, twinSteps } from "./twin";
 export { POOL } from "./pool";
+export { POOL_HOUSE } from "./poolHouse";
 export { HOME_OF } from "./homes";
 export { FAIRVIEW } from "./fairview";
 export { christmasTrim } from "./christmas";
