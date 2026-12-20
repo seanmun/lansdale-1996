@@ -10,6 +10,7 @@ import { Traffic } from "./Traffic";
 import { AimArc, Bursts, NearFlakes, Shards, Snowballs, Snowfall } from "./Effects";
 import { DeliSign } from "./DeliSign";
 import { Drivers } from "./Drivers";
+import { Ice } from "./Ice";
 import { Jail } from "./Jail";
 import { Pig } from "./Pig";
 import { Rink, RinkSnow } from "./Rink";
@@ -139,6 +140,7 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Rink game={game} />
       <Avatars game={game} />
       <Drivers game={game} />
+      <Ice game={game} />
       <Pig game={game} />
       <Snowballs game={game} />
       <Bursts game={game} />

@@ -12,8 +12,8 @@ function atThePig() {
   const home = lansdale.pig!.home;
   const a = sim.addPlayer("a", "Ann");
   const b = sim.addPlayer("b", "Bob");
-  put(a, home.x + 0.9, home.z + 0.6);
-  put(b, home.x + 0.3, home.z + 1.3);
+  put(a, home.x - 0.9, home.z + 0.6);
+  put(b, home.x - 0.3, home.z + 1.3);
   const news: PigNews[] = [];
   let seq = 0;
   /** Step `n` ticks with both of them doing the same thing. */
@@ -62,13 +62,13 @@ describe("the ceramic pig", () => {
     expect(sim.pig.mode).toBe(PigMode.Held);
     expect(news.map((n) => n.kind)).toEqual(["up"]);
     expect(sim.pig.y).toBeCloseTo(PIG.carryHeight);
-    // North along the fence, away from 4th St: +X.
+    // Along the fence toward 4th St: -X.
     const x0 = a.state.x;
-    run(60, { mz: 1, yaw: -Math.PI / 2, sprint: true });
-    const went = a.state.x - x0;
+    run(60, { mz: 1, yaw: Math.PI / 2, sprint: true });
+    const went = x0 - a.state.x;
     expect(went).toBeGreaterThan(PLAYER.runSpeed * PIG.pace * 2 * 0.9);
     expect(went).toBeLessThan(PLAYER.runSpeed * PIG.pace * 2 * 1.1);
-    expect(sim.pig.x).toBeCloseTo(home.x + 0.6 + went, 1);
+    expect(sim.pig.x).toBeCloseTo(home.x - 0.6 - went, 1);
     expect(sim.requestUse("b")).toBeNull();
     run(1);
     expect(sim.pig).toMatchObject({ mode: PigMode.Resting, y: 0, holders: ["a"] });
@@ -80,13 +80,13 @@ describe("the ceramic pig", () => {
     sim.requestUse("a");
     sim.requestUse("b");
     run(1);
-    expect(sim.requestHeave("a", -Math.PI / 2)).toBeNull();
+    expect(sim.requestHeave("a", Math.PI / 2)).toBeNull();
     expect(sim.pig.mode).toBe(PigMode.Flying);
     const x0 = sim.pig.x;
     run(40);
     expect(sim.pig.mode).toBe(PigMode.Resting);
-    expect(sim.pig.x - x0).toBeGreaterThan(2);
-    expect(sim.pig.x - x0).toBeLessThan(4);
+    expect(x0 - sim.pig.x).toBeGreaterThan(2);
+    expect(x0 - sim.pig.x).toBeLessThan(4);
     expect(news.at(-1)).toEqual({ kind: "thud", by: ["a", "b"] });
     expect(sim.pig.holders).toEqual([]);
   });

@@ -15,10 +15,10 @@ export const POOL = {
 } as const satisfies Record<string, Rect>;
 
 /**
- * The ceramic pig. It stands in the corner of the pool fence by E 4th St; in the story it was carried
- * to the pool by four kids and thrown in the deep end.
+ * The ceramic pig. It stands in the back left corner of the pool fence as you come in from 4th St,
+ * past the diving well; in the story it was carried to the pool by four kids and thrown in the deep end.
  */
 export const poolPig: PigGround = {
-  home: { x: -114.3, z: 677.5 },
+  home: { x: -10.3, z: 677.6 },
   ice: [POOL.shallow, POOL.middle, POOL.deep],
 };

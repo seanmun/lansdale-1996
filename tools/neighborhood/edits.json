@@ -149,7 +149,7 @@
   },
   {
    "rect": [
-    712,
+    716.8,
     748,
     -186,
     -122
@@ -160,9 +160,9 @@
   {
    "rect": [
     702,
-    712,
-    -184,
-    -159
+    716.8,
+    -186,
+    -158.5
    ],
    "color": "#c4c8cc",
    "note": "pool deck round the diving well"
@@ -1150,20 +1150,6 @@
    "variant": "chainlink"
   },
   {
-   "id": "pool-fence-s",
-   "footprint": [
-    700.5,
-    753,
-    -96,
-    -95.88
-   ],
-   "height": 2.1,
-   "kind": "fence",
-   "color": "#8f969e",
-   "base": 0,
-   "variant": "chainlink"
-  },
-  {
    "id": "pool-fence-e",
    "footprint": [
     752.88,
@@ -1183,7 +1169,7 @@
     700.5,
     700.62,
     -203,
-    -128
+    -157
    ],
    "height": 2.1,
    "kind": "fence",
@@ -1195,9 +1181,37 @@
    "id": "pool-fence-w-2",
    "footprint": [
     700.5,
-    700.62,
-    -124,
+    716.8,
+    -157,
+    -156.88
+   ],
+   "height": 2.1,
+   "kind": "fence",
+   "color": "#8f969e",
+   "base": 0,
+   "variant": "chainlink"
+  },
+  {
+   "id": "pool-fence-w-3",
+   "footprint": [
+    716.68,
+    716.8,
+    -157,
     -96
+   ],
+   "height": 2.1,
+   "kind": "fence",
+   "color": "#8f969e",
+   "base": 0,
+   "variant": "chainlink"
+  },
+  {
+   "id": "pool-fence-s",
+   "footprint": [
+    719.6,
+    753,
+    -96,
+    -95.88
    ],
    "height": 2.1,
    "kind": "fence",
