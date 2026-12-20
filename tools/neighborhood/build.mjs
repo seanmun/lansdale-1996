@@ -225,7 +225,10 @@ function wayRects(pts, hw) {
 }
 
 const wayLength = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.z - pts[i].z), 0);
+// Streets laid out since 1996, by name.
+const removedStreets = new Set(edits.removeStreets ?? []);
 for (const w of streets.ways) {
+  if (w.name && removedStreets.has(shortName(w.name))) continue;
   const pts = w.pts.map(([la, lo]) => toGame(la, lo));
   if (ROAD_HALF[w.highway]) {
     const hw = ROAD_HALF[w.highway];
@@ -527,7 +530,9 @@ pending.forEach((entry, index) => {
 });
 for (const [i, a] of (edits.add ?? []).entries()) {
   const [minX, maxX, minZ, maxZ] = a.footprint;
-  buildings.push({ id: a.id ?? `x${i + 1}`, n: 0, kind: a.kind ?? "building", rect: { minX, maxX, minZ, maxZ }, h: a.height ?? 6, color: a.color ?? BRICK[0], variant: a.variant ?? "front-s", label: a.label });
+  // A house with a "front" gets a porch on that side, like a generated one.
+  const house = a.kind === "house" && a.front;
+  buildings.push({ id: a.id ?? `x${i + 1}`, n: 0, kind: a.kind ?? "building", rect: { minX, maxX, minZ, maxZ }, h: a.height ?? 6, color: a.color ?? BRICK[0], variant: a.variant ?? `front-${a.front ?? "s"}`, label: a.label, address: a.address ?? "", porch: house && a.porch !== false ? a.front : null });
 }
 
 // -------------------------------------------------------------------- porches
@@ -772,6 +777,25 @@ const backyards = []; // { id, rect, dir }: for the map
 const allProps = [...extraProps, ...yardProps];
 // Hand-planted trees from edits.json.
 for (const t of edits.trees ?? []) trees.push({ x: t.at[0], z: t.at[1], h: t.height ?? 5 });
+// Woods: a rectangle filled with trees, taller than the street trees, about one in four an evergreen.
+// They keep clear of streets, sidewalks and the yard round any house that stands among them.
+for (const [wi, w] of (edits.woods ?? []).entries()) {
+  const r = asRect(w.rect);
+  const step = w.spacing ?? 6.5;
+  const yard = w.yard ?? 5;
+  const rnd = rng(wi * 15485863 + 911);
+  for (let x = r.minX + step / 2; x < r.maxX; x += step) {
+    for (let z = r.minZ + step / 2; z < r.maxZ; z += step) {
+      const p = { x: r1(x + (rnd() - 0.5) * step * 0.8), z: r1(z + (rnd() - 0.5) * step * 0.8) };
+      const pine = rnd() < 0.25;
+      const h = r1(pine ? 5 + rnd() * 2.5 : 5.5 + rnd() * 3.5);
+      if (blocked(p.x, p.z, 1.2) || sidewalks.some((s) => inside(s, p.x, p.z, 1))) continue;
+      if (buildings.some((b) => inside(b.rect, p.x, p.z, yard)) || porches.some((q) => inside(q.rect, p.x, p.z, yard))) continue;
+      if (trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 3)) continue;
+      trees.push({ x: p.x, z: p.z, h, kind: pine ? "pine" : undefined });
+    }
+  }
+}
 
 // ------------------------------------------------------------------ car route
 // Round the bank's block, keeping right: up Broad, along 6th, down Chestnut, back along 5th.
@@ -958,7 +982,7 @@ const out = {
     return [t.id, ...[q.minX, q.maxX, q.minZ, q.maxZ].map((v) => Math.round(v * 100) / 100), t.height, t.variant];
   }),
   lamps: lamps.map((l) => [pp(l).x, pp(l).z, turnVariant(l.variant)]),
-  trees: trees.map((t) => [pp(t).x, pp(t).z, t.h]),
+  trees: trees.map((t) => (t.kind ? [pp(t).x, pp(t).z, t.h, t.kind] : [pp(t).x, pp(t).z, t.h])),
   paved: extraPaved.map((p) => [...rr(p), p.color]),
   lines: (edits.lines ?? []).map(([x1, z1, x2, z2]) => [pp({ x: x1, z: z1 }), pp({ x: x2, z: z2 })]).map(([a, b]) => [a.x, a.z, b.x, b.z]),
   // Props keep centimeters: a fence is only a hand's width thick.
@@ -992,7 +1016,7 @@ export interface GeneratedTown {
   porches: [id: string, ...R, variant: string, address: string][];
   terrain: [id: string, ...R, height: number, variant: string][];
   lamps: [x: number, z: number, variant: string][];
-  trees: [x: number, z: number, height: number][];
+  trees: [x: number, z: number, height: number, kind?: string][];
   paved: [...R, color: string][];
   lines: [x1: number, z1: number, x2: number, z2: number][];
   props: [id: string, kind: string, ...R, base: number, height: number, color: string, variant: string][];

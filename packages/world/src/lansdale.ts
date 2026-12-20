@@ -65,8 +65,8 @@ const terrain = town.terrain.map(([id, minX, maxX, minZ, maxZ, height, variant])
 const lamps = town.lamps.map(([x, z, variant], i) =>
   box(`lamp-${i + 1}`, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, 6.5, { variant }),
 );
-const trees = town.trees.map(([x, z, height], i) =>
-  box(`tree-${i + 1}`, "tree", { minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 }, height, { variant: "bare" }),
+const trees = town.trees.map(([x, z, height, kind], i) =>
+  box(`tree-${i + 1}`, "tree", { minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 }, height, { variant: kind ?? "bare" }),
 );
 
 // Hand-placed props (fences, hoops) from tools/neighborhood/edits.json.

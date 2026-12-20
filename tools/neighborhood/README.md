@@ -28,7 +28,7 @@ The map and the game show each building's real house number where the address da
 }
 ```
 
-`footprint` and every other position in this file is `[minX, maxX, minZ, maxZ]` in **map coordinates**: meters, x to the right and z downward as on `docs/neighborhood-map.svg`. `node tools/neighborhood/build.mjs --near minX maxX minZ maxZ` lists the buildings, streets and alleys in a rectangle with their map coordinates. `kind` is `house` (pitched roof) or `building` (flat roof). Numbers do not change when a building is removed.
+`footprint` and every other position in this file is `[minX, maxX, minZ, maxZ]` in **map coordinates**: meters, x to the right and z downward as on `docs/neighborhood-map.svg`. `node tools/neighborhood/build.mjs --near minX maxX minZ maxZ` lists the buildings, streets and alleys in a rectangle with their map coordinates. `kind` is `house` (pitched roof) or `building` (flat roof). Numbers do not change when a building is removed. An added `house` with `"front"` (`n`, `s`, `e` or `w`) gets a porch on that side; `"address"` names it.
 
 Row homes (three or more houses sharing walls) are brick, one shade per run. Half the twins are brick too; the other half, like detached houses, get siding. `"color"` in `set` overrides either.
 
@@ -50,6 +50,8 @@ Other keys, used for the pool and park at E 4th St and Edgewood Ave:
 | `spotlights` | A floodlight on a pole: `at` is the pole, `aim` the spot on the ground it lights |
 | `props` | Solid boxes: `kind` is `fence` or `prop`, `base` lifts one off the ground (a backboard), `"variant": "chainlink"` makes a fence see-through, `"variant": "bush"` draws a snow-capped bush |
 | `trees` | Hand-planted trees: `at` is `[x, z]`, `height` in metres |
+| `removeStreets` | Street names (short form, e.g. `Williamson Ct`) left out altogether: laid out since 1996 |
+| `woods` | Rectangles filled with trees, about one in four an evergreen. `spacing` is metres between trees (6.5), `yard` the clearing kept round any house inside (5) |
 
 ## How the town is fitted to the game
 

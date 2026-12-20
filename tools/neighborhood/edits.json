@@ -34,7 +34,78 @@
    "note": "235 E 3rd St, the end of the row, also faces 3rd"
   }
  },
- "add": [],
+ "add": [
+  {
+   "id": "line-woods-1",
+   "footprint": [
+    483,
+    493,
+    -151,
+    -142
+   ],
+   "height": 6.5,
+   "kind": "house",
+   "front": "w",
+   "color": "#c9c1ad",
+   "note": "a guess: one of the few houses that stood by the woods"
+  },
+  {
+   "id": "line-woods-2",
+   "footprint": [
+    483,
+    493,
+    -206,
+    -197
+   ],
+   "height": 6.5,
+   "kind": "house",
+   "front": "w",
+   "color": "#8e9aa3",
+   "note": "a guess: one of the few houses that stood by the woods"
+  },
+  {
+   "id": "line-woods-3",
+   "footprint": [
+    483,
+    493,
+    -258,
+    -249
+   ],
+   "height": 6.5,
+   "kind": "house",
+   "front": "w",
+   "color": "#b9a48c",
+   "note": "a guess: one of the few houses that stood by the woods"
+  },
+  {
+   "id": "fourth-woods-1",
+   "footprint": [
+    511,
+    520,
+    -112,
+    -103
+   ],
+   "height": 6.5,
+   "kind": "house",
+   "front": "s",
+   "color": "#d8d3c4",
+   "note": "a guess: one of the few houses that stood by the woods"
+  },
+  {
+   "id": "fourth-woods-2",
+   "footprint": [
+    541,
+    550,
+    -112,
+    -103
+   ],
+   "height": 6.5,
+   "kind": "house",
+   "front": "s",
+   "color": "#a3a88f",
+   "note": "a guess: one of the few houses that stood by the woods"
+  }
+ ],
  "clear": [
   {
    "rect": [
@@ -44,6 +115,15 @@
     -84.5
    ],
    "note": "today's pool lot loop, replaced by the lot below"
+  },
+  {
+   "rect": [
+    476,
+    570,
+    -290,
+    -96
+   ],
+   "note": "the Williamson Ct development, not there in 1996"
   }
  ],
  "paved": [
@@ -688,15 +768,15 @@
    -291.6
   ],
   [
-   513.0,
+   513,
    -326,
-   513.0,
+   513,
    -320.5
   ],
   [
-   513.0,
+   513,
    -299.5,
-   513.0,
+   513,
    -294
   ],
   [
@@ -1488,6 +1568,22 @@
    ],
    "height": 6,
    "note": "the Fairview end of the football field, on the side by 29 E 5th St"
+  }
+ ],
+ "removeStreets": [
+  "Williamson Ct"
+ ],
+ "removeStreetsNote": "Williamson Ct and its townhouses were built after 1996. The block between N Line St and E 4th St was woods, with a few houses on the two streets.",
+ "woods": [
+  {
+   "rect": [
+    477,
+    569,
+    -289,
+    -97
+   ],
+   "spacing": 6.5,
+   "note": "the woods between N Line St and E 4th St"
   }
  ]
 }
