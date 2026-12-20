@@ -468,6 +468,10 @@ const PORCH_TRIM = "#ece8dd";
 const PORCH_CLEAR = 2.35;
 const PORCH_PITCH = 0.1;
 
+/** Sam's house on E 4th St and the one next door had their porches screened in. */
+const SCREENED_PORCHES = ["15 E 4th St", "17 E 4th St"];
+const SCREEN = "#4f5857";
+
 /** A front porch: the box is its deck, facing away from the house wall it stands against. */
 function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
   const face = facingOf(box) ?? "s";
@@ -510,12 +514,41 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
   // The opening in the rail: the whole middle bay, or on a raised porch just the head of the stairs.
   const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
   const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, -gap], [gap, span / 2]];
-  for (const y of [top + 0.85, top + (raised ? 0.12 : 0.42)]) {
+  const screened = SCREENED_PORCHES.includes(box.address ?? "");
+  if (screened) {
+    // Screened in: a boarded knee wall, then dark insect screen up to the header, in white frames,
+    // across the front and down both ends, with a screen door at the head of the stairs.
+    const knee = top + 0.75;
+    const head = top + PORCH_CLEAR - 0.14;
+    const panel = (along: number, out: number, w: number, d: number) => {
+      part(PORCH_TRIM, along, (top + knee) / 2, out, w, knee - top, d);
+      part(SCREEN, along, (knee + head) / 2, out, Math.max(0.02, w - (w > d ? 0 : 0.03)), head - knee, Math.max(0.02, d - (d > w ? 0 : 0.03)));
+    };
+    for (const [from, to] of runs) {
+      if (to - from <= 0.1) continue;
+      panel((from + to) / 2, edge, to - from, 0.05);
+      const n = Math.max(1, Math.round((to - from) / 0.95));
+      for (let i = 1; i < n; i++) part(PORCH_TRIM, from + ((to - from) * i) / n, (knee + head) / 2, edge, 0.06, head - knee, 0.07);
+      part(PORCH_TRIM, (from + to) / 2, knee, edge, to - from, 0.08, 0.08);
+    }
+    for (const end of [-1, 1]) {
+      panel((end * span) / 2, 0, 0.05, depth - 0.16);
+      part(PORCH_TRIM, (end * span) / 2, knee, 0, 0.08, 0.08, depth - 0.16);
+      part(PORCH_TRIM, (end * span) / 2, (knee + head) / 2, 0, 0.07, head - knee, 0.06);
+    }
+    // The screen door: a white frame with a rail across the middle.
+    const doorTop = top + 2.05;
+    part(SCREEN, 0, (top + doorTop) / 2, edge, gap * 2, doorTop - top, 0.03);
+    for (const side of [-1, 1]) part(PORCH_TRIM, side * (gap - 0.04), (top + head) / 2, edge, 0.08, head - top, 0.07);
+    for (const y of [top + 0.06, top + 0.95, doorTop]) part(PORCH_TRIM, 0, y, edge, gap * 2, 0.1, 0.06);
+    part(SCREEN, 0, (doorTop + head) / 2, edge, gap * 2, head - doorTop, 0.03);
+  }
+  for (const y of screened ? [] : [top + 0.85, top + (raised ? 0.12 : 0.42)]) {
     for (const [from, to] of runs) if (to - from > 0.1) part(railColor, (from + to) / 2, y, edge, to - from, railThick, railThick - 0.01);
     // Rails down both ends, which also part one row home's porch from the next.
     for (const end of [-1, 1]) part(railColor, (end * span) / 2, y, 0, railThick - 0.01, railThick, depth - 0.16);
   }
-  if (raised) {
+  if (raised && !screened) {
     for (const [from, to] of runs) {
       const n = Math.floor((to - from) / (iron ? 0.2 : 0.28));
       for (let i = 1; i < n; i++) part(railColor, from + ((to - from) * i) / n, top + 0.48, edge, iron ? 0.025 : 0.05, 0.7, iron ? 0.025 : 0.05);
