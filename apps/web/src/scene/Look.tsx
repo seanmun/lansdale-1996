@@ -13,15 +13,34 @@ import { daylight } from "./Sky";
  * Nothing in the scene changes; this is all done to the finished picture.
  *
  * ?look=plain turns it off, and ?look=soft keeps the colour but drops the glow, which is also what a
- * phone gets: the glow is the one costly part.
+ * phone gets: the glow is the one costly part. A machine with no graphics card gets the plain picture.
  */
 export type LookLevel = "plain" | "soft" | "full";
 
 export function lookLevel(): LookLevel {
   const asked = new URLSearchParams(location.search).get("look");
   if (asked === "plain" || asked === "soft" || asked === "full") return asked;
+  // No graphics card at all (the picture is drawn by the processor): the plain picture is all it can manage.
+  if (softwareDrawn()) return "plain";
   const phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   return phone ? "soft" : "full";
+}
+
+let software: boolean | null = null;
+/** Whether WebGL here is a software renderer (SwiftShader, llvmpipe and the like). */
+function softwareDrawn(): boolean {
+  if (software !== null) return software;
+  software = false;
+  try {
+    const gl = document.createElement("canvas").getContext("webgl");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
+    const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    software = /swiftshader|llvmpipe|software|softpipe/i.test(name);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+    // Cannot tell: assume a real card.
+  }
+  return software;
 }
 
 const Memory = {
