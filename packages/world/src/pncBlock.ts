@@ -118,7 +118,7 @@ const boxes: WorldBox[] = [
   pile("lot-pile-e-2", [38.6, 40.2, 10, 12.6], 1),
   pile("lot-pile-e-3", [38.6, 40.8, 15, 19.6], 2.1),
   pile("lot-pile-ne", [40.6, 42.9, 0.5, 3.2], 2.3),
-  pile("lot-pile-sw", [7.6, 10.5, 20.6, 22.4], 1),
+  pile("lot-pile-sw", [7.6, 10.5, 23.6, 25.4], 1),
   // More of it, so each side of the lot is one long bank of snow: the boards of the hockey rink.
   // The way in is past the bank's door, or over the top.
   pile("lot-pile-w-4", [5.7, 7.4, 6.3, 9.5], 1.4),
@@ -128,19 +128,22 @@ const boxes: WorldBox[] = [
   pile("lot-pile-e-5", [38.6, 40.6, 12.7, 14.9], 1.6),
   pile("lot-pile-e-6", [38.6, 40.2, 0.9, 3.3], 1.2),
   pile("lot-pile-e-7", [38.6, 40.1, 19.7, 20.5], 0.9),
+  pile("lot-pile-w-7", [5.7, 7.4, 20.6, 23.5], 1.2),
+  pile("lot-pile-e-8", [38.6, 40.4, 20.6, 23.5], 1.3),
   // And along the side away from the bank, so the ball stays out of the road.
-  pile("lot-pile-s-1", [13.7, 17.9, 20.6, 22.3], 1.2),
-  pile("lot-pile-s-2", [18, 22.4, 20.6, 22.6], 1.6),
-  pile("lot-pile-s-3", [22.5, 26.1, 20.6, 22.2], 1.1),
-  pile("lot-pile-s-4", [26.2, 30.3, 20.6, 22.5], 1.5),
-  pile("lot-pile-s-5", [30.4, 32.5, 20.6, 22.1], 1.0),
-  pile("lot-pile-s-6", [10.6, 13.6, 20.6, 22.2], 1.3),
-  pile("lot-pile-s-7", [32.6, 35.6, 20.6, 22.4], 1.4),
-  pile("lot-pile-s-8", [35.7, 38.5, 20.6, 22.1], 1.1),
+  pile("lot-pile-s-1", [13.7, 17.9, 23.6, 25.3], 1.2),
+  pile("lot-pile-s-2", [18, 22.4, 23.6, 25.6], 1.6),
+  pile("lot-pile-s-3", [22.5, 26.1, 23.6, 25.2], 1.1),
+  pile("lot-pile-s-4", [26.2, 30.3, 23.6, 25.5], 1.5),
+  pile("lot-pile-s-5", [30.4, 32.5, 23.6, 25.1], 1.0),
+  pile("lot-pile-s-6", [10.6, 13.6, 23.6, 25.2], 1.3),
+  pile("lot-pile-s-7", [32.6, 35.6, 23.6, 25.4], 1.4),
+  pile("lot-pile-s-8", [35.7, 38.5, 23.6, 25.1], 1.1),
 
-  // A line of bare trees down the side of the lot nearest Fairview Ave, behind the snow.
-  ...([[4.6, 5.6], [8, 6.4], [11.3, 5.2], [14.7, 6], [18.1, 5.5], [21.4, 6.2]] as const).map(([z, height], i) =>
-    box(`lot-tree-${i + 1}`, "tree", [42 - 0.3, 42 + 0.3, z - 0.3, z + 0.3], height, { variant: "bare" }),
+  // A row of small pines down the side of the lot nearest Fairview Ave, behind the snow: close
+  // enough together to make a tall hedge.
+  ...[3.4, 3.8, 3.2, 3.6, 3.9, 3.3, 3.7, 3.4, 3.6].map((height, i) =>
+    box(`lot-tree-${i + 1}`, "tree", [42.7 - 0.25, 42.7 + 0.25, 4.6 + i * 2.4 - 0.25, 4.6 + i * 2.4 + 0.25], height, { variant: "pine" }),
   ),
 
   // Street hockey: a net at each end of the plowed lot, with the two lamps on the centre island to play round.
@@ -214,7 +217,7 @@ const ASPHALT = "#4b4f55";
 // Layout from the reference map: three columns of stalls (west edge, centre
 // island, east edge) with a driving aisle either side of the centre and the
 // exit in the middle of the W 4th side. The lot is as wide as the bank.
-const PLOWED = rect(BANK.minX, BANK.maxX, 2.5, 20.5);
+const PLOWED = rect(BANK.minX, BANK.maxX, 2.5, 23.5);
 const paved: PavedRect[] = [
   { ...PLOWED, color: ASPHALT }, // both aisles and the centre stalls
   { ...rect(14, 30, 20.5, 23), color: ASPHALT }, // lot exit onto W 4th
@@ -277,10 +280,10 @@ export const pncBlock: WorldManifest = {
   // The first four on the deep snow just past the heaps on the lot's far side, where there is snow to pack.
   hockey: [bankRink],
   spawns: [
-    { x: 17.3, z: 24.8, yaw: -Math.PI / 2 },
-    { x: 16, z: 25.9, yaw: -Math.PI / 2 },
-    { x: 17.3, z: 27.4, yaw: -Math.PI / 2 },
-    { x: 16, z: 28.5, yaw: -Math.PI / 2 },
+    { x: 17.3, z: 27.8, yaw: -Math.PI / 2 },
+    { x: 16, z: 28.9, yaw: -Math.PI / 2 },
+    { x: 17.3, z: 30.4, yaw: -Math.PI / 2 },
+    { x: 16, z: 31.5, yaw: -Math.PI / 2 },
     // The rest of a full room stands a little ahead of them, on the plowed aisle.
     { x: 17.6, z: 7, yaw: -Math.PI / 2 },
     { x: 17.6, z: 8.6, yaw: -Math.PI / 2 },
