@@ -16,7 +16,7 @@ const HEAD_SCALE = 1.35;
  * reach fell well short of their height. Looks only.
  */
 const CHARACTER_FIT: Record<string, { head?: number; arms?: number }> = {
-  sean: { head: 0.88 },
+  sean: { head: 0.82 },
   anthony: { head: 0.9 },
   matt: { head: 0.96 },
   lisa: { head: 0.97, arms: 1.14 },
