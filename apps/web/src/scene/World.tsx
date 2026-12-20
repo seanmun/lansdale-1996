@@ -1727,7 +1727,7 @@ export function World({ game }: { game: Game }) {
 
   useFrame(({ clock }) => {
     // Lit windows: a soft glow by day, bright after dark.
-    materials.glow.emissiveIntensity = 0.45 + 1.5 * daylight.night;
+    materials.glow.emissiveIntensity = 0.45 + 0.4 * daylight.night;
     lights.set(daylight.night);
     if (clock.elapsedTime < nextCheck.current) return;
     nextCheck.current = clock.elapsedTime + 0.3;
