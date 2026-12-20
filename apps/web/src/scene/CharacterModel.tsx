@@ -11,14 +11,15 @@ const HEAD_SCALE = 1.35;
 /**
  * Per-character corrections to the shared head enlargement: `head` is a factor on the head's size
  * and `arms` lengthens the arms. The cartoon cast was drawn from one style sheet with heads already
- * large, so they all take the same smaller factor. Jason is tall and starts from a smaller enlargement, so his factor differs; Hanna is left as built.
+ * large, so their factor more than undoes the enlargement and brings the head down to a natural share
+ * of the body; Jason, the oldest, a little further. Hanna is left as built.
  * Looks only.
  */
-const CARTOON = { head: 0.82 };
+const CARTOON = { head: 0.63 };
 const CHARACTER_FIT: Record<string, { head?: number; arms?: number }> = {
   sean: CARTOON, tom: CARTOON, matt: CARTOON, anthony: CARTOON, kevin: CARTOON, tommy: CARTOON,
   lisa: CARTOON, patrick: CARTOON, gerry: CARTOON, sam: CARTOON,
-  jason: { head: 0.86 },
+  jason: { head: 0.6 },
 };
 /** Matte cloth and skin, the same for every character. */
 const SURFACE_ROUGHNESS = 0.9;
