@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { Anim, SnowState } from "@lansdale/shared";
+import { Anim, CHARACTER_SIZE, SnowState } from "@lansdale/shared";
 import type { AvatarState } from "../scene/Avatar";
 import { CharacterModel } from "../scene/CharacterModel";
 
@@ -29,7 +29,7 @@ const START = 2.7;
  * The mouse wheel, or two fingers pinching, brings the camera in to the face or back out to the
  * whole figure. It looks higher the closer it is, so the face stays in the frame.
  */
-function Zoom() {
+function Zoom({ size }: { size: number }) {
   const { camera, gl } = useThree();
   const want = useRef(START);
   const now = useRef(START);
@@ -64,7 +64,9 @@ function Zoom() {
   useFrame((_, dt) => {
     now.current += (want.current - now.current) * (1 - Math.exp(-dt * 10));
     const d = now.current;
-    const look = 1.42 - ((d - NEAR) / (FAR - NEAR)) * 0.5;
+    // Up close it looks at the face, which sits higher or lower with the kid's height.
+    const t = (d - NEAR) / (FAR - NEAR);
+    const look = 1.42 * size * (1 - t) + 0.92 * t;
     camera.position.set(0, look + 0.16, d);
     camera.lookAt(0, look, 0);
   });
@@ -75,7 +77,7 @@ function Zoom() {
 export function CharacterStage({ character, onReady }: { character: string; onReady: (character: string) => void }) {
   return (
     <Canvas shadows flat dpr={[1, 1.75]} camera={{ fov: 30, near: 0.1, far: 30, position: [0, 1.4, START] }}>
-      <Zoom />
+      <Zoom size={CHARACTER_SIZE[character] ?? 1} />
       <hemisphereLight args={["#eaf2ff", "#9aa7b8", 1.5]} />
       <directionalLight position={[2.5, 4, 3]} intensity={2} castShadow shadow-mapSize={[1024, 1024]} />
       <mesh position={[0, -0.06, 0]} scale={[1, 0.12, 1]} receiveShadow>
