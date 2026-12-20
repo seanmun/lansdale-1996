@@ -36,6 +36,17 @@ Start it from the menu with at least one player on each team. One team, picked b
 
 A snowball knocks a kid out of a tree, and a seeker who has just been hit cannot tag anyone for a second and a half. In a bare tree you can be seen; in a trash can, a bush or an evergreen you cannot. Hiding works outside man hunt as well.
 
+## Angry drivers
+
+Hit a car, a pickup, a Jeep or a snowmobile with a snowball and its driver stops, gets out and comes after whoever threw it. The plow drivers stay in their cabs.
+
+1. He runs a little faster than you do on open ground. He will not climb a fence, and he cannot see you in a trash can, a bush or an evergreen.
+2. He gives up after 20 seconds, or 4 seconds after losing sight of you, and goes back to his vehicle.
+3. A snowball slows him for a moment, but then he chases whoever threw it, and for longer.
+4. If he catches you, you are out for 15 seconds and then put back at the bank. In a snowball fight it also costs you (and your team) 2 points.
+
+Drivers stay in their seats during man hunt and street hockey.
+
 ## Street hockey
 
 Start it from the menu with at least one player on each team, on either of two rinks. There are no goalies.

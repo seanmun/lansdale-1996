@@ -18,6 +18,7 @@ export const Msg = {
   /** Hit the ball you are carrying. */
   Shoot: "shoot",
   HockeyNews: "hockeyNews",
+  DriverNews: "driverNews",
   SnowballImpact: "snowballImpact",
   ActionRejected: "actionRejected",
 } as const;
@@ -69,6 +70,18 @@ export interface HuntNews {
   by: string;
   target?: string;
   count?: number;
+}
+
+/** Something everyone should hear about an angry driver. */
+export interface DriverNews {
+  /**
+   * out: he has got out and is after `target`. caught: he has hold of them. lost: he cannot see them
+   * any more. quit: he has had enough. Either way he then goes back to his vehicle.
+   */
+  kind: "out" | "caught" | "lost" | "quit";
+  /** Which driver: 0 is the car's, n is the nth of the rest of the traffic's. */
+  driver: number;
+  target: string;
 }
 
 /** Something everyone in a hockey game should hear about. */

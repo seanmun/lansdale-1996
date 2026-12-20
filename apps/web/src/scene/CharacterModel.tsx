@@ -94,9 +94,12 @@ interface Props {
   state: RefObject<AvatarState>;
   faded: boolean;
   onReady?: () => void;
+  /** A grown-up: how tall to stand, and a colour to wash the whole model with so no two look alike. */
+  height?: number;
+  tint?: string;
 }
 
-export function CharacterModel({ character, state, faded, onReady }: Props) {
+export function CharacterModel({ character, state, faded, onReady, height: tall, tint }: Props) {
   const gltf = useModel(characterUrl(character));
   const shared = useModel(ANIMATIONS_URL);
   const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene), [shared, gltf]);
@@ -111,7 +114,7 @@ export function CharacterModel({ character, state, faded, onReady }: Props) {
         o.castShadow = true;
         o.frustumCulled = false; // skinned bounds do not follow the animation
       }
-      if (/Head$/.test(o.name)) o.scale.setScalar(HEAD_SCALE);
+      if (/Head$/.test(o.name)) o.scale.setScalar(tall ? 1.1 : HEAD_SCALE);
       if (/RightHand$/.test(o.name)) hand = o;
     });
     const ball = new THREE.Mesh(
@@ -134,8 +137,8 @@ export function CharacterModel({ character, state, faded, onReady }: Props) {
       }
       actions[name] = action;
     }
-    return { scene, mixer, actions, ball, scale: (PLAYER.height * (CHARACTER_SIZE[character] ?? 1)) / height };
-  }, [gltf, clips, character]);
+    return { scene, mixer, actions, ball, scale: (tall ?? PLAYER.height * (CHARACTER_SIZE[character] ?? 1)) / height };
+  }, [gltf, clips, character, tall]);
 
   // Each player needs their own materials to be faded independently.
   useEffect(() => {
@@ -149,8 +152,9 @@ export function CharacterModel({ character, state, faded, onReady }: Props) {
       const own = o.material as THREE.MeshStandardMaterial;
       own.transparent = faded;
       own.opacity = faded ? 0.45 : 1;
+      if (tint) own.color.set(tint);
     });
-  }, [scene, ball, faded]);
+  }, [scene, ball, faded, tint]);
 
   useEffect(() => () => void mixer.stopAllAction(), [mixer]);
   useEffect(() => {

@@ -164,7 +164,8 @@ describe("GameSim snowballs", () => {
     steps(sim, 30);
     expect(sim.car.mode).toBe(CarMode.Startled);
     expect(sim.car.speed).toBe(0);
-    steps(sim, CAR.startledTicks + 60);
+    // The driver gets out after whoever threw it (see drivers.test.ts); once he is back, the car drives on.
+    steps(sim, 2400);
     expect(sim.car.mode).toBe(CarMode.Driving);
     // Events are per-step: nothing lingers to be re-sent.
     expect(sim.events).toHaveLength(0);

@@ -2,6 +2,16 @@ import {
   Anim,
   CAR,
   DEFAULT_CHARACTER,
+  DRIVER,
+  DriverMode,
+  clearSight,
+  createDriver,
+  doorOf,
+  driverOut,
+  runToward,
+  stood,
+  type Driver,
+  type DriverNews,
   PLOW,
   DT,
   FIGHT,
@@ -10,6 +20,7 @@ import {
   HUNT,
   INPUT,
   MAX_PLAYERS,
+  PLAYER,
   SNOW,
   SnowState,
   WINDOWS,
@@ -83,6 +94,8 @@ export interface SimPlayer {
   nextTagTick: number;
   /** In hockey, they cannot take the ball before this tick: they have just lost it, or hit it. */
   nextBallTick: number;
+  /** A driver has hold of them until this tick. 0 when nobody has. */
+  caughtUntil: number;
 }
 
 /** Where a snowball struck the wall of a house or building, and when. */
@@ -107,6 +120,9 @@ export class GameSim {
   readonly vehicles: { kind: VehicleKind; state: CarSimState }[];
   /** Every vehicle, in order of right of way: the plows, the car, then the rest. */
   private readonly traffic: Traffic[];
+  /** The drivers who get out when their vehicle is hit: the car's, then one for each of `vehicles`. */
+  readonly drivers: Driver[];
+  private driverNews: DriverNews[] = [];
   /** Impacts produced by the latest step(); the room broadcasts and clears them. */
   readonly events: ImpactEvent[] = [];
   /** Snowballs that struck a house or building, oldest first: what windows are broken follows from these. */
@@ -156,6 +172,7 @@ export class GameSim {
       { state: this.car, spec: CAR, route: world.carRoute },
       ...others.map(({ state, spec, route }) => ({ state, spec, route })),
     ];
+    this.drivers = [this.car, ...this.vehicles].map(() => createDriver());
   }
 
   addPlayer(id: string, name: string, character: string = DEFAULT_CHARACTER): SimPlayer {
@@ -194,6 +211,7 @@ export class GameSim {
       jailed: false,
       nextTagTick: 0,
       nextBallTick: 0,
+      caughtUntil: 0,
     };
     this.players.set(id, player);
     if (hockeyOn(this)) this.toFaceoff(player);
@@ -223,6 +241,7 @@ export class GameSim {
     const p = this.players.get(id);
     if (!p) return "unknown player";
     if (p.hide) return "not while you are hiding";
+    if (p.caughtUntil) return "the driver has hold of you";
     if (hockeyOn(this)) return "no snowballs during hockey";
     if (p.snow !== SnowState.None) return "already holding or packing a snowball";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
@@ -475,6 +494,7 @@ export class GameSim {
       return null;
     }
     if (p.jailed) return "you are in jail";
+    if (p.caughtUntil) return "the driver has hold of you";
     if (hockeyOn(this)) return "not during a game";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
     const spot = hideSpotNear(this.world, p.state.x, p.state.y, p.state.z);
@@ -661,6 +681,7 @@ export class GameSim {
     else this.stepFight();
 
     for (const p of this.players.values()) this.stepPlayer(p);
+    this.stepDrivers();
 
     for (const v of this.traffic) stepVehicle(v, this.playerPositions(), this.traffic, DT);
 
@@ -678,7 +699,10 @@ export class GameSim {
           if (other) other.state.startled = VEHICLES[other.kind].startledTicks;
           else if (plow) plow.startled = PLOW.startledTicks;
           else this.car.startled = CAR.startledTicks;
+          if (!plow) this.provoke(other ? n + 1 : 0, sb.owner);
         }
+        const driver = hit.kind === "player" && hit.target.startsWith("driver-") ? this.drivers[Number(hit.target.slice(7)) - 1] : undefined;
+        if (driver) this.pelt(driver, sb.owner);
         if (hit.kind === "object" && this.walls.has(hit.target)) this.recordWallHit(hit.x, hit.y, hit.z);
         const score = hit.kind === "player" ? this.scoreHit(sb.owner, hit.target) : undefined;
         this.events.push({
@@ -717,7 +741,7 @@ export class GameSim {
     while (p.budget >= 1 && p.queue.length > 0) {
       last = p.queue.shift()!;
       // Someone hiding stays put until they ask to come out.
-      if (!p.hide) stepPlayer(p.state, last, this.world, DT, area, pace);
+      if (!p.hide) stepPlayer(p.state, p.caughtUntil ? stood(last) : last, this.world, DT, area, pace);
       p.lastSeq = last.seq;
       p.yaw = last.yaw;
       p.budget -= 1;
@@ -732,7 +756,7 @@ export class GameSim {
     if (p.hide) p.anim = Anim.Idle;
     else if (p.state.climbing) p.anim = Anim.Climb;
     else if (!p.state.grounded) p.anim = Anim.Air;
-    else if (last && (last.mx !== 0 || last.mz !== 0)) p.anim = last.sprint ? Anim.Run : Anim.Walk;
+    else if (last && !p.caughtUntil && (last.mx !== 0 || last.mz !== 0)) p.anim = last.sprint ? Anim.Run : Anim.Walk;
     else if (last || p.starve > INPUT.starveGraceTicks) p.anim = Anim.Idle;
 
     if (p.snow === SnowState.Collecting) {
@@ -754,6 +778,160 @@ export class GameSim {
       if (spot === "trashcan" || spot === "bush") continue;
       out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z });
     }
+    // A driver on foot can be hit as well.
+    for (const [i, d] of this.drivers.entries()) if (driverOut(d)) out.push({ id: `driver-${i + 1}`, x: d.state.x, y: d.state.y, z: d.state.z });
     return out;
+  }
+
+  // ------------------------------------------------------------ angry drivers
+
+  /** What the drivers have done since the last call. */
+  takeDriverNews(): DriverNews[] {
+    const out = this.driverNews;
+    this.driverNews = [];
+    return out;
+  }
+
+  /** Drivers stay in their seats while a man hunt or a hockey game is on. */
+  private get driversOn(): boolean {
+    return !huntOn(this) && !hockeyOn(this);
+  }
+
+  private vehicleOf(i: number): { state: CarSimState; halfWidth: number } {
+    const other = i > 0 ? this.vehicles[i - 1]! : undefined;
+    return other ? { state: other.state, halfWidth: VEHICLES[other.kind].halfWidth } : { state: this.car, halfWidth: CAR.halfWidth };
+  }
+
+  /** Someone a driver could go after: here, and not already in a driver's hands. */
+  private fairGame(id: string): SimPlayer | undefined {
+    const p = this.players.get(id);
+    return p && !p.caughtUntil ? p : undefined;
+  }
+
+  /** A snowball from `by` hit driver `i`'s vehicle. */
+  private provoke(i: number, by: string): void {
+    const d = this.drivers[i];
+    if (!d || !this.driversOn || !this.fairGame(by)) return;
+    if (d.mode === DriverMode.Inside) {
+      d.mode = DriverMode.GettingOut;
+      d.target = by;
+      d.until = this.tick + DRIVER.getOutTicks;
+    } else if (d.mode === DriverMode.Returning) {
+      this.chase(i, d, by);
+    }
+  }
+
+  /** A snowball from `by` hit a driver who is out on foot: it slows him, and now it is them he wants. */
+  private pelt(d: Driver, by: string): void {
+    d.slowUntil = this.tick + DRIVER.slowTicks;
+    if (d.mode === DriverMode.Scolding || !this.fairGame(by)) return;
+    if (d.mode === DriverMode.Chasing) {
+      d.target = by;
+      d.until = Math.min(d.until + DRIVER.extendTicks, this.tick + DRIVER.chaseTicks);
+      d.seenTick = this.tick;
+    } else {
+      this.chase(this.drivers.indexOf(d), d, by);
+    }
+  }
+
+  private chase(i: number, d: Driver, target: string): void {
+    d.mode = DriverMode.Chasing;
+    d.target = target;
+    d.until = this.tick + DRIVER.chaseTicks;
+    d.seenTick = this.tick;
+    const p = this.players.get(target);
+    if (p) [d.seenX, d.seenZ] = [p.state.x, p.state.z];
+    d.stall = d.dodge = d.tries = 0;
+    this.driverNews.push({ kind: "out", driver: i, target });
+  }
+
+  private goBack(d: Driver): void {
+    d.mode = DriverMode.Returning;
+    d.until = this.tick + DRIVER.returnTicks;
+    d.stall = d.dodge = d.tries = 0;
+  }
+
+  private stepDrivers(): void {
+    const on = this.driversOn;
+    for (const p of this.players.values()) {
+      if (!p.caughtUntil) continue;
+      if (!on) p.caughtUntil = 0;
+      else if (this.tick >= p.caughtUntil) {
+        // Let go, and sent back to where they came in.
+        const spawn = this.world.spawns[p.slot]!;
+        p.caughtUntil = 0;
+        p.yaw = spawn.yaw;
+        this.put(p, spawn.x, 0, spawn.z);
+      }
+    }
+    for (const [i, d] of this.drivers.entries()) {
+      if (d.mode === DriverMode.Inside) continue;
+      const vehicle = this.vehicleOf(i);
+      if (!on) {
+        d.mode = DriverMode.Inside;
+        d.target = "";
+        continue;
+      }
+      // It waits for him.
+      vehicle.state.startled = Math.max(vehicle.state.startled, 2);
+      const door = doorOf(vehicle.state, vehicle.halfWidth);
+      const target = this.players.get(d.target);
+
+      if (d.mode === DriverMode.GettingOut) {
+        if (vehicle.state.speed > 0.5) d.until = this.tick + DRIVER.getOutTicks;
+        if (this.tick < d.until) continue;
+        if (!this.fairGame(d.target)) {
+          d.mode = DriverMode.Inside;
+          continue;
+        }
+        d.state = { x: door.x, y: 0, z: door.z, vy: 0, grounded: true };
+        d.slowUntil = 0;
+        this.chase(i, d, d.target);
+      } else if (d.mode === DriverMode.Chasing) {
+        if (!target || target.caughtUntil) {
+          this.goBack(d);
+          continue;
+        }
+        const t = target.state;
+        if ((this.tick + i) % DRIVER.sightEvery === 0) {
+          const spot = target.hide ? hideSpots(this.world)[target.hide - 1]!.kind : undefined;
+          // Up a bare tree they can be seen; in anything else they cannot.
+          if ((spot === undefined || spot === "tree") && clearSight(this.world, d.state.x, d.state.z, t.x, t.z)) {
+            d.seenTick = this.tick;
+            d.seenX = t.x;
+            d.seenZ = t.z;
+          }
+        }
+        const lost = this.tick - d.seenTick > DRIVER.lostTicks;
+        if (lost || this.tick >= d.until) {
+          this.driverNews.push({ kind: lost ? "lost" : "quit", driver: i, target: d.target });
+          this.goBack(d);
+          continue;
+        }
+        runToward(d, d.seenX, d.seenZ, DRIVER.speed * (this.tick < d.slowUntil ? DRIVER.slowPace : 1), this.world);
+        if (!target.hide && Math.hypot(t.x - d.state.x, t.z - d.state.z) < DRIVER.reach && Math.abs(t.y - d.state.y) < DRIVER.reachUp) this.grab(i, d, target);
+      } else if (d.mode === DriverMode.Scolding) {
+        if (target) d.yaw = Math.atan2(-(target.state.x - d.state.x), -(target.state.z - d.state.z));
+        if (this.tick >= d.until) this.goBack(d);
+      } else {
+        runToward(d, door.x, door.z, PLAYER.runSpeed * (this.tick < d.slowUntil ? DRIVER.slowPace : 1), this.world);
+        if (this.tick >= d.until || Math.hypot(door.x - d.state.x, door.z - d.state.z) < 0.9) {
+          d.mode = DriverMode.Inside;
+          d.target = "";
+        }
+      }
+    }
+  }
+
+  private grab(i: number, d: Driver, p: SimPlayer): void {
+    p.caughtUntil = this.tick + DRIVER.caughtTicks;
+    p.snow = SnowState.None;
+    if (this.phase === FightPhase.Playing && !this.hunt && !this.hockey) {
+      p.score = Math.max(0, p.score - DRIVER.penalty);
+      if (this.teams) this.teamScores[p.team] = Math.max(0, this.teamScores[p.team]! - DRIVER.penalty);
+    }
+    d.mode = DriverMode.Scolding;
+    d.until = this.tick + DRIVER.scoldTicks;
+    this.driverNews.push({ kind: "caught", driver: i, target: p.id });
   }
 }

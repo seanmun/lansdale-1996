@@ -6,6 +6,7 @@ import {
   PATCH_RATE_MS,
   PROTOCOL_VERSION,
   TICK_RATE,
+  driverOut,
   isValidRoomCode,
   parseInput,
   parseShoot,
@@ -20,7 +21,7 @@ import {
 } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import { GameSim, type SimPlayer } from "../sim/GameSim";
-import { BallState, CarState, GameState, PlayerState, PlowState, SnowballState, WallHitState } from "./schema";
+import { BallState, CarState, DriverState, GameState, PlayerState, PlowState, SnowballState, WallHitState } from "./schema";
 
 /**
  * One shared street. The room owns the authoritative GameSim, feeds it
@@ -65,6 +66,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     this.state.ball = new BallState();
     for (const _ of this.sim.plows) this.state.plows.push(new PlowState());
     for (const _ of this.sim.vehicles) this.state.traffic.push(new CarState());
+    for (const _ of this.sim.drivers) this.state.drivers.push(new DriverState());
     this.syncState();
 
     this.onMessage(Msg.Input, (client, raw: unknown) => {
@@ -192,6 +194,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     }
     for (const n of this.sim.takeNews()) this.broadcast(Msg.HuntNews, n, { afterNextPatch: true });
     for (const n of this.sim.takeHockeyNews()) this.broadcast(Msg.HockeyNews, n, { afterNextPatch: true });
+    for (const n of this.sim.takeDriverNews()) this.broadcast(Msg.DriverNews, n, { afterNextPatch: true });
   }
 
   private copyPlayer(p: SimPlayer, ps: PlayerState): void {
@@ -213,6 +216,7 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
     ps.dazedUntil = p.dazedUntil;
     ps.hide = p.hide;
     ps.jailed = p.jailed;
+    ps.caughtUntil = p.caughtUntil;
   }
 
   private syncState(): void {
@@ -258,6 +262,18 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       vs.yaw = v.state.yaw;
       vs.speed = v.state.speed;
       vs.mode = v.state.mode;
+    }
+
+    for (const [i, d] of sim.drivers.entries()) {
+      const ds = state.drivers[i]!;
+      ds.mode = d.mode;
+      ds.target = d.target;
+      // In his seat he is nowhere: nothing to send.
+      if (!driverOut(d)) continue;
+      ds.x = d.state.x;
+      ds.y = d.state.y;
+      ds.z = d.state.z;
+      ds.yaw = d.yaw;
     }
 
     while (this.syncedWallHits < sim.wallHitCount) {

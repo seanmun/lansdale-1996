@@ -26,6 +26,7 @@ function view(p: SimPlayer): PlayerView {
     dazedUntil: p.dazedUntil,
     hide: p.hide,
     jailed: p.jailed,
+    caughtUntil: p.caughtUntil,
   };
 }
 
@@ -125,6 +126,7 @@ export class SoloRoom {
       this.sim.step();
       this.emit();
       for (const ev of this.sim.events) this.handlers.get(Msg.SnowballImpact)?.({ ...ev });
+      for (const n of this.sim.takeDriverNews()) this.handlers.get(Msg.DriverNews)?.(n);
     }
   }
 
@@ -142,6 +144,7 @@ export class SoloRoom {
       car: { x: sim.car.x, z: sim.car.z, yaw: sim.car.yaw, speed: sim.car.speed, mode: sim.car.mode },
       plows: sim.plows.map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, mode: p.mode, odo: p.odo })),
       traffic: sim.vehicles.map(({ state: v }) => ({ x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, mode: v.mode })),
+      drivers: sim.drivers.map((d) => ({ x: d.state.x, y: d.state.y, z: d.state.z, yaw: d.yaw, mode: d.mode, target: d.target })),
       snowballs,
       wallHits: sim.wallHits,
       phase: sim.phase,

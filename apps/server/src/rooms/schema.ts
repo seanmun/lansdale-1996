@@ -28,6 +28,8 @@ export const PlayerState = schema(
     hide: t.uint16(),
     /** Caught, in a man hunt. */
     jailed: t.boolean(),
+    /** A driver has hold of them until this tick, or 0. */
+    caughtUntil: t.uint32(),
   },
   "PlayerState",
 );
@@ -98,6 +100,20 @@ export const BallState = schema(
 );
 export type BallState = SchemaType<typeof BallState>;
 
+/** A driver. Inside his vehicle (see DriverMode) the rest means nothing. */
+export const DriverState = schema(
+  {
+    x: t.float32(),
+    y: t.float32(),
+    z: t.float32(),
+    yaw: t.float32(),
+    mode: t.uint8(),
+    target: t.string(),
+  },
+  "DriverState",
+);
+export type DriverState = SchemaType<typeof DriverState>;
+
 export const GameState = schema(
   {
     tick: t.uint32(),
@@ -108,6 +124,8 @@ export const GameState = schema(
     plows: t.array(PlowState),
     /** Pickups, Jeeps and snowmobiles, in the order of the shared traffic plan. */
     traffic: t.array(CarState),
+    /** The car's driver, then one for each of `traffic`. */
+    drivers: t.array(DriverState),
     snowballs: t.map(SnowballState),
     /** Oldest first, capped at WINDOWS.maxHits. */
     wallHits: t.array(WallHitState),

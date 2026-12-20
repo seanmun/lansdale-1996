@@ -49,6 +49,9 @@ interface HudState {
   /** What the player is hiding in, and what is close enough to hide in ("" for nothing). */
   hiding: HideKind | "";
   nearSpot: HideKind | "";
+  /** Whole seconds until the driver who caught the player lets go (0 when free), and the vehicle of the one after them ("" for none). */
+  caughtSeconds: number;
+  chasedBy: string;
   /** Bumped when key bindings change so prompts show the new keys. */
   bindingsVersion: number;
   set: (patch: Partial<Omit<HudState, "set">>) => void;
@@ -76,6 +79,8 @@ export const useHud = create<HudState>((set) => ({
   carrying: false,
   hiding: "",
   nearSpot: "",
+  caughtSeconds: 0,
+  chasedBy: "",
   bindingsVersion: 0,
   set: (patch) => set(patch),
 }));

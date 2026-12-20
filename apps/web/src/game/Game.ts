@@ -3,6 +3,8 @@ import {
   wrapAngle,
   Anim,
   DT,
+  DriverMode,
+  driverOut,
   FightPhase,
   Msg,
   Predictor,
@@ -22,6 +24,7 @@ import {
   rinkOf,
   trafficPlan,
   type ActionRejected,
+  type DriverNews,
   type HockeyNews,
   type HuntNews,
   type ImpactEvent,
@@ -64,6 +67,17 @@ export interface PlayerView {
   /** The hiding place they are in, plus one; and whether they are in jail. */
   hide?: number;
   jailed?: boolean;
+  /** A driver has hold of them until this tick, or 0. */
+  caughtUntil?: number;
+}
+export interface DriverView {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** One of DriverMode. */
+  mode: number;
+  target: string;
 }
 export interface SnowballView {
   owner: string;
@@ -92,6 +106,8 @@ export interface StateView {
   plows: Iterable<PlowView>;
   /** The rest of the traffic, in the order of the shared traffic plan. */
   traffic?: Iterable<{ x: number; z: number; yaw: number; speed: number; mode: number }>;
+  /** The car's driver, then one for each of the traffic. */
+  drivers?: Iterable<DriverView>;
   snowballs: Map<string, SnowballView>;
   /** Where snowballs have struck walls, oldest first. */
   wallHits?: Iterable<WallHitView>;
@@ -143,6 +159,8 @@ export class Game {
   readonly plows: { buffer: SnapshotBuffer; odo: number; speed: number; mode: number }[] = [];
   /** Pickups, Jeeps and snowmobiles, in the order of trafficPlan(world). */
   readonly traffic: { buffer: SnapshotBuffer; speed: number; mode: number }[] = [];
+  /** The drivers, in the server's order: the car's, then the traffic's. */
+  readonly drivers: { buffer: SnapshotBuffer; mode: number; target: string }[] = [];
   snowballs: Map<string, SnowballView> = new Map();
   predictor: Predictor | null = null;
   self: PlayerView | null = null;
@@ -209,6 +227,7 @@ export class Game {
     });
     room.onMessage(Msg.HuntNews, (n: HuntNews) => this.onNews(n));
     room.onMessage(Msg.HockeyNews, (n: HockeyNews) => this.onHockeyNews(n));
+    room.onMessage(Msg.DriverNews, (n: DriverNews) => this.onDriverNews(n));
     room.onDrop(() => {
       this.connected = false;
       useHud.getState().set({ status: "reconnecting" });
@@ -224,7 +243,7 @@ export class Game {
     });
 
     this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
-    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hockey: false, carrying: false, hiding: "", nearSpot: "" });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hockey: false, carrying: false, hiding: "", nearSpot: "", caughtSeconds: 0, chasedBy: "" });
     setHuntNight(false);
   }
 
@@ -338,7 +357,8 @@ export class Game {
           mz = 1;
         }
         this.room.send(Msg.Input, p.step({ mx, mz, jump: axes.jump, sprint: axes.sprint, yaw: this.facing }));
-        if (p.state.climbing) this.selfAnim = Anim.Climb;
+        if (p.frozen) this.selfAnim = Anim.Idle;
+        else if (p.state.climbing) this.selfAnim = Anim.Climb;
         else if (!p.state.grounded) this.selfAnim = Anim.Air;
         else if (moving) this.selfAnim = axes.sprint ? Anim.Run : Anim.Walk;
         else this.selfAnim = Anim.Idle;
@@ -450,6 +470,7 @@ export class Game {
         this.predictor.area = playArea(this.world, this.huntState, { team: view.team ?? 0, jailed: view.jailed ?? false });
         this.predictor.pace = playPace(this.huntState, { team: view.team ?? 0 }, this.ballCarrier === id);
         this.predictor.held = (view.hide ?? 0) > 0;
+        this.predictor.frozen = (view.caughtUntil ?? 0) > 0;
         if (this.self) {
           this.predictor.reconcile(view, view.seq);
         }
@@ -533,6 +554,23 @@ export class Game {
       other.mode = v.mode;
     }
     this.traffic.length = n;
+    n = 0;
+    let chasedBy = "";
+    for (const d of state.drivers ?? []) {
+      const driver = (this.drivers[n] ??= { buffer: new SnapshotBuffer(), mode: 0, target: "" });
+      // Fresh out of the door: nothing to blend from.
+      if (driverOut(d) && !driverOut(driver)) driver.buffer = new SnapshotBuffer();
+      if (driverOut(d)) driver.buffer.push(now, d.x, d.y, d.z, d.yaw);
+      driver.mode = d.mode;
+      driver.target = d.target;
+      if (d.mode === DriverMode.Chasing && d.target === this.selfId) chasedBy = this.vehicleName(n);
+      n++;
+    }
+    this.drivers.length = n;
+    const caughtUntil = this.self?.caughtUntil ?? 0;
+    const caughtSeconds = caughtUntil ? Math.max(1, Math.ceil((caughtUntil - state.tick) / TICK_RATE)) : 0;
+    const hud = useHud.getState();
+    if (hud.caughtSeconds !== caughtSeconds || hud.chasedBy !== chasedBy) hud.set({ caughtSeconds, chasedBy });
 
     if (state.wallHits) {
       let n = 0;
@@ -558,6 +596,26 @@ export class Game {
     }
     for (const id of this.knownSnowballs) {
       if (!state.snowballs.has(id)) this.knownSnowballs.delete(id);
+    }
+  }
+
+  /** What driver `i` drives: "car", "pickup", "Jeep" or "snowmobile". */
+  private vehicleName(i: number): string {
+    const kind = i > 0 ? trafficPlan(this.world)[i - 1]?.kind : undefined;
+    return kind === "jeep" ? "Jeep" : (kind ?? "car");
+  }
+
+  private onDriverNews(n: DriverNews): void {
+    const mine = n.target === this.selfId;
+    const who = `The ${this.vehicleName(n.driver)} driver`;
+    if (n.kind === "out") {
+      this.toast(mine ? `${who} is coming after you. Run!` : `${who} is after ${this.nameOf(n.target)}!`);
+      sfx.honk(mine ? 0 : 25);
+    } else if (n.kind === "caught") {
+      this.toast(mine ? `${who} caught you!` : `${who} caught ${this.nameOf(n.target)}.`);
+      if (mine) sfx.impact(0);
+    } else if (mine) {
+      this.toast(n.kind === "lost" ? "You lost him. He's going back." : "He's had enough. He's going back.");
     }
   }
 
@@ -605,7 +663,9 @@ export class Game {
       const fighting = this.phase === FightPhase.Playing && !this.huntState.hunt && !this.huntState.hockey;
       const friendly = useHud.getState().fightTeams && this.teamOf(ev.by) === this.teamOf(ev.target);
       const points = ev.score === undefined ? (fighting ? (friendly ? " Same team: no point." : " No point: too soon.") : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
-      if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
+      if (ev.target.startsWith("driver-")) {
+        if (ev.by === this.selfId) this.toast("Right in the driver's face! That slowed him down. Now he wants you.");
+      } else if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
       else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!${points}`);
     } else if (ev.kind === "car" && ev.by === this.selfId) {
       const n = Number(ev.target.slice(ev.target.indexOf("-") + 1)) - 1;
