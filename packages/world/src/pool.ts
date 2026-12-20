@@ -21,7 +21,7 @@ export const POOL = {
  * past the diving well; in the story it was carried to the pool by four kids and thrown in the deep end.
  */
 export const poolPig: PigGround = {
-  home: { x: -10.3, z: 677.6 },
+  home: { x: -10.3, z: 668.6 },
   ice: [POOL.shallow, POOL.middle, POOL.deep],
   frozen: [POOL.kiddie],
 };

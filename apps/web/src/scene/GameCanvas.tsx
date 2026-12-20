@@ -57,6 +57,16 @@ function clearDistance(
   return Math.max(0.6, best - 0.1);
 }
 
+/** The opening shot holds on the kid and their house for this long, then takes this long to come round behind them. */
+const INTRO_HOLD = 1.6;
+const INTRO_SPIN = 1.8;
+
+/** No opening shot for a game started at a chosen spot (?at=), or when asked (?nointro), or for anyone who has motion turned down. */
+function skipIntro(): boolean {
+  const params = new URLSearchParams(location.search);
+  return params.has("at") || params.has("nointro") || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
 /** Steps the game once per frame and places the third-person camera behind the player. */
 function Driver({ game }: { game: Game }) {
   const gl = useThree((s) => s.gl);
@@ -69,12 +79,28 @@ function Driver({ game }: { game: Game }) {
   }, [game, gl, camera]);
 
   const dist = useRef(game.input.distance);
+  // The opening shot: the kid from the front with their own house behind them, then round to the street.
+  const intro = useRef<{ t: number; yaw: number; x: number; z: number; hurry: boolean } | "off" | null>(skipIntro() ? "off" : null);
 
   useFrame((_, dt) => {
     game.frame(Math.min(dt, 0.25));
     const { pitch } = game.input;
+    let turned = 0;
+    if (intro.current === null && (game.modelReady || game.modelFailed) && game.self) intro.current = { t: 0, yaw: game.input.yaw, x: game.selfPos.x, z: game.selfPos.z, hurry: false };
+    const shot = intro.current;
+    if (shot && shot !== "off") {
+      // Anyone who is already running or looking about gets their camera back at once.
+      if (!shot.hurry && (Math.abs(game.input.yaw - shot.yaw) > 0.02 || Math.hypot(game.selfPos.x - shot.x, game.selfPos.z - shot.z) > 0.15)) {
+        shot.hurry = true;
+        shot.t = Math.max(shot.t, INTRO_HOLD);
+      }
+      shot.t += dt * (shot.hurry ? 4 : 1);
+      const k = Math.min(1, Math.max(0, (shot.t - INTRO_HOLD) / INTRO_SPIN));
+      turned = Math.PI * (1 - k * k * (3 - 2 * k));
+      if (k >= 1) intro.current = "off";
+    }
     // Looking back: the same camera from the other side. Running and throwing still go the way they did.
-    const yaw = game.input.yaw + (game.input.lookingBack ? Math.PI : 0);
+    const yaw = game.input.yaw + (game.input.lookingBack ? Math.PI : 0) + turned;
     const cp = Math.cos(pitch);
     // Unit vector from the player toward the camera.
     const bx = Math.sin(yaw) * cp;
