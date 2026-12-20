@@ -8,6 +8,27 @@ import { ANIMATIONS_URL, characterUrl, useModel } from "./gltf";
 
 /** Oversized-head look from the brief, applied to the head bone at runtime. */
 const HEAD_SCALE = 1.35;
+/**
+ * The characters were made at different times and came out with different proportions. This brings
+ * them toward one another without making them the same kid: `head` is a factor on the head's size
+ * (measured across the head against the height: Sean's and Anthony's were built a good deal bigger
+ * than the rest, Jason's smaller), and `arms` lengthens the upper arm and forearm of the ones whose
+ * reach fell well short of their height. Looks only.
+ */
+const CHARACTER_FIT: Record<string, { head?: number; arms?: number }> = {
+  sean: { head: 0.88 },
+  anthony: { head: 0.9 },
+  matt: { head: 0.96 },
+  lisa: { head: 0.97, arms: 1.14 },
+  kevin: { head: 1.04 },
+  tommy: { head: 1.04 },
+  patrick: { head: 1.04, arms: 1.1 },
+  gerry: { head: 1.05, arms: 1.14 },
+  sam: { head: 1.05, arms: 1.2 },
+  jason: { head: 1.1 },
+};
+/** Matte cloth and skin, the same for every character. */
+const SURFACE_ROUGHNESS = 0.9;
 const FPS = 30;
 
 type ActionName = "idle" | "walk" | "run" | "air" | "climb" | "collect" | "throw" | "hit" | "wave";
@@ -151,12 +172,23 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
     const box = new THREE.Box3().setFromObject(scene);
     const height = Math.max(0.01, box.max.y - box.min.y);
     let hand: THREE.Object3D | null = null;
+    const fit = CHARACTER_FIT[character] ?? {};
     scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow = true;
         o.frustumCulled = false; // skinned bounds do not follow the animation
+        // One surface for everybody: the older files came shiny, with maps the newer ones never had.
+        const mat = o.material as THREE.MeshStandardMaterial;
+        if (mat.isMeshStandardMaterial && (mat.metalness !== 0 || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.roughness !== SURFACE_ROUGHNESS)) {
+          mat.metalness = 0;
+          mat.roughness = SURFACE_ROUGHNESS;
+          mat.normalMap = mat.roughnessMap = mat.metalnessMap = null;
+          mat.needsUpdate = true;
+        }
       }
-      if (/Head$/.test(o.name)) o.scale.setScalar(tall ? 1.1 : HEAD_SCALE);
+      if (/Head$/.test(o.name)) o.scale.setScalar((tall ? 1.1 : HEAD_SCALE) * (fit.head ?? 1));
+      // A longer bone, not a scaled one: the elbow and wrist move out and the sleeve stretches between.
+      if (fit.arms && /(Left|Right)(ForeArm|Hand)$/.test(o.name)) o.position.multiplyScalar(fit.arms);
       if (/RightHand$/.test(o.name)) hand = o;
     });
     const ball = new THREE.Mesh(
