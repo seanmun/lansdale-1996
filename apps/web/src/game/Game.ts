@@ -47,7 +47,7 @@ import { sfx } from "./audio";
 import { InputController } from "./input";
 import { SnapshotBuffer, type Pose } from "./interp";
 import { setHuntNight } from "./sun";
-import { useHud, type RosterEntry } from "./store";
+import { learn, useHud, type RosterEntry } from "./store";
 
 /** Client-side views of the replicated state (see apps/server/src/rooms/schema.ts). */
 export interface PlayerView {
@@ -460,6 +460,11 @@ export class Game {
       // came and went between two frames never started one: that is the weakest throw.
       this.room.send(Msg.ThrowSnowball, { yaw: input.yaw, pitch: input.throwPitch(), power: this.aiming ? this.throwPower : 0 } satisfies ThrowMessage);
       this.throwAt.set(this.selfId, performance.now());
+      // Packed one and thrown it: they know how now.
+      if (!hud.knowsSnow) {
+        hud.set({ knowsSnow: true });
+        learn("snow");
+      }
     }
     const aiming = holding && input.aiming;
     const now = performance.now();

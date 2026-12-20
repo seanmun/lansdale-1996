@@ -952,25 +952,57 @@ kbd {
   position: relative;
 }
 
-/* The opening title card: camcorder lettering over the first shot. */
-.title-card {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  pointer-events: none;
+/* The loading screen is the viewfinder of a camcorder: the lettering it lays over the picture. */
+.loading {
   color: #f4f2ea;
   font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   text-shadow: 1.5px 0 0 rgba(255, 60, 60, 0.55), -1.5px 0 0 rgba(60, 200, 255, 0.55), 0 0 6px rgba(0, 0, 0, 0.6);
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.38) 100%);
-  animation: title-card 5.5s ease-in-out forwards;
+  background:
+    repeating-linear-gradient(rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, #27303f 0%, #10141c 70%, #07090d 100%);
 }
-.title-card > span {
+.loading h1 {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  margin: 0 0 10px;
+  font-size: clamp(20px, 4.6vw, 46px);
+  letter-spacing: 0.12em;
+}
+.loading h1 span {
+  color: inherit;
+  font-size: 0.72em;
+}
+.loading .loading-bar {
+  height: 6px;
+  border-radius: 0;
+  background: rgba(244, 242, 234, 0.22);
+}
+.loading .loading-bar > div {
+  background: #f4f2ea;
+}
+.loading .loading-text {
+  font-size: 14px;
+}
+.loading .loading-note {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+.loading .flake {
+  opacity: 0.35;
+}
+.loading > .tc-rec,
+.loading > .tc-mode,
+.loading > .tc-date,
+.loading > .tc-count {
   position: absolute;
   font-size: clamp(14px, 2.4vw, 22px);
   line-height: 1.35;
+  text-align: left;
 }
 .tc-rec {
   top: 7%;
@@ -994,32 +1026,9 @@ kbd {
   bottom: 9%;
   left: 6%;
 }
-.tc-title {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5em;
-  padding: 0 6%;
-  text-align: center;
-  font-size: clamp(20px, 4.6vw, 46px);
-}
-.tc-title em {
-  font-style: normal;
-  font-size: 0.72em;
-  opacity: 0;
-  animation: tc-second 5.5s ease-in-out forwards;
-}
-@keyframes title-card {
-  0% { opacity: 0; }
-  10%, 80% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes tc-second {
-  0%, 24% { opacity: 0; }
-  34%, 100% { opacity: 1; }
+.tc-count {
+  bottom: 9%;
+  right: 6%;
 }
 @keyframes tc-blink {
   0%, 60% { opacity: 1; }
@@ -1027,4 +1036,8 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   .tc-rec i { animation: none; }
+}
+/* Nothing to say: no empty pill at the bottom of the screen. */
+.prompt:empty {
+  display: none;
 }

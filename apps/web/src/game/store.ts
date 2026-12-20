@@ -54,9 +54,32 @@ interface HudState {
   /** The ceramic pig: within reach, a hand on it but waiting for help, or carrying it. */
   pig: "" | "near" | "wait" | "carry";
   chasedBy: string;
+  /** They have packed a snowball and thrown it: no need to tell them how again, on this device. */
+  knowsSnow: boolean;
   /** Bumped when key bindings change so prompts show the new keys. */
   bindingsVersion: number;
   set: (patch: Partial<Omit<HudState, "set">>) => void;
+}
+
+const TIPS_KEY = "lansdale.tips.v1";
+
+/** Whether a tip has already done its job on this device. */
+function learned(tip: string): boolean {
+  try {
+    return (JSON.parse(localStorage.getItem(TIPS_KEY) ?? "{}") as Record<string, unknown>)[tip] === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Remember that a tip is no longer needed. */
+export function learn(tip: string): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TIPS_KEY) ?? "{}") as Record<string, unknown>;
+    localStorage.setItem(TIPS_KEY, JSON.stringify({ ...saved, [tip]: true }));
+  } catch {
+    // Storage unavailable: the tip stays away for this visit only.
+  }
 }
 
 export const useHud = create<HudState>((set) => ({
@@ -84,6 +107,7 @@ export const useHud = create<HudState>((set) => ({
   caughtSeconds: 0,
   pig: "",
   chasedBy: "",
+  knowsSnow: learned("snow"),
   bindingsVersion: 0,
   set: (patch) => set(patch),
 }));

@@ -151,12 +151,15 @@ function Prompt({ game }: { game: Game }) {
   const caught = useHud((s) => s.caughtSeconds);
   const chasedBy = useHud((s) => s.chasedBy);
   const pig = useHud((s) => s.pig);
+  const knowsSnow = useHud((s) => s.knowsSnow);
   if (caught) return <>The driver tackled you. You&rsquo;re out for {caught} more {caught === 1 ? "second" : "seconds"}, then it&rsquo;s back to the bank.</>;
   if (chasedBy) return <>The {chasedBy} driver is after you. Run, hide or get over a fence!</>;
   if (jailed) return <>You&rsquo;re in jail. If a teammate gets into the yard and touches you, everyone gets out.</>;
   if (hockey) return <HockeyPrompt game={game} />;
   if (pig) return <PigPrompt game={game} />;
-  return hide ? <HidePrompt game={game} /> : <SnowPrompt game={game} />;
+  if (hide) return <HidePrompt game={game} />;
+  // How to pack and throw is only worth saying until they have done it.
+  return knowsSnow ? null : <SnowPrompt game={game} />;
 }
 
 function SnowPrompt({ game }: { game: Game }) {

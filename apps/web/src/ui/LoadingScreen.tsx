@@ -16,6 +16,17 @@ const FLAKES = Array.from({ length: 28 }, (_, i) => ({
   delay: -((i * 11) % 13),
 }));
 
+/** The time on the tape: whatever the clock says now, on a Saturday in the January of the blizzard of '96. */
+function stamp(): string {
+  const now = new Date();
+  const h = now.getHours();
+  return `${h < 12 ? "AM" : "PM"} ${h % 12 === 0 ? 12 : h % 12}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+/**
+ * Drawn as the viewfinder of a camcorder: REC, the tape speed, the date stamp and a running counter
+ * round the title.
+ */
 /** Covers everything from the click on "Play" until the first finished picture of the game. */
 export function LoadingScreen({ step, character }: { step: LoadingStep; character: string }) {
   const model = useLoading((s) => s.files[characterUrl(character)] ?? 0);
@@ -41,8 +52,14 @@ export function LoadingScreen({ step, character }: { step: LoadingStep; characte
       {FLAKES.map((f, i) => (
         <i key={i} className="flake" style={{ left: f.left, width: f.size, height: f.size, animationDuration: `${f.seconds}s`, animationDelay: `${f.delay}s` }} />
       ))}
+      <span className="tc-rec">
+        <i />
+        REC
+      </span>
+      <span className="tc-mode">SP</span>
       <h1>
-        LANSDALE <span>&rsquo;96</span>
+        Lansdale, Pennsylvania.
+        <span>Winter, 1996.</span>
       </h1>
       <div className="loading-bar">
         <div style={{ transform: `scaleX(${part})` }} />
@@ -51,6 +68,12 @@ export function LoadingScreen({ step, character }: { step: LoadingStep; characte
       <p className="loading-note">
         {waking ? `It naps when nobody is playing. This can take up to a minute (${seconds}s so far).` : " "}
       </p>
+      <span className="tc-date">
+        {stamp()}
+        <br />
+        JAN. 13 1996
+      </span>
+      <span className="tc-count">{`0:${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`}</span>
     </div>
   );
 }
