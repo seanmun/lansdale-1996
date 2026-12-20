@@ -7,13 +7,14 @@ import { Avatar } from "./Avatar";
 import { Car } from "./Car";
 import { Plows } from "./Plows";
 import { Traffic } from "./Traffic";
-import { AimArc, Bursts, Shards, Snowballs, Snowfall } from "./Effects";
+import { AimArc, Bursts, NearFlakes, Shards, Snowballs, Snowfall } from "./Effects";
 import { DeliSign } from "./DeliSign";
 import { Drivers } from "./Drivers";
 import { Jail } from "./Jail";
 import { Pig } from "./Pig";
 import { Rink, RinkSnow } from "./Rink";
 import { Lamps } from "./Lamps";
+import { Look, lookLevel } from "./Look";
 import { DayNight } from "./Sky";
 import { World } from "./World";
 
@@ -121,6 +122,7 @@ function Shown({ game, onShown }: { game: Game; onShown: () => void }) {
 }
 
 export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void }) {
+  const look = lookLevel();
   return (
     <Canvas shadows flat dpr={[1, 1.75]} camera={{ fov: 62, near: 0.1, far: 320 }}>
       <DayNight game={game} />
@@ -143,6 +145,8 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Shards game={game} />
       <AimArc game={game} />
       <Snowfall />
+      {look !== "plain" && <NearFlakes />}
+      {look !== "plain" && <Look level={look} />}
       <Shown game={game} onShown={onShown} />
     </Canvas>
   );

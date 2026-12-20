@@ -193,6 +193,66 @@ export function AimArc({ game }: { game: Game }) {
   return <primitive object={points} />;
 }
 
+/** A soft, blurred disc: a flake too close to the lens to be in focus. */
+function blurTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, "rgba(255,255,255,0.55)");
+  g.addColorStop(0.45, "rgba(255,255,255,0.3)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+const NEAR_FLAKES = 26;
+const NEAR_AREA = 9;
+const NEAR_HEIGHT = 7;
+
+/** The odd big flake drifting past right in front of the camera, out of focus. */
+export function NearFlakes() {
+  const points = useMemo(() => {
+    const data = new Float32Array(NEAR_FLAKES * 3);
+    for (let i = 0; i < NEAR_FLAKES; i++) {
+      data[i * 3] = (Math.random() - 0.5) * NEAR_AREA;
+      data[i * 3 + 1] = Math.random() * NEAR_HEIGHT;
+      data[i * 3 + 2] = (Math.random() - 0.5) * NEAR_AREA;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(data, 3));
+    const material = new THREE.PointsMaterial({ color: "#ffffff", size: 0.34, map: blurTexture(), transparent: true, opacity: 0.75, depthWrite: false, fog: false });
+    const obj = new THREE.Points(geometry, material);
+    obj.frustumCulled = false;
+    return obj;
+  }, []);
+
+  useFrame(({ camera }, dt) => {
+    const pos = points.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const a = pos.array as Float32Array;
+    const half = NEAR_AREA / 2;
+    const base = camera.position.y - NEAR_HEIGHT / 2;
+    for (let i = 0; i < NEAR_FLAKES; i++) {
+      const o = i * 3;
+      a[o + 1]! -= (0.9 + (i % 5) * 0.18) * dt;
+      a[o]! += (0.35 + Math.sin(a[o + 1]! * 1.3 + i) * 0.25) * dt;
+      if (a[o + 1]! < base) a[o + 1]! += NEAR_HEIGHT;
+      else if (a[o + 1]! > base + NEAR_HEIGHT) a[o + 1]! -= NEAR_HEIGHT;
+      const dx = a[o]! - camera.position.x;
+      const dz = a[o + 2]! - camera.position.z;
+      if (dx > half) a[o]! -= NEAR_AREA;
+      else if (dx < -half) a[o]! += NEAR_AREA;
+      if (dz > half) a[o + 2]! -= NEAR_AREA;
+      else if (dz < -half) a[o + 2]! += NEAR_AREA;
+    }
+    pos.needsUpdate = true;
+  });
+
+  return <primitive object={points} />;
+}
+
 const FLAKES = 1400;
 const AREA = 70;
 const HEIGHT = 26;

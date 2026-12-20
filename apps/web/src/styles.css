@@ -951,3 +951,80 @@ kbd {
 .loading > :not(.flake) {
   position: relative;
 }
+
+/* The opening title card: camcorder lettering over the first shot. */
+.title-card {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  color: #f4f2ea;
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-shadow: 1.5px 0 0 rgba(255, 60, 60, 0.55), -1.5px 0 0 rgba(60, 200, 255, 0.55), 0 0 6px rgba(0, 0, 0, 0.6);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.38) 100%);
+  animation: title-card 5.5s ease-in-out forwards;
+}
+.title-card > span {
+  position: absolute;
+  font-size: clamp(14px, 2.4vw, 22px);
+  line-height: 1.35;
+}
+.tc-rec {
+  top: 7%;
+  left: 6%;
+}
+.tc-rec i {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: #e2342b;
+  box-shadow: 0 0 8px #e2342b;
+  animation: tc-blink 1s steps(1) infinite;
+}
+.tc-mode {
+  top: 7%;
+  right: 6%;
+}
+.tc-date {
+  bottom: 9%;
+  left: 6%;
+}
+.tc-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0 6%;
+  text-align: center;
+  font-size: clamp(20px, 4.6vw, 46px);
+}
+.tc-title em {
+  font-style: normal;
+  font-size: 0.72em;
+  opacity: 0;
+  animation: tc-second 5.5s ease-in-out forwards;
+}
+@keyframes title-card {
+  0% { opacity: 0; }
+  10%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes tc-second {
+  0%, 24% { opacity: 0; }
+  34%, 100% { opacity: 1; }
+}
+@keyframes tc-blink {
+  0%, 60% { opacity: 1; }
+  61%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-rec i { animation: none; }
+}

@@ -8,6 +8,7 @@ import { SoloRoom } from "./net/solo";
 import { GameCanvas } from "./scene/GameCanvas";
 import { Hud } from "./ui/Hud";
 import { LoadingScreen, type LoadingStep } from "./ui/LoadingScreen";
+import { TitleCard } from "./ui/TitleCard";
 import { Lobby } from "./ui/Lobby";
 
 declare global {
@@ -29,7 +30,12 @@ export function App() {
   const [game, setGame] = useState<Game | null>(null);
   /** What the loading screen is waiting on, or null when there is nothing to wait for. */
   const [loading, setLoading] = useState<{ step: LoadingStep; character: string } | null>(null);
-  const shown = useCallback(() => setLoading(null), []);
+  /** The opening title card goes up over the first finished picture of each game. */
+  const [titled, setTitled] = useState<Game | null>(null);
+  const shown = useCallback(() => {
+    setLoading(null);
+    setTitled(current.current);
+  }, []);
   const [error, setError] = useState("");
   const current = useRef<Game | null>(null);
   const initialCode = useRef(new URLSearchParams(location.search).get("room"));
@@ -124,6 +130,7 @@ export function App() {
     <div className="game">
       <GameCanvas game={game} onShown={shown} />
       <Hud game={game} onLeave={() => leave()} />
+      {titled === game && <TitleCard key={game.room.roomId} />}
       {cover}
     </div>
   );

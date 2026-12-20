@@ -25,15 +25,16 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const SKY_DAY = new THREE.Color("#cdd8e4");
+const SKY_DAY = new THREE.Color("#d3dae3");
 const SKY_DUSK = new THREE.Color("#d79c86");
 const SKY_NIGHT = new THREE.Color("#0c1428");
-const HEMI_DAY = new THREE.Color("#f4f8fd");
+const HEMI_DAY = new THREE.Color("#e4ecfa");
 const HEMI_NIGHT = new THREE.Color("#7f95cf");
-const GROUND_DAY = new THREE.Color("#a9b4c4");
+const GROUND_DAY = new THREE.Color("#93a5cb");
 const GROUND_NIGHT = new THREE.Color("#1d2740");
 const SUN_LOW = new THREE.Color("#ffab73");
-const SUN_HIGH = new THREE.Color("#ffffff");
+// Pale winter sun: a little warm, so the shadows the sky fills in read as blue.
+const SUN_HIGH = new THREE.Color("#fff0d8");
 const MOON = new THREE.Color("#a9bcff");
 
 /** Sky colour, fog, sun and moon, driven by the real position of the sun over Lansdale. */
@@ -44,7 +45,7 @@ export function DayNight({ game }: { game: Game }) {
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const sun = useRef<THREE.DirectionalLight>(null!);
   const sky = useMemo(() => SKY_DAY.clone(), []);
-  const fog = useMemo(() => new THREE.Fog(SKY_DAY.clone(), 45, 170), []);
+  const fog = useMemo(() => new THREE.Fog(SKY_DAY.clone(), 22, 150), []);
   const nextUpdate = useRef(0);
 
   useEffect(() => {
@@ -88,7 +89,7 @@ export function DayNight({ game }: { game: Game }) {
       const z = -(s.east * Math.sin(bearing) + s.north * Math.cos(bearing));
       offset.set(x, Math.max(0.08, s.up), z).normalize().multiplyScalar(70);
       light.color.copy(SUN_LOW).lerp(SUN_HIGH, smooth(0, 22, el));
-      light.intensity = 1.5 * smooth(-2, 9, el);
+      light.intensity = 1.75 * smooth(-2, 9, el);
     } else {
       // Moonlight keeps the snow readable at night.
       offset.set(-25, 55, 30);
