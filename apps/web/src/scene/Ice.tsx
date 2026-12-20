@@ -5,7 +5,7 @@ import type { Game } from "../game/Game";
 /** Metres of pool one copy of the texture covers. */
 const TILE = 14;
 /** The ice over deeper water is darker: the 3 ft end, the 5 ft end, the diving well. */
-const TINTS = ["#f4fbfd", "#dcedf5", "#bcd8e8"];
+const TINTS = ["#f4fbfd", "#dcedf5", "#bcd8e8", "#f8fdff"];
 
 /** Seeded, so the cracks are where they were last time. */
 function rng(seed: number): () => number {
@@ -122,9 +122,10 @@ function iceTexture(): THREE.CanvasTexture {
 
 /** The frozen pool: hard, shiny ice laid over each part of it, with a pale rim of snow where it meets the deck. */
 export function Ice({ game }: { game: Game }) {
-  const parts = game.world.pig?.ice;
+  const pig = game.world.pig;
   const made = useMemo(() => {
-    if (!parts) return null;
+    if (!pig) return null;
+    const parts = [...pig.ice, ...(pig.frozen ?? [])];
     const map = iceTexture();
     const meshes = parts.map((r, i) => {
       const w = r.maxX - r.minX;
@@ -138,7 +139,7 @@ export function Ice({ game }: { game: Game }) {
       return { geometry, material, x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2 };
     });
     return { map, meshes };
-  }, [parts]);
+  }, [pig]);
   useEffect(
     () => () => {
       made?.map.dispose();

@@ -85,6 +85,8 @@ export interface HockeyGround {
 export interface PigGround {
   home: { x: number; z: number };
   ice: Rect[];
+  /** Ice too shallow for the pig to go through. It is drawn like the rest and nothing more. */
+  frozen?: Rect[];
 }
 
 export interface WorldManifest {

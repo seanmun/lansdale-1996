@@ -4,7 +4,8 @@
   "b0269",
   "b0271",
   "b0273",
-  "b0276"
+  "b0276",
+  "b0558"
  ],
  "removeNote": "19 to 27 E 5th St: the row was not there in 1996. The lot was the field where we played football.",
  "backyards": [
@@ -166,6 +167,26 @@
    ],
    "color": "#c4c8cc",
    "note": "pool deck round the diving well"
+  },
+  {
+   "rect": [
+    702,
+    716.8,
+    -158.5,
+    -118
+   ],
+   "color": "#c4c8cc",
+   "note": "pool deck round the snack stand and the kiddie pool"
+  },
+  {
+   "rect": [
+    706.5,
+    715.5,
+    -131.6,
+    -120.4
+   ],
+   "color": "#eef6f9",
+   "note": "pool ice: the kiddie pool, a foot deep, where #558 was drawn"
   },
   {
    "rect": [
@@ -1169,34 +1190,6 @@
     700.5,
     700.62,
     -203,
-    -157
-   ],
-   "height": 2.1,
-   "kind": "fence",
-   "color": "#8f969e",
-   "base": 0,
-   "variant": "chainlink"
-  },
-  {
-   "id": "pool-fence-w-2",
-   "footprint": [
-    700.5,
-    716.8,
-    -157,
-    -156.88
-   ],
-   "height": 2.1,
-   "kind": "fence",
-   "color": "#8f969e",
-   "base": 0,
-   "variant": "chainlink"
-  },
-  {
-   "id": "pool-fence-w-3",
-   "footprint": [
-    716.68,
-    716.8,
-    -157,
     -101.5
    ],
    "height": 2.1,
@@ -1208,7 +1201,7 @@
   {
    "id": "pool-fence-s-1",
    "footprint": [
-    716.68,
+    700.5,
     718.25,
     -101.6,
     -101.48

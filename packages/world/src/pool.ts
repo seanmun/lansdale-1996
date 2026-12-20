@@ -12,6 +12,8 @@ export const POOL = {
   shallow: { minX: -82.6, maxX: -61.6, minZ: 693.5, maxZ: 716.5 },
   middle: { minX: -61.6, maxX: -32.6, minZ: 693.5, maxZ: 716.5 },
   deep: { minX: -47.6, maxX: -32.6, minZ: 680, maxZ: 693.5 },
+  /** The kiddie pool, a foot deep, on its own beside the bathhouse on the left. */
+  kiddie: { minX: -91.2, maxX: -80, minZ: 682, maxZ: 691 },
 } as const satisfies Record<string, Rect>;
 
 /**
@@ -21,4 +23,5 @@ export const POOL = {
 export const poolPig: PigGround = {
   home: { x: -10.3, z: 677.6 },
   ice: [POOL.shallow, POOL.middle, POOL.deep],
+  frozen: [POOL.kiddie],
 };

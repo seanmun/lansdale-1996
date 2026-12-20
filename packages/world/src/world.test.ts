@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAR, CHARACTERS, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { HOME_OF, POOL, POOL_HOUSE, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
+import { HOME_OF, POOL, POOL_GARAGE, POOL_HOUSE, SNACK_STAND, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -209,6 +209,35 @@ describe("the pool house at 560 E 4th St", () => {
     expect(zs[0]![1]!).toBeGreaterThan(house.z - house.hz - 0.1);
     const right = parts.find((b) => b.id.endsWith("-right"))!;
     expect(zs[1]![0]!).toBeLessThan(right.z + right.hz + 0.1);
+  });
+});
+
+describe("the pool grounds", () => {
+  const fences = lansdale.boxes.filter((b) => b.id.startsWith("pool-fence"));
+  const inside = { minX: Math.min(...fences.map((f) => f.x - f.hx)), maxX: Math.max(...fences.map((f) => f.x + f.hx)), minZ: Math.min(...fences.map((f) => f.z - f.hz)), maxZ: Math.max(...fences.map((f) => f.z + f.hz)) };
+
+  it("has the snack stand inside the fence, facing the water", () => {
+    const stand = lansdale.boxes.find((b) => b.id === SNACK_STAND.outline)!;
+    expect(stand.address).toBe(SNACK_STAND.name);
+    expect(stand.kind).toBe("building");
+    expect(inRect(inside, stand.x, stand.z)).toBe(true);
+    expect(lansdale.boxes.some((b) => b.id.startsWith(`${SNACK_STAND.outline}-`) && /porch|yard|step/.test(b.id))).toBe(false);
+  });
+
+  it("has a kiddie pool of shallow ice where a house was drawn, and the pig will not go through it", () => {
+    expect(lansdale.boxes.some((b) => b.id === "b0558" || b.id.startsWith("b0558-"))).toBe(false);
+    expect(inRect(inside, POOL.kiddie.minX, POOL.kiddie.minZ) && inRect(inside, POOL.kiddie.maxX, POOL.kiddie.maxZ)).toBe(true);
+    expect(lansdale.pig!.frozen).toContain(POOL.kiddie);
+    expect(lansdale.pig!.ice).not.toContain(POOL.kiddie);
+    // Nothing stands in it.
+    expect(lansdale.boxes.some((b) => Math.abs(b.x - (POOL.kiddie.minX + POOL.kiddie.maxX) / 2) < b.hx + 5 && Math.abs(b.z - (POOL.kiddie.minZ + POOL.kiddie.maxZ) / 2) < b.hz + 4)).toBe(false);
+  });
+
+  it("has the equipment garage in place of the house behind the diving well", () => {
+    const garage = lansdale.boxes.find((b) => b.id === POOL_GARAGE.outline)!;
+    expect(garage.address).toBe(POOL_GARAGE.name);
+    expect(garage.y + garage.hy).toBeLessThan(5);
+    expect(lansdale.boxes.some((b) => b.id.startsWith(`${POOL_GARAGE.outline}-`))).toBe(false);
   });
 });
 
