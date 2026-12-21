@@ -1,10 +1,13 @@
+import { faceController } from "./seanFace";
+import { winterGear } from "./winterGear";
+import { enhancedSean, finishSean, seanMotion } from "./sean";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { Anim, CHARACTER_SIZE, PLAYER, SNOW, SnowState } from "@lansdale/shared";
 import type { AvatarState } from "./Avatar";
-import { ANIMATIONS_URL, characterUrl, useModel } from "./gltf";
+import { ANIMATIONS_URL, characterUrl, useModel, usesCast96 } from "./gltf";
 
 /** Oversized-head look from the brief, applied to the head bone at runtime. */
 const HEAD_SCALE = 1.35;
@@ -54,13 +57,14 @@ type Clips = Partial<Record<ActionName, { clip: THREE.AnimationClip; timeScale: 
  * `madeAt` above the ground; this character's (`root`) stand at `hips`, so the hips' travel is scaled to
  * match, and pinned in place: the game moves players, so clips must not.
  */
-function buildClips(source: THREE.AnimationClip[], madeAt: number, root: THREE.Object3D): Clips {
+function buildClips(source: THREE.AnimationClip[], madeAt: number, root: THREE.Object3D, lisa: boolean): Clips {
   const out: Clips = {};
   const hips = hipsHeight(root);
   const fit = madeAt > 0 && hips > 0 ? hips / madeAt : 1;
   for (const name of Object.keys(CLIPS) as ActionName[]) {
     const def = CLIPS[name];
-    const src = def.source.map((wanted) => source.find((c) => c.name === wanted)).find(Boolean);
+    const sources = lisa && name === "walk" ? ["Walking_Woman", ...def.source] : def.source;
+    const src = sources.map((wanted) => source.find((c) => c.name === wanted)).find(Boolean);
     if (!src) continue;
     const clip =
       def.from !== undefined && def.to !== undefined
@@ -92,9 +96,9 @@ function hipsHeight(root: THREE.Object3D): number {
   return y;
 }
 
-function wantedAction(s: AvatarState): ActionName {
+function wantedAction(s: AvatarState, layered: boolean): ActionName {
   if (s.greeting) return "wave";
-  if (s.sinceThrow < 0.55) return "throw";
+  if (!layered && s.sinceThrow < 0.55) return "throw";
   if (s.sinceHit < 0.7) return "hit";
   if (s.snow === SnowState.Collecting) return "collect";
   if (s.anim === Anim.Climb) return "climb";
@@ -105,6 +109,11 @@ function wantedAction(s: AvatarState): ActionName {
 }
 
 interface Props {
+  classic?: boolean;
+  seanPreview?: SeanVariant;
+  castPreview?: boolean;
+  expressionPreview?: "Auto" | "Smile" | "Focus" | "Blink";
+  previewClip?: THREE.Plane;
   /** An id from CHARACTERS. */
   character: string;
   state: RefObject<AvatarState>;
@@ -157,21 +166,48 @@ function recoat(map: THREE.Texture, coat: string): THREE.Texture {
   return out;
 }
 
-export function CharacterModel({ character, state, faded, onReady, url, height: tall, coat }: Props) {
-  const gltf = useModel(url ?? characterUrl(character));
-  const shared = useModel(ANIMATIONS_URL);
-  const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene), [shared, gltf]);
+const seanModels = {
+  "96": "/models/sean96.glb",
+  "96-lite": "/models/sean96-lite.glb",
+  study: "/models/sean-study.glb",
+  fila: "/models/sean-meshy.glb",
+  meshy: characterUrl("sean", true),
+};
+type SeanVariant = keyof typeof seanModels | "default";
+const params = new URLSearchParams(location.search);
+export const patrickMeshy = params.get("patrick") === "meshy";
+const requested = usesCast96("sean") ? "meshy" : params.get("sean");
+export const seanVersion: SeanVariant = requested && Object.hasOwn(seanModels, requested)
+  ? requested as keyof typeof seanModels : "default";
 
-  const { scene, mixer, actions, ball, scale } = useMemo(() => {
+export function CharacterModel({ character, state, faded, onReady, url, height: tall, coat, classic, seanPreview = seanVersion, castPreview = usesCast96(character), previewClip, expressionPreview }: Props) {
+  const variant = character === "sean" && !url ? seanPreview : "default";
+  const updated = character !== "sean" && !url && castPreview;
+  const prototype = updated || variant !== "default";
+  const meshy = updated || variant === "meshy" || variant === "fila";
+  const enhanced = !prototype && !classic && enhancedSean && character === "sean" && !url;
+  const face = useMemo(() => enhanced || (prototype && !meshy) ? faceController() : null, [enhanced, prototype, meshy]);
+  const gltf = useModel(variant !== "default" ? seanModels[variant] : url ?? characterUrl(character, updated));
+  const shared = useModel(ANIMATIONS_URL);
+  const lisaWalk = updated && character === "lisa";
+  const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene, lisaWalk), [shared, gltf, lisaWalk]);
+
+  const { scene, mixer, actions, ball, scale, motion } = useMemo(() => {
     const scene = cloneSkinned(gltf.scene);
     const box = new THREE.Box3().setFromObject(scene);
-    const height = Math.max(0.01, box.max.y - box.min.y);
+    // Keep the same body scale when the pom hat is removed.
+    const height = prototype && !meshy ? 1.7 : Math.max(0.01, box.max.y - box.min.y);
+    // Read the bind pose before any per-character bone adjustments.
+    if (enhanced) scene.traverse(o => {
+      if (o instanceof THREE.SkinnedMesh) o.geometry = winterGear(o);
+    });
     let hand: THREE.Object3D | null = null;
     const fit = CHARACTER_FIT[character] ?? {};
     scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow = true;
         o.frustumCulled = false; // skinned bounds do not follow the animation
+        if (prototype) return;
         // One surface for everybody: the older files came shiny, with maps the newer ones never had.
         const mat = o.material as THREE.MeshStandardMaterial;
         if (mat.isMeshStandardMaterial && (mat.metalness !== 0 || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.roughness !== SURFACE_ROUGHNESS)) {
@@ -189,7 +225,8 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
           mat.needsUpdate = true;
         }
       }
-      if (/Head$/.test(o.name)) o.scale.setScalar((tall ? 1.1 : HEAD_SCALE) * (fit.head ?? 1));
+      if (meshy && /Head$/.test(o.name)) o.scale.setScalar(1.14);
+      if (!prototype && /Head$/.test(o.name)) o.scale.setScalar(enhanced ? 0.89 : (tall ? 1.1 : HEAD_SCALE) * (fit.head ?? 1));
       // A longer bone, not a scaled one: the elbow and wrist move out and the sleeve stretches between.
       if (fit.arms && /(Left|Right)(ForeArm|Hand)$/.test(o.name)) o.position.multiplyScalar(fit.arms);
       if (/RightHand$/.test(o.name)) hand = o;
@@ -198,8 +235,12 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
       new THREE.SphereGeometry(SNOW.radius, 12, 10),
       new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 }),
     );
+    if (previewClip) ball.material.clippingPlanes = [previewClip];
     ball.visible = false;
-    ball.position.set(0, 0.1, 0.04);
+    if (enhanced || prototype) {
+      ball.scale.setScalar(0.72);
+      ball.position.set(-0.068, 0.11, 0.052);
+    } else ball.position.set(0, 0.1, 0.04);
     (hand ?? scene).add(ball);
 
     const mixer = new THREE.AnimationMixer(scene);
@@ -214,8 +255,16 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
       }
       actions[name] = action;
     }
-    return { scene, mixer, actions, ball, scale: (tall ?? PLAYER.height * (CHARACTER_SIZE[character] ?? 1)) / height };
-  }, [gltf, clips, character, tall]);
+    const source = shared.animations.find(c => c.name === CLIPS.throw.source[0]);
+    const motion = (enhanced || prototype) && source ? seanMotion(scene, source) : undefined;
+    if (enhanced || prototype) {
+      if (actions.walk) actions.walk.timeScale = 1.25;
+      if (actions.run) actions.run.timeScale = 1.12;
+    }
+    // Match the portrait height after the shared clips reposition the hips.
+    const fitScale = meshy ? 0.89 : 1;
+    return { scene, mixer, actions, ball, motion, scale: fitScale * (tall ?? PLAYER.height * (CHARACTER_SIZE[character] ?? 1)) / height };
+  }, [gltf, clips, character, tall, enhanced, shared, previewClip, prototype, meshy]);
 
   // Each player needs their own materials to be faded independently.
   useEffect(() => {
@@ -227,6 +276,13 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
         o.userData.ownMaterial = true;
       }
       const own = o.material as THREE.MeshStandardMaterial;
+      if (prototype && own.map && (o instanceof THREE.SkinnedMesh || o.name === "Sean_portrait")) {
+        own.emissive.setRGB(1, 1, 1);
+        own.emissiveMap = own.map;
+        own.emissiveIntensity = o.name === "Sean_portrait" ? 0.28 : 0.14;
+      }
+      if (face && enhanced) finishSean(own, face.value);
+      if (previewClip) own.clippingPlanes = [previewClip];
       own.transparent = faded;
       own.opacity = faded ? 0.45 : 1;
       if (coat && own.map) {
@@ -234,17 +290,37 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
         own.map = recoat(source, coat);
       }
     });
-  }, [scene, ball, faded, coat]);
+  }, [scene, ball, faded, coat, face, previewClip, prototype, enhanced]);
 
   useEffect(() => () => void mixer.stopAllAction(), [mixer]);
   useEffect(() => {
     onReady?.();
   }, [onReady]);
 
+  const driveFace = useMemo(() => {
+    if (!prototype || !face) return;
+    const studyHead = scene.getObjectByName("Sean_portrait") as THREE.Mesh;
+    if (studyHead) return () => {
+      studyHead.morphTargetInfluences![0] = Math.max(0, face.value.w);
+    };
+    const body = scene.getObjectByName("char1") as THREE.Mesh;
+    const lids = scene.getObjectByName("Eyelids") as THREE.Mesh;
+    const smile = body.morphTargetDictionary?.Smile;
+    const focus = body.morphTargetDictionary?.Focus;
+    const blink = lids?.morphTargetDictionary?.Blink;
+    if (smile === undefined || focus === undefined || blink === undefined) return;
+    return () => {
+      const v = face.value;
+      body.morphTargetInfluences![smile] = Math.max(0, v.w);
+      body.morphTargetInfluences![focus] = Math.max(v.z, -v.w);
+      lids.morphTargetInfluences![blink] = Math.max(v.x, v.z * 0.22);
+    };
+  }, [scene, face, prototype]);
+
   const current = useRef<ActionName | null>(null);
   useFrame((_, dt) => {
     const s = state.current;
-    let want = wantedAction(s);
+    let want = wantedAction(s, !!motion);
     if (!actions[want]) want = actions.idle ? "idle" : want;
     const next = actions[want];
     if (next && current.current !== want) {
@@ -253,7 +329,14 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
       if (prev) next.crossFadeFrom(prev, want === "throw" ? 0.06 : 0.15, false);
       current.current = want;
     }
-    mixer.update(dt);
+    face?.update(s, dt);
+    if (face && expressionPreview && expressionPreview !== "Auto") {
+      face.value.set(expressionPreview === "Blink" ? 1 : 0, 0,
+        expressionPreview === "Focus" ? 1 : 0, expressionPreview === "Smile" ? 1 : 0);
+    }
+    driveFace?.();
+    if (motion) motion(mixer, s, dt);
+    else mixer.update(dt);
     ball.visible = s.snow === SnowState.Holding && s.sinceThrow > 0.55;
   });
 

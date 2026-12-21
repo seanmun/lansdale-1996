@@ -430,7 +430,7 @@ kbd {
 .power {
   position: absolute;
   left: 50%;
-  top: calc(50% + 26px);
+  top: calc(50% - 48px);
   width: 150px;
   height: 12px;
   margin-left: -75px;
@@ -1041,3 +1041,35 @@ kbd {
 .prompt:empty {
   display: none;
 }
+
+.studio {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  color: white;
+  background: linear-gradient(#415779, #a9c2db 64%, #edf3fa);
+}
+.studio header, .studio footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 4%;
+  background: #17253c;
+}
+.studio header { justify-content: space-between; }
+.studio a { color: #d5e8fc; }
+.studio section { width: 100%; max-height: 58vw; align-self: center; height: 100%; }
+.studio footer { justify-content: center; }
+.studio button { background: #344862; color: white; border-radius: 20px; padding: 8px 14px; }
+.studio button[aria-pressed="true"] { background: #fbd2a0; color: #17253c; }
+.studio input { vertical-align: middle; width: 110px; }
+.studio select {
+  background: #344862;
+  color: white;
+  border: 1px solid #5d7591;
+  border-radius: 8px;
+  padding: 6px;
+  font: inherit;
+}
+.studio nav { display: flex; flex-wrap: wrap; gap: 1rem; text-transform: capitalize; }

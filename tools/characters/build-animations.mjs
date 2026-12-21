@@ -17,7 +17,7 @@ const dir = fileURLToPath(new URL("../../apps/web/public/models/", import.meta.u
  * any character, uncompressed, and list that file here.
  */
 const SOURCES = [
-  ["animations.glb", ["Running", "Walking", "Female_Crouch_Pick_Throw_Forward", "Hit_Reaction", "run_fast_2_inplace", "Big_Wave_Hello", "climbing_up_wall"]],
+  ["animations.glb", ["Running", "Walking", "Walking_Woman", "Female_Crouch_Pick_Throw_Forward", "Hit_Reaction", "run_fast_2_inplace", "Big_Wave_Hello", "climbing_up_wall"]],
 ];
 const HIPS = /Hips$/;
 

@@ -15,6 +15,7 @@ export interface AvatarState {
   sinceThrow: number;
   sinceHit: number;
   aiming: boolean;
+  power?: number;
   /** Waving hello (the lobby), if the character has a wave. */
   greeting?: boolean;
 }
@@ -103,6 +104,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
       s.anim = game.selfAnim;
       s.snow = game.self.snow;
       s.aiming = game.aiming;
+      s.power = game.throwPower;
     } else {
       const remote = game.remotes.get(entry.id);
       const known = remote !== undefined && game.remotePose(entry.id, now, pose.current);

@@ -6,6 +6,7 @@ export const MAX_PLAYERS = 10;
 /** The kids a player can be. The id names the model file; the first is the default. */
 export const CHARACTERS = [
   { id: "sean", name: "Sean" },
+  { id: "patrick", name: "Patrick" },
   { id: "tom", name: "Tom" },
   { id: "matt", name: "Matt" },
   { id: "anthony", name: "Anthony" },
@@ -14,7 +15,6 @@ export const CHARACTERS = [
   { id: "jason", name: "Jason" },
   { id: "lisa", name: "Lisa" },
   { id: "hanna", name: "Hanna" },
-  { id: "patrick", name: "Patrick" },
   { id: "gerry", name: "Gerry" },
   { id: "sam", name: "Sam" },
 ] as const;
