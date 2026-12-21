@@ -135,7 +135,7 @@ export class InputController {
 
   /** Pitch a throw leaves the hand at: a little above the line of sight. */
   throwPitch(): number {
-    return Math.max(SNOW.minPitch, Math.min(SNOW.maxPitch, this.pitch + 0.14));
+    return Math.max(SNOW.minPitch, Math.min(SNOW.maxPitch, this.pitch + 0.21));
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
