@@ -374,7 +374,7 @@ export class Game {
   }
 
   /** Advance the local simulation. Called once per rendered frame. */
-  frame(dt: number): void {
+  frame(dt: number, shot?: ThrowMessage, vrAiming?: boolean): void {
     const input = this.input;
     const p = this.predictor;
     const self = this.self;
@@ -406,7 +406,7 @@ export class Game {
         else this.selfAnim = Anim.Idle;
         // Keyboard-only play: the camera drifts round behind a player running sideways,
         // so holding left or right steers. Running at the camera leaves it alone.
-        if (moving && !squaringUp && !input.steeringCamera) {
+        if (vrAiming === undefined && moving && !squaringUp && !input.steeringCamera) {
           input.yaw += Math.sin(this.facing - input.yaw) * CAMERA_FOLLOW * DT;
         }
       }
@@ -454,11 +454,11 @@ export class Game {
       sfx.whoosh(0);
     }
     const holding = self.snow === SnowState.Holding || carrying;
-    if (released && self.snow === SnowState.Holding && this.connected) {
-      this.facing = input.yaw;
+    if ((shot || released) && self.snow === SnowState.Holding && this.connected) {
+      this.facing = shot?.yaw ?? input.yaw;
       // The button is already up, so the wind-up is whatever it reached while it was down. A tap that
       // came and went between two frames never started one: that is the weakest throw.
-      this.room.send(Msg.ThrowSnowball, { yaw: input.yaw, pitch: input.throwPitch(), power: this.aiming ? this.throwPower : 0 } satisfies ThrowMessage);
+      this.room.send(Msg.ThrowSnowball, shot ?? { yaw: input.yaw, pitch: input.throwPitch(), power: this.aiming ? this.throwPower : 0 } satisfies ThrowMessage);
       this.throwAt.set(this.selfId, performance.now());
       // Packed one and thrown it: they know how now.
       if (!hud.knowsSnow) {
@@ -466,7 +466,7 @@ export class Game {
         learn("snow");
       }
     }
-    const aiming = holding && input.aiming;
+    const aiming = holding && (vrAiming ?? input.aiming);
     const now = performance.now();
     if (aiming && !this.aiming) this.aimSince = now;
     this.aiming = aiming;

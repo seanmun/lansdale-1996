@@ -1,3 +1,4 @@
+import { viewDistance } from "./renderQuality";
 import { smooth, noise } from "./snowNoise";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -276,8 +277,8 @@ export function printSurface(world: WorldManifest, x: number, z: number, normal:
 }
 const FINE_RADIUS = 40;
 const FINE_KEEP = 56;
-const LOAD_RADIUS = 180;
-const KEEP_RADIUS = 215;
+const LOAD_RADIUS = viewDistance + 30;
+const KEEP_RADIUS = LOAD_RADIUS + 35;
 
 interface Tile extends Rect {
   key: string;

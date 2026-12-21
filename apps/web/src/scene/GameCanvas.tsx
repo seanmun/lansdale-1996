@@ -1,4 +1,7 @@
-import { useEffect, useRef } from "react";
+import { VRButton, VRRig } from "./VR";
+import type { WebGLRenderer } from "three";
+import { light, viewDistance } from "./renderQuality";
+import { useEffect, useRef, useState } from "react";
 import { boxesIn, hideSpots, type WorldBox } from "@lansdale/shared";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { Game } from "../game/Game";
@@ -83,6 +86,7 @@ function Driver({ game }: { game: Game }) {
   const intro = useRef<{ t: number; yaw: number; x: number; z: number; hurry: boolean } | "off" | null>(skipIntro() ? "off" : null);
 
   useFrame((_, dt) => {
+    if (gl.xr.isPresenting) { intro.current = "off"; return; }
     game.frame(Math.min(dt, 0.25));
     const { pitch } = game.input;
     let turned = 0;
@@ -149,12 +153,15 @@ function Shown({ game, onShown }: { game: Game; onShown: () => void }) {
 }
 
 export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void }) {
-  const look = lookLevel();
+  const [renderer, setRenderer] = useState<WebGLRenderer>();
+  const look = light ? "plain" : lookLevel();
   return (
-    <Canvas shadows flat dpr={[1, 1.75]} camera={{ fov: 62, near: 0.1, far: 320 }}>
+    <>
+    <Canvas onCreated={({ gl }) => setRenderer(gl)} shadows={!light} flat gl={{ antialias: !light }} dpr={[1, light ? 1 : 1.75]} camera={{ fov: 62, near: 0.1, far: viewDistance }}>
       <DayNight game={game} />
       {/* Driver is first so every other component reads this frame's positions. */}
       <Driver game={game} />
+      <VRRig game={game} />
       <World game={game} />
       <Lamps game={game} />
       <Car game={game} />
@@ -177,5 +184,7 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       {look !== "plain" && <Look level={look} />}
       <Shown game={game} onShown={onShown} />
     </Canvas>
+    {renderer && <VRButton gl={renderer} />}
+    </>
   );
 }

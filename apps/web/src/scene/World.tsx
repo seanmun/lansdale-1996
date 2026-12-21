@@ -1,3 +1,4 @@
+import { viewDistance } from "./renderQuality";
 import { vehicleBody } from "./vehicleBody";
 import { curbBanks, roadMaterial, roadSurface, type StreetPiece } from "./winterRoad";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -26,8 +27,8 @@ const TRUNK = "#4f4138";
 
 /** The world is cut into square sections; only those near the player are built and drawn. */
 const SECTION = 96;
-const LOAD_RADIUS = 200;
-const KEEP_RADIUS = 250;
+const LOAD_RADIUS = viewDistance + 50;
+const KEEP_RADIUS = LOAD_RADIUS + 50;
 
 // ------------------------------------------------------------------ meshing
 

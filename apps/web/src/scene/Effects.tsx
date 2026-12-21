@@ -173,9 +173,9 @@ export function AimArc({ game }: { game: Game }) {
     return obj;
   }, []);
 
-  useFrame(() => {
+  useFrame(({ gl }) => {
     // A hockey ball goes where you are looking, along the ground: there is no arc to show.
-    points.visible = game.aiming && !game.carrying;
+    points.visible = !gl.xr.isPresenting && game.aiming && !game.carrying;
     if (!points.visible) return;
     const { origin, velocity } = throwParams(game.selfPos, game.input.yaw, game.input.throwPitch(), game.throwPower);
     const sb = { ox: origin.x, oy: origin.y, oz: origin.z, vx: velocity.x, vy: velocity.y, vz: velocity.z };
@@ -284,8 +284,8 @@ export function Snowfall() {
       a[o]! += 0.5 * dt;
       if (a[o + 1]! < 0) a[o + 1]! += HEIGHT;
       // Keep the volume centered on the camera by wrapping flakes that drift out of it.
-      const dx = a[o]! - camera.position.x;
-      const dz = a[o + 2]! - camera.position.z;
+      const dx = a[o]! - camera.matrixWorld.elements[12]!;
+      const dz = a[o + 2]! - camera.matrixWorld.elements[14]!;
       if (dx > half) a[o]! -= AREA;
       else if (dx < -half) a[o]! += AREA;
       if (dz > half) a[o + 2]! -= AREA;

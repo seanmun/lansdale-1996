@@ -129,7 +129,8 @@ export function Look({ level }: { level: LookLevel }) {
   );
 
   // Taking a render priority hands the drawing of each frame to this.
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock, gl, scene, camera }, dt) => {
+    if (gl.xr.isPresenting) { gl.render(scene, camera); return; }
     made.memory.uniforms.uTime!.value = clock.elapsedTime;
     made.memory.uniforms.uNight!.value = daylight.night;
     if (made.bloom) {

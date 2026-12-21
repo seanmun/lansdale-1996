@@ -1,3 +1,4 @@
+import { light, viewDistance } from "./renderQuality";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -48,7 +49,7 @@ export function DayNight({ game }: { game: Game }) {
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const sun = useRef<THREE.DirectionalLight>(null!);
   const sky = useMemo(() => SKY_DAY.clone(), []);
-  const fog = useMemo(() => new THREE.Fog(SKY_DAY.clone(), 22, 150), []);
+  const fog = useMemo(() => new THREE.Fog(SKY_DAY.clone(), 22, viewDistance), []);
   const skyUniforms = useMemo(() => ({
     horizon: { value: sky },
     overhead: { value: ZENITH_DAY.clone() },
@@ -150,13 +151,13 @@ export function DayNight({ game }: { game: Game }) {
         ref={sun}
         position={[35, 50, 25]}
         intensity={1.5}
-        castShadow
+        castShadow={!light}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-75}
-        shadow-camera-right={75}
-        shadow-camera-top={60}
-        shadow-camera-bottom={-60}
-        shadow-camera-far={180}
+        shadow-camera-left={-50}
+        shadow-camera-right={50}
+        shadow-camera-top={40}
+        shadow-camera-bottom={-40}
+        shadow-camera-far={135}
         shadow-bias={-0.0004}
       />
     </>

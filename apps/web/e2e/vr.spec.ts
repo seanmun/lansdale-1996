@@ -1,0 +1,85 @@
+import { expect, test } from "@playwright/test";
+
+// Stub only the headset boundary. Three still renders both eyes and the real solo game runs.
+test("VR enters, packs, releases a ball and exits", async ({page}) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.addInitScript(() => {
+    const pad = () => ({ axes: [0,0,0,0], buttons: Array.from({length:6}, () => ({pressed:false})) });
+    const left = pad(), right = pad();
+    const guide = { raised:false, labels: new Set<string>() };
+    Object.assign(window, { guide });
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      guide.labels.add(args[0]);
+      return draw.apply(this,args);
+    };
+    const session = Object.assign(new EventTarget(), {
+      visibilityState: "visible", environmentBlendMode: "opaque", renderState: {},
+      inputSources: [left,right].map((gamepad,i) => ({
+        handedness: i ? "right" : "left", gripSpace: i+1, targetRaySpace: i+1, gamepad,
+      })),
+      requestReferenceSpace: async () => ({}),
+      updateRenderState: () => {},
+      cancelAnimationFrame: (id:number) => cancelAnimationFrame(id),
+      requestAnimationFrame: (cb: (t:number, frame:unknown) => void) => requestAnimationFrame(t => cb(t, frame)),
+      end: async () => { session.dispatchEvent(new Event("end")); },
+    });
+    const transform = (x:number,y:number,z:number) => ({
+      position:{x,y,z}, orientation:{x:0,y:0,z:0,w:1},
+      matrix:[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1],
+    });
+    const frame = {
+      session,
+      getViewerPose: () => ({
+        transform:transform(0,1.6,0),
+        views:[-1,1].map(i => ({
+          i, transform:transform(i*0.032,1.6,0),
+          projectionMatrix:[1,0,0,0, 0,1,0,0, 0,0,-1.001,-1, 0,0,-0.07,0],
+        })),
+      }),
+      getPose:(i:number) => ({transform:guide.raised && i===1 ? transform(0,1.55,-0.55) : transform(i===1?-0.23:0.23,1.35,-0.48)}),
+    };
+    Object.assign(window,{left,right,session});
+    Reflect.deleteProperty(window,"XRWebGLBinding");
+    Object.defineProperty(window,"XRWebGLLayer",{value:class {
+      framebufferWidth=800;
+      framebufferHeight=500;
+      framebuffer=null;
+      getViewport(view:{i:number}) { return {x:view.i<0?0:400,y:0,width:400,height:500}; }
+    }});
+    Object.defineProperty(navigator,"xr",{value:{
+      isSessionSupported:async()=>true, requestSession:async()=>session,
+    }});
+    WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
+  });
+  await page.goto("/?solo&quality=light&at=17.3,27.8");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  const enter = page.getByRole("button",{name:"Enter VR"});
+  await enter.click();
+  await page.waitForFunction("window.guide.labels.has(\"Look around\")");
+  await page.evaluate("window.right.buttons[5].pressed=true");
+  await page.waitForFunction("window.guide.labels.has(\"Move\")");
+  await page.evaluate("window.right.buttons[5].pressed=false; window.guide.raised=true");
+  await page.waitForFunction("window.guide.labels.has(\"LANSDALE  /  CONTROLS\")");
+  await page.screenshot({path:"test-results/wrist.png"});
+  await page.evaluate("window.guide.raised=false");
+  await page.evaluate("window.left.buttons[1].pressed=true");
+  await expect(page.getByTestId("prompt")).toContainText("release to throw");
+  await page.evaluate("window.right.buttons[0].pressed=true");
+  await page.waitForFunction("window.__lansdale.throwPower>0.1");
+  await page.screenshot({path:"test-results/vr.png"});
+  await page.evaluate("window.right.buttons[0].pressed=false");
+  await page.waitForFunction("window.__lansdale.impactCount===1");
+  const yaw = Number(await page.evaluate("window.__lansdale.input.yaw"));
+  await page.evaluate("window.right.axes[2]=1");
+  await page.waitForFunction(`Math.abs(window.__lansdale.input.yaw - (${yaw} - Math.PI/6)) < 0.001`);
+  const y = Number(await page.evaluate("window.__lansdale.selfPos.y"));
+  await page.evaluate("window.right.buttons[4].pressed=true; window.left.axes[3]=-0.6");
+  await page.waitForFunction(`window.__lansdale.selfPos.y > ${y}+0.1`);
+  await page.evaluate("window.session.end()");
+  await expect(enter).toBeVisible();
+  expect(await page.evaluate("window.__lansdale.input.axes().jump")).toBe(false);
+  expect(await page.evaluate("window.__lansdale.input.axes().mz")).toBe(0);
+  expect(errors).toEqual([]);
+});

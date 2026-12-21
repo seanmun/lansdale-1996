@@ -120,6 +120,7 @@ export function Lamps({ game }: { game: Game }) {
 
   useFrame(({ clock }) => {
     const on = daylight.night;
+    mats.pool.visible = mats.glow.visible = on > 0.01;
     mats.lens.emissiveIntensity = 3 * on;
     mats.pool.opacity = 0.16 * on;
     mats.glow.opacity = 0.7 * on;

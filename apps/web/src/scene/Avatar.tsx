@@ -85,9 +85,10 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const label = useMemo(() => makeLabel(labelText, tagColor), [labelText, tagColor]);
   useEffect(() => () => label.dispose(), [label]);
 
-  useFrame((_, dt) => {
+  useFrame(({ gl }, dt) => {
     const now = performance.now();
     const s = state.current;
+    if (entry.self && root.current) root.current.visible = !gl.xr.isPresenting;
     const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
     const spot = view?.hide ? hideSpots(game.world)[view.hide - 1]?.kind : undefined;
     if (stick.current) stick.current.visible = hockeyOn(game.huntState);

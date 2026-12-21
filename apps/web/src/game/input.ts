@@ -154,6 +154,12 @@ export class InputController {
     if (this.keys.delete(e.code) && e.code === this.bindings.throw && !this.suspended) this.throwReleased = true;
   };
 
+  resetControls(): void {
+    this.onBlur();
+    this.touch.mx = this.touch.mz = 0;
+    this.throwReleased = false;
+  }
+
   private onBlur = () => {
     this.keys.clear();
     this.pressed.clear();
