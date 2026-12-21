@@ -1,3 +1,4 @@
+import { curbBanks, roadMaterial, roadSurface, type StreetPiece } from "./winterRoad";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -20,7 +21,6 @@ import { Bulbs, deliLights, houseLights, lightDeer, lightMaterials, plasticSanta
 const SNOW_COLOR = "#f7fafd";
 /** Streets lie under a thin layer of packed snow, with slush where the tyres run. */
 export const ROAD_SNOW = "#d6dde5";
-const ROAD_TRACK = "#b4bbc4";
 const TRUNK = "#4f4138";
 
 /** The world is cut into square sections; only those near the player are built and drawn. */
@@ -126,6 +126,10 @@ class Mesher {
 
   flat(color: string, r: Rect, y: number): void {
     this.add(UNIT_PLANE, color, (r.minX + r.maxX) / 2, y, (r.minZ + r.maxZ) / 2, r.maxX - r.minX, 1, r.maxZ - r.minZ);
+  }
+
+  append(geometry: THREE.BufferGeometry) {
+    this.parts.push(geometry);
   }
 
   build(): THREE.BufferGeometry | null {
@@ -1504,6 +1508,7 @@ interface SectionData extends Rect {
   signs: StreetSign[];
   key: string;
   flats: Flat[];
+  streets: StreetPiece[];
   /** Centre-line dashes: x, z, and whether the road runs along X. */
   dashes: [number, number, boolean][];
   lines: [number, number, number, number][];
@@ -1522,22 +1527,24 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     const key = `${ix},${iz}`;
     let s = map.get(key);
     if (!s) {
-      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], dashes: [], lines: [], boxes: [], decor: [], signs: [] };
+      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], streets: [], dashes: [], lines: [], boxes: [], decor: [], signs: [] };
       map.set(key, s);
     }
     return s;
   };
   // A long street is cut where it crosses from one section into the next.
-  const flat = (r: Rect, y: number, color: string) => {
+  const flat = (r: Rect, y: number, color: string, openings?: Rect[]) => {
     for (let ix = sectionOf(r.minX); ix <= sectionOf(r.maxX - 1e-6); ix++) {
       for (let iz = sectionOf(r.minZ); iz <= sectionOf(r.maxZ - 1e-6); iz++) {
         const s = at(ix * SECTION + 1, iz * SECTION + 1);
         const rect = { minX: Math.max(r.minX, s.minX), maxX: Math.min(r.maxX, s.maxX), minZ: Math.max(r.minZ, s.minZ), maxZ: Math.min(r.maxZ, s.maxZ) };
-        if (rect.maxX > rect.minX && rect.maxZ > rect.minZ) s.flats.push({ rect, y, color });
+        if (rect.maxX <= rect.minX || rect.maxZ <= rect.minZ) continue;
+        if (openings) s.streets.push({ road: r, rect, openings });
+        else s.flats.push({ rect, y, color });
       }
     }
   };
-  for (const r of world.roads) flat(r, 0.015, ROAD_SNOW);
+  const crossings = [...world.roads, ...(world.paved ?? [])];
   for (const r of world.sidewalks) flat(r, 0.025, "#b4bac1");
   // Later paved areas sit a hair higher, so a pool can lie on its deck.
   for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55");
@@ -1545,13 +1552,11 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
   for (const road of world.roads) {
     const w = road.maxX - road.minX;
     const d = road.maxZ - road.minZ;
-    if (Math.max(w, d) < 14 || Math.max(w, d) < Math.min(w, d) * 2) continue; // a corner piece, not a street
-    const alongX = w >= d;
-    // Two tyre tracks in each lane.
-    for (const off of [-2.35, -0.85, 0.85, 2.35]) {
-      const c = (alongX ? road.minZ + road.maxZ : road.minX + road.maxX) / 2 + off;
-      flat(alongX ? { ...road, minZ: c - 0.24, maxZ: c + 0.24 } : { ...road, minX: c - 0.24, maxX: c + 0.24 }, 0.018, ROAD_TRACK);
-    }
+    const street = Math.max(w, d) >= 14 && Math.max(w, d) >= Math.min(w, d) * 2;
+    const openings = street ? crossings.filter(r => r !== road &&
+      r.minX <= road.maxX + 1 && r.maxX >= road.minX - 1 &&
+      r.minZ <= road.maxZ + 1 && r.maxZ >= road.minZ - 1) : undefined;
+    flat(road, 0.015, ROAD_SNOW, openings);
   }
   // No centre lines: they are under the snow.
   // Street-name signs on two opposite corners of every crossing of named streets.
@@ -1659,6 +1664,7 @@ interface Built {
   bulbs: THREE.BufferGeometry | null;
   lit: THREE.BufferGeometry | null;
   pools: THREE.BufferGeometry | null;
+  streets: THREE.BufferGeometry | null;
   flats: THREE.BufferGeometry | null;
   brick: THREE.BufferGeometry | null;
   siding: THREE.BufferGeometry | null;
@@ -1671,6 +1677,11 @@ interface Built {
 function buildSection(data: SectionData): Built {
   const walls = { brick: new Mesher(), siding: new Mesher() };
   const flats = new Mesher();
+  const streets = new Mesher();
+  for (const piece of data.streets) {
+    streets.append(roadSurface(piece));
+    for (const bank of curbBanks(piece)) flats.append(bank);
+  }
   const solid = new Mesher();
   const glow = new Mesher();
   const text = new Lettering();
@@ -1727,10 +1738,11 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
-  return { panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
+  streets: THREE.MeshStandardMaterial;
   flat: THREE.Material;
   brick: THREE.MeshStandardMaterial;
   siding: THREE.MeshStandardMaterial;
@@ -1771,6 +1783,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   useEffect(
     () => () => {
       holes.current?.geometry.dispose();
+      built.streets?.dispose();
       built.flats?.dispose();
       built.brick?.dispose();
       built.siding?.dispose();
@@ -1786,6 +1799,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   );
   return (
     <group>
+      {built.streets && <mesh geometry={built.streets} material={materials.streets} receiveShadow />}
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
       {built.brick && <mesh geometry={built.brick} material={materials.brick} castShadow receiveShadow />}
       {built.siding && <mesh geometry={built.siding} material={materials.siding} castShadow receiveShadow />}
@@ -1824,6 +1838,7 @@ export function World({ game }: { game: Game }) {
 
   const materials = useMemo<Materials>(
     () => ({
+      streets: roadMaterial(),
       flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
       brick: wallMaterial(true, seeded("brick")),
       siding: wallMaterial(false, seeded("siding")),
@@ -1838,6 +1853,8 @@ export function World({ game }: { game: Game }) {
   useEffect(() => () => lights.dispose(), [lights]);
   useEffect(
     () => () => {
+      materials.streets.map?.dispose();
+      materials.streets.roughnessMap?.dispose();
       materials.brick.map?.dispose();
       materials.siding.map?.dispose();
       materials.text.map?.dispose();

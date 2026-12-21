@@ -1,3 +1,4 @@
+import { grainRoughness, pileGeometry } from "./snowPile";
 import { useMemo } from "react";
 import * as THREE from "three";
 import type { WorldBox } from "@lansdale/shared";
@@ -32,51 +33,12 @@ function Label({ box }: { box: WorldBox }) {
   );
 }
 
-/** Deterministic 0..1 values from a box id, so every client draws the same heap. */
-function seeded(id: string): () => number {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
-    h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
-    return ((h ^= h >>> 16) >>> 0) / 4294967296;
-  };
-}
-
-/** A heap of plowed snow: a broad mound with chunky lumps, a little grey from the road. */
 export function SnowPile({ box }: { box: WorldBox }) {
-  const top = box.hy * 2;
-  const lumps = useMemo(() => {
-    const rnd = seeded(box.id);
-    return Array.from({ length: 11 }, () => {
-      // Scatter chunks over the mound's surface so they break up its outline.
-      const u = (rnd() - 0.5) * 1.7;
-      const v = (rnd() - 0.5) * 1.7;
-      const inside = Math.max(0, 1 - (u * u + v * v) / 1.2);
-      return {
-        x: u * box.hx,
-        z: v * box.hz,
-        y: top * Math.sqrt(inside) * 0.92,
-        r: (0.28 + rnd() * 0.34) * Math.min(box.hx, box.hz),
-        squash: 0.6 + rnd() * 0.5,
-        turn: rnd() * 6.28,
-        dirty: rnd() < 0.3,
-      };
-    });
-  }, [box, top]);
+  const geometry = useMemo(() => pileGeometry(box), [box]);
   return (
-    <group position={[box.x, 0, box.z]}>
-      <mesh scale={[box.hx * 1.25, top, box.hz * 1.25]} castShadow receiveShadow>
-        <sphereGeometry args={[1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#f7fafd" roughness={1} />
-      </mesh>
-      {lumps.map((l, i) => (
-        <mesh key={i} position={[l.x, l.y, l.z]} rotation={[l.turn, l.turn * 1.7, 0]} scale={[l.r, l.r * l.squash, l.r]} castShadow>
-          <icosahedronGeometry args={[1, 1]} />
-          <meshStandardMaterial color={l.dirty ? "#dfe4ea" : "#f7fafd"} roughness={1} />
-        </mesh>
-      ))}
-    </group>
+    <mesh position={[box.x, 0, box.z]} geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughnessMap={grainRoughness} roughness={1} />
+    </mesh>
   );
 }
 
