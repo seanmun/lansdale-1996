@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Group, Mesh, Quaternion, Vector3, type WebGLRenderer } from "three";
 import { SnowState, SNOW } from "@lansdale/shared";
+import { useHud } from "../game/store";
 import type { Game } from "../game/Game";
 import { release, snap, ThrowStroke } from "../game/vr";
 
@@ -69,6 +70,7 @@ export function VRRig({ game }: { game: Game }) {
   const meter = useRef<Group>(null!);
   const fill = useRef<Mesh>(null!);
   const [state] = useState(() => ({
+    grab: false, pigTrigger: false,
     turn: false, hand: "right" as "left" | "right", throwing: false, origin: new Vector3(), calibrated: false,
     stroke: new ThrowStroke(), leftRay: new Vector3(), rightRay: new Vector3(), head: new Vector3(),
     q: new Quaternion(),
@@ -89,6 +91,7 @@ export function VRRig({ game }: { game: Game }) {
       camera.near = 0.1;
       camera.updateProjectionMatrix();
       state.calibrated = state.turn = state.throwing = false;
+      state.grab = state.pigTrigger = false;
       state.stroke.clear();
       game.vrAim = undefined;
     };
@@ -112,6 +115,7 @@ export function VRRig({ game }: { game: Game }) {
     root.visible = !!pose;
     left.current.visible = right.current.visible = false;
     let x = 0, z = 0, turn = 0, jump = false, pack = false, skip = false;
+    let grab = false;
     let leftTrigger = false, rightTrigger = false, peek = false;
     if (pose && space && frame && frame.session.visibilityState === "visible") {
       const { position, orientation } = pose.transform;
@@ -143,12 +147,12 @@ export function VRRig({ game }: { game: Game }) {
           x = pad.axes[2] ?? 0;
           z = -(pad.axes[3] ?? 0);
           leftTrigger = !!pad.buttons[0]?.pressed;
-          peek ||= !!pad.buttons[4]?.pressed;
+          skip = !!pad.buttons[4]?.pressed;
+          grab = !!pad.buttons[5]?.pressed;
         } else {
           turn = pad.axes[2] ?? 0;
-          peek ||= !!pad.buttons[3]?.pressed; // Right stick click leaves the movement thumb free.
+          peek = !!pad.buttons[5]?.pressed || !!pad.buttons[3]?.pressed; // B or right stick click.
           jump = !!pad.buttons[4]?.pressed;
-          skip = !!pad.buttons[5]?.pressed;
           rightTrigger = !!pad.buttons[0]?.pressed;
         }
       }
@@ -168,9 +172,10 @@ export function VRRig({ game }: { game: Game }) {
     input.touch.mz = moving ? z : 0;
     input.hold("jump", jump);
     input.hold("collect", pack);
+    const carryingPig = useHud.getState().pig === "carry";
     const holding = game.self?.snow === SnowState.Holding;
     // The first trigger owns this throw until release, even if both are squeezed.
-    if (!state.throwing && holding && leftTrigger !== rightTrigger) {
+    if (!state.throwing && !state.pigTrigger && (holding || carryingPig) && leftTrigger !== rightTrigger) {
       state.hand = leftTrigger ? "left" : "right";
     }
     const useLeft = state.hand === "left";
@@ -184,7 +189,12 @@ export function VRRig({ game }: { game: Game }) {
       ? release(velocity, ray, root.rotation.y, game.throwPower, useLeft) : undefined;
     if (!aiming) state.stroke.clear();
     state.throwing = aiming;
-    game.frame(Math.min(dt, 0.25), shot, aiming);
+    // A missed tracking frame cancels a heave. Only release from the hand that armed it counts.
+    const heave = carryingPig && state.pigTrigger && hand.visible && !trigger;
+    const pigAction = grab && !state.grab ? "grab" : heave ? "heave" : undefined;
+    state.grab = grab;
+    state.pigTrigger = carryingPig && hand.visible && trigger && !grab;
+    game.frame(Math.min(dt, 0.25), shot, aiming, pigAction);
     game.vrAim = aiming && velocity
       ? release(velocity, ray, root.rotation.y, game.throwPower, useLeft) : undefined;
     ball.current.position.set(0,0.09,-0.105).applyQuaternion(hand.quaternion).add(hand.position);

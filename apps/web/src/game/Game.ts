@@ -375,7 +375,7 @@ export class Game {
   }
 
   /** Advance the local simulation. Called once per rendered frame. */
-  frame(dt: number, shot?: ThrowMessage, vrAiming?: boolean): void {
+  frame(dt: number, shot?: ThrowMessage, vrAiming?: boolean, pigAction?: "grab" | "heave"): void {
     const input = this.input;
     const p = this.predictor;
     const self = this.self;
@@ -430,7 +430,7 @@ export class Game {
     const holdingPig = this.pig.holders.includes(this.selfId);
     const pig = !this.world.pig || hiding ? "" : holdingPig ? (this.pig.mode === PigMode.Held ? "carry" : "wait") : pigInReach(this.pig, p.state.x, p.state.y, p.state.z) && this.pig.holders.length < PIG.hands ? "near" : "";
     if (hud.pig !== pig) hud.set({ pig });
-    if (input.consume("hide") || (input.consume("jump") && hiding)) {
+    if (input.consume("hide") || (input.consume("jump") && hiding) || (pigAction === "grab" && pig)) {
       if (this.connected && (hiding || near || pig)) this.room.send(Msg.Use);
     }
 
@@ -441,7 +441,7 @@ export class Game {
       else this.toast("No snow here. Try a lawn or a snow pile.");
     }
     const released = input.consumeThrow();
-    if (released && pig === "carry" && this.connected) {
+    if ((released || pigAction === "heave") && pig === "carry" && this.connected) {
       this.room.send(Msg.Heave, { yaw: input.yaw });
       this.throwAt.set(this.selfId, performance.now());
       sfx.whoosh(0);

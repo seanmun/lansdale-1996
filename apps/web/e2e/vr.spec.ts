@@ -1,9 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Stub only the headset boundary. Three still renders both eyes and the real solo game runs.
-test("VR enters, packs, releases a ball and exits", async ({page}) => {
-  const errors: string[] = [];
-  page.on("pageerror", e => errors.push(e.message));
+test.beforeEach(async ({page}) => {
   await page.addInitScript(() => {
     const pad = () => ({ axes: [0,0,0,0], buttons: Array.from({length:6}, () => ({pressed:false})) });
     const left = pad(), right = pad();
@@ -60,14 +58,52 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
     }});
     WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
   });
+});
+
+test.afterEach(async ({page}) => {
+  expect(await page.pageErrors()).toEqual([]);
+});
+
+test("VR pig grab, wait, drop and heave with a helper", async ({page}) => {
+  await page.goto("/?solo&quality=light&at=-10.3,669.6");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.getByRole("button",{name:"Enter VR"}).click();
+  await page.waitForFunction("window.guide.labels.has('Y   Grab the pig')");
+  await page.evaluate("window.left.buttons[5].pressed=true");
+  await page.waitForFunction("window.guide.labels.has('Waiting for help')");
+  await page.evaluate("window.left.buttons[5].pressed=false");
+  await page.screenshot({path:"test-results/pig-wait.png"});
+  await page.waitForFunction("window.__lansdale.pig.holders.length===1");
+  await page.evaluate("window.left.buttons[5].pressed=true");
+  await page.waitForFunction("window.__lansdale.pig.holders.length===0");
+  await page.evaluate("window.left.buttons[5].pressed=false");
+  // A second player joins in the real simulation so both hands can lift the pig.
+  await page.evaluate(`(() => {
+    const sim = window.__lansdale.room.sim;
+    const helper = sim.addPlayer("helper", "Helper");
+    helper.state.x = sim.pig.x;
+    helper.state.z = sim.pig.z - 0.8;
+    sim.requestUse("helper");
+  })()`);
+  await page.waitForFunction("window.__lansdale.pig.holders.includes('helper')");
+  await page.evaluate("window.left.buttons[5].pressed=true");
+  await page.waitForFunction("window.guide.labels.has('Carrying the pig')");
+  await page.evaluate("window.left.buttons[5].pressed=false; window.left.buttons[0].pressed=true");
+  await page.screenshot({path:"test-results/pig-carry.png"});
+  await page.evaluate("window.left.buttons[0].pressed=false");
+  await page.waitForFunction("window.__lansdale.pig.mode===2");
+  await page.evaluate("window.session.end()");
+});
+
+test("VR enters, packs, releases a ball and exits", async ({page}) => {
   await page.goto("/?solo&quality=light&at=17.3,27.8");
   await page.waitForFunction("window.__lansdale?.modelReady");
   const enter = page.getByRole("button",{name:"Enter VR"});
   await enter.click();
   await page.waitForFunction("window.guide.labels.has(\"Look around\")");
-  await page.evaluate("window.right.buttons[5].pressed=true");
+  await page.evaluate("window.left.buttons[4].pressed=true");
   await page.waitForFunction("window.guide.labels.has(\"Move\")");
-  await page.evaluate("window.right.buttons[5].pressed=false; window.guide.raised=true");
+  await page.evaluate("window.left.buttons[4].pressed=false; window.guide.raised=true");
   await page.waitForFunction("window.guide.labels.has(\"LANSDALE  /  CONTROLS\")");
   await page.screenshot({path:"test-results/wrist.png"});
   await page.evaluate("window.guide.raised=false");
@@ -101,9 +137,16 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   expect(await page.evaluate("window.mirror.renders")).toBe(count);
   expect(await page.evaluate("window.__lansdale.input.yaw")).toBeCloseTo(yaw);
   await page.evaluate("window.right.axes[2]=0");
-  await page.evaluate("window.left.buttons[4].pressed=true");
+  const start = await page.evaluate(() => ({ ...window.__lansdale!.selfPos }));
+  await page.evaluate("window.right.buttons[5].pressed=true; window.left.axes[3]=-1");
   await page.waitForFunction(`window.mirror.renders > ${count}`);
-  await page.evaluate("window.left.buttons[4].pressed=false");
+  await page.waitForFunction(({ x, z }) => {
+    const p = window.__lansdale!.selfPos;
+    return Math.hypot(p.x - x, p.z - z) > 0.4;
+  }, start);
+  expect(await page.evaluate("window.__lansdale.input.axes().sprint")).toBe(true);
+  expect(await page.evaluate("window.__lansdale.input.yaw")).toBeCloseTo(yaw);
+  await page.evaluate("window.right.buttons[5].pressed=false; window.left.axes[3]=0");
   await page.evaluate("window.right.axes[2]=1");
   await page.waitForFunction(`Math.abs(window.__lansdale.input.yaw - (${yaw} - Math.PI/6)) < 0.001`);
   const y = Number(await page.evaluate("window.__lansdale.selfPos.y"));
@@ -113,5 +156,5 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   await expect(enter).toBeVisible();
   expect(await page.evaluate("window.__lansdale.input.axes().jump")).toBe(false);
   expect(await page.evaluate("window.__lansdale.input.axes().mz")).toBe(0);
-  expect(errors).toEqual([]);
+
 });

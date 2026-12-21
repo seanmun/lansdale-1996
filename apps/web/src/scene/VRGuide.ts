@@ -1,5 +1,6 @@
 import { Anim, SnowState } from "@lansdale/shared";
 import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Group } from "three";
+import { useHud } from "../game/store";
 import type { Game } from "../game/Game";
 
 const key = "lansdale.vr.tutorial.v1";
@@ -11,8 +12,13 @@ const steps = [
   ["Throw", "Hold either trigger to charge. Aim or swing and release."],
   ["Climb", "Walk into a low fence while holding A."],
 ];
+const pigHints = {
+  near: ["Y   Grab the pig", "Two players must grab the pig to lift it."],
+  wait: ["Waiting for help", "Ask another player to grab the pig. Press Y to let go."],
+  carry: ["Carrying the pig", "Look to aim. Squeeze and release either trigger to heave."],
+};
 const controls = [
-  "Left stick   Move      Right stick   Turn", "Hold X or click + hold right stick   Rearview", "A                  Jump",
+  "Left stick   Move      Right stick   Turn", "Hold B or click + hold right stick   Rearview", "A   Jump       Y   Grab or drop pig",
   "Hold A + move into a fence to climb", "Either side grip    Pack on snow",
   "Either trigger    Charge, aim, release",
 ];
@@ -67,13 +73,14 @@ export class VRGuide {
         try { localStorage.setItem(key,"done"); } catch {}
       }
     }
-    this.panel.visible = this.active || this.reading;
+    const pig = useHud.getState().pig;
+    this.panel.visible = this.active || this.reading || !!pig;
     if (!this.panel.visible) return;
     const index = steps.findIndex((_,i) => !this.done.has(i));
-    const id = this.reading ? "wrist" : String(index);
+    const id = this.reading ? "wrist" : pig || String(index);
     if (id !== this.previous) {
       this.previous = id;
-      this.paint(index);
+      this.paint(index, pig ? pigHints[pig] : undefined);
     }
     this.panel.quaternion.copy(orientation);
     if (this.reading) {
@@ -86,7 +93,7 @@ export class VRGuide {
     }
   }
 
-  private paint(index: number) {
+  private paint(index: number, pig?: string[]) {
     const ctx = this.canvas.getContext("2d")!;
     ctx.clearRect(0,0,1024,512);
     ctx.fillStyle = "rgba(9,26,50,0.94)";
@@ -102,8 +109,8 @@ export class VRGuide {
       ctx.font = "bold 42px sans-serif";
       controls.forEach((line,i) => ctx.fillText(line,512,135+i*65,955));
     } else {
-      const [title, hint] = steps[index]!;
-      ctx.fillText("VR TRAINING   ·   " + (index+1) + " / 6      B  Skip step",512,188);
+      const [title, hint] = pig ?? steps[index]!;
+      ctx.fillText(pig ? "POOL PIG     ·     Y   Grab / let go" : "VR TRAINING   ·   " + (index+1) + " / 6      X  Skip step",512,188);
       ctx.fillStyle = "white";
       ctx.font = "bold 54px sans-serif";
       ctx.fillText(title!,512,261);
