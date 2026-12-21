@@ -32,9 +32,7 @@ const KEEP_RADIUS = 250;
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_PLANE = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const ROOF = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4);
-const LIMB = new THREE.CylinderGeometry(0.07, 0.13, 2.4, 5);
 const SNOW_CLUMP = new THREE.SphereGeometry(0.95, 7, 5);
-const FIR = new THREE.ConeGeometry(1, 1, 8);
 const DISC = new THREE.CylinderGeometry(1, 1, 1, 20);
 /** A triangular prism one unit wide, tall and long, its ridge along Z: a gable. */
 const GABLE = (() => {
@@ -999,20 +997,92 @@ function trashCan(solid: Mesher, box: WorldBox): void {
   for (const side of [-1, 1]) solid.box("#5f666e", x + side * r, top * 0.72, z, 0.05, 0.05, 0.2);
 }
 
-/** A tall evergreen, its branches weighed down with snow and low enough to disappear into. */
-function pine(solid: Mesher, box: WorldBox): void {
-  const top = box.hy * 2;
+const UP = new THREE.Vector3(0, 1, 0);
+const STEM = new THREE.CylinderGeometry(0.62, 1, 1, 7);
+const BOUGH = new THREE.CylinderGeometry(0.54, 1, 1, 5, 1, true);
+const TWIG = new THREE.CylinderGeometry(0.1, 1, 1, 3, 1, true);
+
+/** A tapered segment with its local Y axis pointing along the branch. */
+function limb(solid: Mesher, shape: THREE.BufferGeometry, color: string, a: THREE.Vector3, b: THREE.Vector3, radius: number) {
+  const axis = b.clone().sub(a);
+  const length = axis.length();
+  solid.place(shape, color, new THREE.Matrix4().compose(
+    a.clone().lerp(b, 0.5),
+    new THREE.Quaternion().setFromUnitVectors(UP, axis.normalize()),
+    new THREE.Vector3(radius, length, radius),
+  ));
+}
+
+function bareTree(solid: Mesher, box: WorldBox) {
   const rnd = seeded(box.id);
-  solid.box("#4d3b2d", box.x, top * 0.3, box.z, 0.34, top * 0.6, 0.34);
-  const tiers = 5;
+  const top = box.hy * 2;
+  const bark = rnd() < 0.5 ? TRUNK : "#604c40";
+  const base = new THREE.Vector3(box.x, 0, box.z);
+  const crown = base.clone().setY(top);
+  limb(solid, STEM, bark, base, crown, box.hx * 1.08);
+  const turn = rnd() * Math.PI * 2;
+  for (let i = 0; i < 7; i++) {
+    const angle = turn + i * 2.4 + rnd() * 0.35;
+    const start = base.clone().setY(top * (0.64 + i * 0.06));
+    const reach = (1.05 - i * 0.1) * (0.75 + rnd() * 0.4);
+    const rise = 0.4 + i * 0.12 + rnd() * 0.28;
+    const grow = (from: THREE.Vector3, direction: number, span: number, height: number) =>
+      from.clone().add(new THREE.Vector3(Math.cos(direction) * span, height, Math.sin(direction) * span));
+    const bend = grow(start, angle, reach, rise);
+    const end = grow(bend, angle + rnd() - 0.5, reach * 0.75, rise * 0.74);
+    limb(solid, BOUGH, bark, start, bend, 0.125);
+    limb(solid, BOUGH, bark, bend, end, 0.07);
+    // Snow settles on the flatter limbs, thinning out towards the tips.
+    if (rise < reach * 1.3) {
+      limb(solid, BOUGH, SNOW_COLOR, start.clone().setY(start.y + 0.12), bend.clone().setY(bend.y + 0.07), 0.085);
+    }
+    for (const side of [-1, 1]) {
+      const fork = grow(bend, angle + side * 1.1, 0.42 + rnd() * 0.44, 0.65 + rnd() * 0.6);
+      limb(solid, TWIG, bark, bend, fork, 0.05);
+      limb(solid, TWIG, bark, end, grow(end, angle + side * 0.85, 0.28 + rnd() * 0.48, 0.35 + rnd() * 0.6), 0.042);
+    }
+  }
+}
+
+/** Alternating drooping tips and recesses break up the outline of each whorl. */
+function firTier() {
+  const tier = new THREE.ConeGeometry(1, 1, 20);
+  const p = tier.attributes.position!;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    if (p.getY(i) > 0 || x * x + z * z < 0.1) continue;
+    const angle = Math.atan2(x, z);
+    const tip = Math.cos(angle * 10) > 0;
+    const scale = (tip ? 1 : 0.66) + 0.08 * Math.sin(angle * 3);
+    p.setXYZ(i, x * scale, tip ? -0.56 : -0.29, z * scale);
+  }
+  tier.computeVertexNormals();
+  return tier;
+}
+const FIR = firTier();
+
+function pine(solid: Mesher, box: WorldBox): void {
+  const low = box.variant === "pine";
+  // Stable per tree, including when the neighbourhood section is rebuilt.
+  const rnd = seeded(box.id);
+  const top = (box.hy * 2 + (low ? 0 : 2.05)) * (0.94 + rnd() * 0.24);
+  const base = low ? top * 0.1 : Math.max(0.4, top - 4.4);
+  const width = (low ? 1.75 : 1.9) * (0.87 + rnd() * 0.24);
+  const tiers = 5 + Math.floor(rnd() * 3);
+  const taper = 0.68 + rnd() * 0.18;
+  const coverage = 0.68 + rnd() * 0.19;
+  solid.add(STEM, TRUNK, box.x, top * 0.35, box.z, box.hx, top * 0.7, box.hz);
   for (let i = 0; i < tiers; i++) {
-    const t = i / (tiers - 1);
-    const r = 1.75 * (1 - t * 0.72);
-    const h = top * 0.36 * (1 - t * 0.25);
-    const y = top * 0.28 + t * top * 0.62;
-    const turn = rnd() * 6.28;
-    solid.add(FIR, i % 2 ? "#23402f" : "#2a4a36", box.x, y, box.z, r, h, r, 0, turn, 0);
-    solid.add(FIR, SNOW_COLOR, box.x, y + h * 0.2, box.z, r * 0.74, h * 0.66, r * 0.74, 0, turn + 0.4, 0);
+    // Keep the lowest skirt and the crown anchored while staggering the inner tiers.
+    const jitter = i === 0 || i === tiers - 1 ? 0 : (rnd() - 0.5) * 0.42;
+    const t = (i + jitter) / (tiers - 1);
+    const r = width * (1 - taper * t) * (0.93 + rnd() * 0.14);
+    const h = (top - base) * (0.42 - 0.14 * t);
+    const y = base + t * (top - base - h) + h / 2;
+    const turn = rnd() * Math.PI * 2;
+    solid.add(FIR, i % 2 ? "#214337" : "#305748", box.x, y, box.z, r, h, r, 0, turn, 0);
+    const snow = r * (coverage + rnd() * 0.1 - 0.05);
+    solid.add(FIR, SNOW_COLOR, box.x, y + h * 0.14, box.z, snow, h * 0.82, snow, 0, turn, 0);
   }
 }
 
@@ -1125,34 +1195,6 @@ function building(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): 
       }
       panel(rnd() < 0.28 ? glow : solid, box, face, "#93a9b8", along, s * 3.3 + 1.9, 1.7, 1.5);
     }
-  }
-}
-
-function tree(solid: Mesher, box: WorldBox): void {
-  const top = box.hy * 2;
-  if (box.variant !== "bare") {
-    solid.box("#5b4636", box.x, box.hy, box.z, box.hx * 2, top, box.hz * 2);
-    for (let i = 0; i < 3; i++) {
-      const r = 1.9 - i * 0.45;
-      const y = top - 1.4 + i * 1.25;
-      solid.add(FIR, "#2f5d3a", box.x, y, box.z, r, 1.9, r);
-      solid.add(FIR, SNOW_COLOR, box.x, y + 0.5, box.z, r * 0.72, 0.95, r * 0.72);
-    }
-    return;
-  }
-  solid.box(TRUNK, box.x, box.hy, box.z, box.hx * 2, top, box.hz * 2);
-  const limbs: [number, number, number][] = [
-    [0.9, 0.5, 0.7],
-    [-0.8, 0.9, -0.5],
-    [0.3, 1.3, -0.9],
-    [-0.5, 0.2, 0.9],
-  ];
-  for (const [x, y, z] of limbs) {
-    const lx = box.x + x * 0.5;
-    const ly = top + y * 0.5;
-    const lz = box.z + z * 0.5;
-    solid.add(LIMB, TRUNK, lx, ly, lz, 1, 1, 1, z * 0.6, 0, -x * 0.6);
-    solid.add(SNOW_CLUMP, SNOW_COLOR, lx + x * 0.8, ly + 1.1, lz + z * 0.8, 1, 0.45, 1);
   }
 }
 
@@ -1608,8 +1650,8 @@ function buildSection(data: SectionData): Built {
     else if (b.kind === "building") building(solid, glow, text, b);
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
     else if (b.kind === "fence") fence(solid, b);
-    else if (b.variant === "pine") pine(solid, b);
-    else if (b.kind === "tree") tree(solid, b);
+    else if (b.kind === "tree" && b.variant === "bare") bareTree(solid, b);
+    else if (b.kind === "tree") pine(solid, b);
     else if (b.variant === "trashcan") trashCan(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) {
