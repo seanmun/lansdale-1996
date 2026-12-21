@@ -1,3 +1,4 @@
+import { vehicleBody } from "./vehicleBody";
 import { curbBanks, roadMaterial, roadSurface, type StreetPiece } from "./winterRoad";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -218,16 +219,18 @@ class Lettering {
 
 const OUT: Record<Facing, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const SIGN_GREEN = "#1f6b45";
-const PLATE = "#1d2530";
+const WREATH = new THREE.TorusGeometry(0.4, 0.115, 5, 16);
+const WREATH_SIDE = WREATH.clone().rotateY(Math.PI / 2);
+const PLATE = "#37332e";
 
 /** A house number on a dark plate. A building with no known address shows its map number with a #. */
-function numberPlate(solid: Mesher, text: Lettering, box: WorldBox, face: Facing, cx: number, y: number, cz: number, height = 0.62): void {
+function numberPlate(solid: Mesher, text: Lettering, box: WorldBox, face: Facing, cx: number, y: number, cz: number, height = 0.25): void {
   const m = /^b0*(\d+)(-porch)?$/.exec(box.id);
   if (!m) return;
   const label = box.address ? box.address.split(" ")[0]! : `#${m[1]}`;
   const [ox, oz] = OUT[face];
-  const w = label.length * height * ADVANCE + 0.3;
-  solid.box(PLATE, cx, y, cz, ox ? 0.08 : w, height + 0.2, oz ? 0.08 : w);
+  const w = label.length * height * ADVANCE + 0.12;
+  solid.box(PLATE, cx, y, cz, ox ? 0.08 : w, height + 0.075, oz ? 0.08 : w);
   text.write(label, cx + ox * 0.05, y, cz + oz * 0.05, height, face);
 }
 
@@ -481,6 +484,18 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
     doorPart(paint, x, y, 0.27, panelH - 0.1, 0.085);
   }
   doorPart("#c5a569", 0.46, 0.97, 0.08, 0.09, 0.13);
+  // Wall-mounted letter box with a hinged lid, tucked beside the latch.
+  const mailX = 0.88;
+  if (width * 0.6 > mailX + 0.91) {
+    doorPart("#263330", mailX, 1.21, 0.32, 0.25, 0.13);
+    doorPart("#47514d", mailX, 1.35, 0.36, 0.055, 0.17);
+    doorPart("#ad9066", mailX, 1.23, 0.14, 0.04, 0.14);
+  }
+  if (detail() < 0.32) {
+    front(solid, alongX ? WREATH : WREATH_SIDE, "#205039", 0, glassY, 0.15, 0.46, 0.46, 0.46);
+    for (const sign of [-1, 1]) front(solid, UNIT_BOX, "#9c2730", sign * 0.065, glassY - 0.18, 0.21, 0.12, 0.09, 0.06);
+    front(solid, UNIT_BOX, "#c13432", 0, glassY - 0.18, 0.24, 0.06, 0.07, 0.06);
+  }
   if (white) {
     for (const side of [-0.6, 0.6]) {
       const along = side * width;
@@ -638,8 +653,8 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
     return;
   }
 
-  const plate = 0.42;
-  numberPlate(solid, text, box, face, box.x + ox * (alongX ? 0 : edge + 0.08), top + PORCH_CLEAR - 0.14 - (plate + 0.2) / 2, box.z + oz * (alongX ? edge + 0.08 : 0), plate);
+  const plate = 0.21;
+  numberPlate(solid, text, box, face, box.x + ox * (alongX ? 0 : edge + 0.08), top + PORCH_CLEAR - 0.14 - (plate + 0.075) / 2, box.z + oz * (alongX ? edge + 0.08 : 0), plate);
 }
 
 type PorchPart = (color: string, along: number, y: number, out: number, w: number, h: number, d: number, pitch?: number) => void;
@@ -659,7 +674,7 @@ function fairviewPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Faci
   };
 
   // The number is on the white board below the deck, beside the steps.
-  const plate = 0.34;
+  const plate = 0.19;
   const [px, pz] = at(1.06, depth / 2 + 0.06);
   part(PORCH_TRIM, 0, top - 0.3, depth / 2 + 0.02, width, 0.5, 0.04);
   numberPlate(solid, text, box, face, px, top - 0.3, pz, plate);
@@ -843,10 +858,10 @@ function brickPierPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Fac
 
   // The number runs down the posts between the window and the door.
   const digits = (box.address ?? "").split(" ")[0] ?? "";
-  const size0 = 0.26;
+  const size0 = 0.2;
   const a = right * middle;
   const out = edge + 0.07;
-  part(PLATE, a, top + 1.72, out, 0.3, digits.length * size0 + 0.14, 0.04);
+  part(PLATE, a, top + 1.72, out, 0.22, digits.length * size0 + 0.08, 0.04);
   [...digits].forEach((d, i) => {
     const x = alongX ? box.x + a : box.x + ox * (out + 0.03);
     const z = alongX ? box.z + oz * (out + 0.03) : box.z + a;
@@ -986,7 +1001,7 @@ function brickRow(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, f
   put(lit(0.5), GLASS, door, floor + 1.72, -0.09, 0.5, 0.26, 0.08);
   put(glow, "#ffe7a8", door - side * 0.82, floor + 1.95, -0.1, 0.13, 0.2, 0.13);
   put(solid, IRON, door - side * 0.82, floor + 2.08, -0.1, 0.17, 0.06, 0.17);
-  if (box.address) numberPlate(solid, text, box, face, (alongX ? box.x + right * door : box.x + ox * (D / 2 + 0.07)), floor + 2.5, alongX ? box.z + oz * (D / 2 + 0.07) : box.z + right * door, 0.3);
+  if (box.address) numberPlate(solid, text, box, face, (alongX ? box.x + right * door : box.x + ox * (D / 2 + 0.07)), floor + 2.5, alongX ? box.z + oz * (D / 2 + 0.07) : box.z + right * door, 0.2);
 
   /** Twin sashes in one white frame. */
   const twin = (along: number, y: number, tall: number, chance: number) => {
@@ -1185,40 +1200,11 @@ function parkedCar(solid: Mesher, box: WorldBox): void {
   const alongX = fx !== 0;
   const long = (alongX ? box.hx : box.hz) * 2;
   const wide = (alongX ? box.hz : box.hx) * 2;
-  const top = box.hy * 2;
-  const paint = box.color ?? "#1f2440";
-  /** A box by metres toward the nose from the middle, and metres to one side. */
-  const put = (shape: THREE.BufferGeometry, color: string, fwd: number, y: number, side: number, l: number, h: number, w: number) => {
-    const x = box.x + fx * fwd + (alongX ? 0 : side);
-    const z = box.z + fz * fwd + (alongX ? side : 0);
-    solid.add(shape, color, x, y, z, alongX ? l : w, h, alongX ? w : l);
-  };
-  const sill = van ? 0.95 : 0.85;
-  const hood = van ? 0.95 : 1.25;
-  const cabin = long - hood - (van ? 0.05 : 0.15);
-  const cabinMid = -long / 2 + (van ? 0.05 : 0.15) + cabin / 2;
-  // Body, then the cabin with a band of dark glass round it.
-  put(UNIT_BOX, paint, 0, 0.28 + (sill - 0.28) / 2, 0, long, sill - 0.28, wide);
-  put(UNIT_BOX, paint, cabinMid, (sill + top) / 2, 0, cabin, top - sill, wide - 0.14);
-  put(UNIT_BOX, "#232a33", cabinMid, sill + (top - sill) * 0.48, 0, cabin + 0.04, (top - sill) * 0.62, wide - 0.1);
-  put(UNIT_BOX, paint, cabinMid, sill + (top - sill) * 0.48, 0, 0.09, (top - sill) * 0.66, wide - 0.08);
-  put(UNIT_BOX, paint, cabinMid - cabin * 0.3, sill + (top - sill) * 0.48, 0, 0.09, (top - sill) * 0.66, wide - 0.08);
-  // Wood-grain panels down the sides, as on the family minivans of the time.
-  if (van) put(UNIT_BOX, "#6b4423", -0.1, 0.62, 0, long - 0.9, 0.36, wide + 0.03);
-  put(UNIT_BOX, "#b9bec4", long / 2 - 0.02, 0.38, 0, 0.1, 0.16, wide - 0.05);
-  put(UNIT_BOX, "#b9bec4", -long / 2 + 0.02, 0.38, 0, 0.1, 0.16, wide - 0.05);
-  for (const s of [-1, 1]) {
-    put(UNIT_BOX, "#e9e4c8", long / 2 + 0.01, 0.7, s * (wide / 2 - 0.28), 0.06, 0.14, 0.36);
-    put(UNIT_BOX, "#8f1f1f", -long / 2 - 0.01, 0.75, s * (wide / 2 - 0.2), 0.06, 0.2, 0.24);
-    for (const end of [-1, 1]) {
-      const x = box.x + fx * end * (long / 2 - 0.85) + (alongX ? 0 : s * (wide / 2 - 0.08));
-      const z = box.z + fz * end * (long / 2 - 0.85) + (alongX ? s * (wide / 2 - 0.08) : 0);
-      solid.add(DISC, "#17181a", x, 0.32, z, 0.32, 0.2, 0.32, alongX ? Math.PI / 2 : 0, 0, alongX ? 0 : Math.PI / 2);
-    }
-  }
-  // Snow on the roof and the hood.
-  put(UNIT_BOX, SNOW_COLOR, cabinMid, top + 0.07, 0, cabin - 0.15, 0.14, wide - 0.3);
-  put(UNIT_BOX, SNOW_COLOR, long / 2 - hood / 2 - 0.05, sill + 0.05, 0, hood - 0.2, 0.1, wide - 0.25);
+  // Leave the front bumper clear of the utility pole at the Fairview curb.
+  const clearance = box.id === "fairview-minivan" ? 0.18 : 0;
+  const body = vehicleBody(van ? "minivan" : "wagon", wide, long - clearance, box.hy * 2, box.color ?? "#1f2440");
+  body.translate(0, 0, clearance / 2);
+  solid.append(body.rotateY(Math.atan2(-fx, -fz)).translate(box.x, 0, box.z));
 }
 
 /** The ONE WAY sign: black, with the white arrow pointing down the street (-Z). Read from either side. */
@@ -1504,7 +1490,39 @@ interface StreetSign {
   alongZ: string;
 }
 
+interface UtilityPole {
+  box: WorldBox;
+  alongX: boolean;
+  next?: WorldBox;
+}
+
+const CABLE = new THREE.CylinderGeometry(1, 1, 1, 4, 1, true);
+
+function utilityPole(solid: Mesher, { box, alongX, next }: UtilityPole) {
+  const { x, z } = box;
+  const top = box.hy * 2 + 1.5;
+  solid.add(STEM, "#654733", x, top / 2, z, 0.14, top, 0.14);
+  solid.box("#79573b", x, top - 0.38, z, alongX ? 0.14 : 1.9, 0.14, alongX ? 1.9 : 0.14);
+  for (const side of [-0.78, 0.78]) {
+    const dx = alongX ? 0 : side, dz = alongX ? side : 0;
+    solid.add(DISC, "#425655", x + dx, top - 0.22, z + dz, 0.07, 0.2, 0.07);
+    if (!next) continue;
+    const start = new THREE.Vector3(x + dx, top - 0.16, z + dz);
+    const end = new THREE.Vector3(next.x + dx, next.hy * 2 + 1.34, next.z + dz);
+    const sag = start.distanceTo(end) * 0.012;
+    let prev = start;
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 6;
+      const point = start.clone().lerp(end, t);
+      point.y -= 4 * sag * t * (1 - t);
+      limb(solid, CABLE, "#282a2c", prev, point, 0.016);
+      prev = point;
+    }
+  }
+}
+
 interface SectionData extends Rect {
+  poles: UtilityPole[];
   signs: StreetSign[];
   key: string;
   flats: Flat[];
@@ -1527,7 +1545,7 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     const key = `${ix},${iz}`;
     let s = map.get(key);
     if (!s) {
-      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], streets: [], dashes: [], lines: [], boxes: [], decor: [], signs: [] };
+      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], streets: [], dashes: [], lines: [], boxes: [], decor: [], poles: [], signs: [] };
       map.set(key, s);
     }
     return s;
@@ -1580,6 +1598,26 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
   }
   for (const line of world.lines ?? []) at((line[0] + line[2]) / 2, (line[1] + line[3]) / 2).lines.push(line);
   for (const b of world.decor ?? []) at(b.x, b.z).decor.push(b);
+  // Only span lamps aligned on the same curb. Keep lot lights and floodlights separate.
+  const rows = new Map<string, WorldBox[]>();
+  for (const b of world.boxes) {
+    if (!/^lamp-[nsew]$/.test(b.variant ?? "")) continue;
+    const alongX = b.variant === "lamp-n" || b.variant === "lamp-s";
+    const key = b.variant + ":" + (alongX ? b.z : b.x);
+    const row = rows.get(key) ?? [];
+    row.push(b);
+    rows.set(key, row);
+  }
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.x - b.x || a.z - b.z);
+    row.forEach((box, index) => {
+      const alongX = box.variant === "lamp-n" || box.variant === "lamp-s";
+      const pole: UtilityPole = { box, alongX };
+      const next = row[index + 1];
+      if (next && Math.hypot(next.x - box.x, next.z - box.z) <= 94) pole.next = next;
+      at(box.x, box.z).poles.push(pole);
+    });
+  }
   for (const b of world.boxes) if (!isLamp(b)) at(b.x, b.z).boxes.push(b);
   findOpenSides(world.boxes);
   return [...map.values()];
@@ -1670,6 +1708,7 @@ interface Built {
   siding: THREE.BufferGeometry | null;
   solid: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
+  numbers: THREE.BufferGeometry | null;
   text: THREE.BufferGeometry | null;
   wire: THREE.BufferGeometry | null;
 }
@@ -1685,10 +1724,12 @@ function buildSection(data: SectionData): Built {
   const solid = new Mesher();
   const glow = new Mesher();
   const text = new Lettering();
+  const numbers = new Lettering();
   const wire = new Wire();
   const bulbs = new Bulbs();
   const lit = new Mesher();
   const pools = new Mesher();
+  for (const pole of data.poles) utilityPole(solid, pole);
   for (const s of data.signs) streetSign(solid, text, s);
   for (const f of data.flats) flats.flat(f.color, f.rect, f.y);
   for (const [x, z, alongX] of data.dashes) flats.add(UNIT_PLANE, "#d8c46a", x, 0.04, z, alongX ? 3 : 0.18, 1, alongX ? 0.18 : 3);
@@ -1697,15 +1738,15 @@ function buildSection(data: SectionData): Built {
   }
   for (const b of data.decor) {
     if (b.variant?.startsWith("tom-")) {
-      tomsHouse(solid, glow, text, b);
+      tomsHouse(solid, glow, numbers, b);
       tomsLights(bulbs, b);
     } else if (b.variant === "deli-e") {
       deli(solid, glow, text, b);
       deliLights(bulbs, b);
     } else if (b.variant === "twin-e") {
-      twin(solid, glow, text, b);
+      twin(solid, glow, numbers, b);
       twinLights(bulbs, b);
-    } else if (b.variant === "poolhouse-w") poolHouse(solid, glow, text, b);
+    } else if (b.variant === "poolhouse-w") poolHouse(solid, glow, text, b, numbers);
     else if (b.variant === "snackstand-s") snackStand(solid, text, b);
     else if (b.variant === "poolgarage-s") poolGarage(solid, text, b);
     else if (b.variant === "one-way") oneWay(solid, text, b);
@@ -1716,11 +1757,11 @@ function buildSection(data: SectionData): Built {
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
     if (b.kind === "house") {
-      house(solid, glow, text, b, walls);
+      house(solid, glow, numbers, b, walls);
       trimHouse(bulbs, b);
     } else if (b.variant?.startsWith("xmas-deer")) lightDeer(solid, bulbs, pools, b);
     else if (b.variant?.startsWith("xmas-santa")) plasticSanta(lit, pools, b);
-    else if (b.kind === "building") building(solid, glow, text, b);
+    else if (b.kind === "building") building(solid, glow, numbers, b);
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
     else if (b.kind === "fence") fence(solid, b);
     else if (b.kind === "tree" && b.variant === "bare") bareTree(solid, b);
@@ -1728,17 +1769,26 @@ function buildSection(data: SectionData): Built {
     else if (b.variant === "trashcan") trashCan(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) {
-      porch(solid, text, b);
+      porch(solid, numbers, b);
       trimPorch(bulbs, b);
     }
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else if (b.variant === "bush") bush(solid, b);
     else if (b.variant === "hedge") hedge(solid, b);
     else if (b.variant === "bigbush" || b.variant === "hidebush") bigBush(solid, b);
+    else if (b.id.startsWith("mailbox-")) {
+      solid.box("#67513c", b.x, 0.45, b.z, 0.12, 0.9, 0.12);
+      solid.box("#34485a", b.x, 0.99, b.z, 0.42, 0.27, 0.27);
+      solid.add(SNOW_CLUMP, SNOW_COLOR, b.x, 1.13, b.z, 0.24, 0.07, 0.16);
+      solid.box("#a82727", b.x, 1.14, b.z + 0.15, 0.03, 0.27, 0.03);
+      solid.box("#be342d", b.x + 0.05, 1.25, b.z + 0.15, 0.12, 0.07, 0.03);
+    }
     else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
-  return { panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  const addresses = numbers.build();
+  addresses?.computeVertexNormals();
+  return { numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -1748,6 +1798,7 @@ interface Materials {
   siding: THREE.MeshStandardMaterial;
   solid: THREE.Material;
   glow: THREE.MeshStandardMaterial;
+  numbers: THREE.MeshStandardMaterial;
   text: THREE.MeshBasicMaterial;
   wire: THREE.MeshStandardMaterial;
 }
@@ -1789,6 +1840,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       built.siding?.dispose();
       built.solid?.dispose();
       built.glow?.dispose();
+      built.numbers?.dispose();
       built.text?.dispose();
       built.wire?.dispose();
       built.bulbs?.dispose();
@@ -1806,6 +1858,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
       <mesh ref={holes} material={materials.solid} />
+      {built.numbers && <mesh geometry={built.numbers} material={materials.numbers} receiveShadow />}
       {built.text && <mesh geometry={built.text} material={materials.text} />}
       {built.wire && <mesh geometry={built.wire} material={materials.wire} renderOrder={2} />}
       {built.lit && <mesh geometry={built.lit} material={lights.lit} castShadow />}
@@ -1837,16 +1890,20 @@ export function World({ game }: { game: Game }) {
   const nextCheck = useRef(0);
 
   const materials = useMemo<Materials>(
-    () => ({
-      streets: roadMaterial(),
-      flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
-      brick: wallMaterial(true, seeded("brick")),
-      siding: wallMaterial(false, seeded("siding")),
-      solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
-      glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 }),
-      wire: new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }),
-      text: new THREE.MeshBasicMaterial({ map: makeGlyphAtlas(), transparent: true, alphaTest: 0.35 }),
-    }),
+    () => {
+      const atlas = makeGlyphAtlas();
+      return {
+        streets: roadMaterial(),
+        flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
+        brick: wallMaterial(true, seeded("brick")),
+        siding: wallMaterial(false, seeded("siding")),
+        solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
+        glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 }),
+        wire: new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }),
+        numbers: new THREE.MeshStandardMaterial({ map: atlas, color: "#d6c9ac", roughness: 1, alphaTest: 0.35 }),
+        text: new THREE.MeshBasicMaterial({ map: atlas, transparent: true, alphaTest: 0.35 }),
+      };
+    },
     [],
   );
   const lights = useMemo(() => lightMaterials(), []);

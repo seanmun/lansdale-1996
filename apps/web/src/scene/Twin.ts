@@ -257,9 +257,9 @@ export function twin(solid: Shapes, glow: Shapes, text: Writer, box: WorldBox): 
   for (const [i, address] of T.addresses.entries()) {
     const u = i === 0 ? U * 0.25 : U * 0.75;
     const y = (beam[0] + beam[1]) / 2;
-    bx(solid, PLATE, u - 0.42, u + 0.42, y - 0.17, y + 0.17, -pf - 0.09, -pf - 0.05);
+    bx(solid, PLATE, u - 0.26, u + 0.26, y - 0.13, y + 0.13, -pf - 0.09, -pf - 0.05);
     const [x, z] = f.at(u, -pf - 0.1);
-    text.write(address.split(" ")[0]!, x, y, z, 0.26, "e");
+    text.write(address.split(" ")[0]!, x, y, z, 0.19, "e");
   }
   // Round white columns: six across the front, three more down each side.
   const post = (u: number, v: number) => {

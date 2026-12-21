@@ -1,3 +1,4 @@
+import { WinterTrail } from "./WinterTrail";
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -127,6 +128,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
 
   const placeholder = <PlaceholderBody state={state} slot={entry.slot} faded={!entry.connected} />;
   return (
+    <>
     <group ref={root}>
       <group ref={body}>
         <ModelBoundary fallback={placeholder} onFail={() => entry.self && (game.modelFailed = true)}>
@@ -151,6 +153,8 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
         </sprite>
       )}
     </group>
+    <WinterTrail game={game} entry={entry} root={root} state={state} />
+    </>
   );
 }
 

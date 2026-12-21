@@ -290,12 +290,12 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
   }
   // The house number, hung from the beam over the steps.
   const label = (box.address ?? T.address).split(" ")[0]!;
-  const plateY = beam - 0.31;
-  const plateW = label.length * 0.42 * 0.62 + 0.3;
+  const plateY = beam - 0.15;
+  const plateW = label.length * 0.22 * 0.62 + 0.12;
   const pc = (posts[0]! + posts[1]!) / 2;
-  bx(solid, PLATE, pc - plateW / 2, pc + plateW / 2, plateY - 0.31, plateY + 0.31, 0.06, 0.14);
+  bx(solid, PLATE, pc - plateW / 2, pc + plateW / 2, plateY - 0.15, plateY + 0.15, 0.06, 0.14);
   const [px, pz] = f.at(pc, 0.05);
-  text.write(label, px, plateY, pz, 0.42, face);
+  text.write(label, px, plateY, pz, 0.22, face);
 
   // ---- the chimney, up through the long roof, with its iron T
   const c0 = 3.85;

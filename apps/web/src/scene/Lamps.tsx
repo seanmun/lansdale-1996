@@ -154,9 +154,10 @@ export function Lamps({ game }: { game: Game }) {
         const armed = s.dx !== 0 || s.dz !== 0;
         return (
           <group key={s.box.id}>
-            <mesh position={[s.box.x, top / 2, s.box.z]} material={mats.pole} castShadow>
+            {/* Armed street lamps hang on the wooden poles in the static section. */}
+            {(!armed || s.flood) && <mesh position={[s.box.x, top / 2, s.box.z]} material={mats.pole} castShadow>
               <cylinderGeometry args={[0.07, 0.11, top, 8]} />
-            </mesh>
+            </mesh>}
             {armed && (
               <mesh position={[s.box.x + (s.dx * ARM) / 2, top - 0.05, s.box.z + (s.dz * ARM) / 2]} material={mats.pole}>
                 <boxGeometry args={[Math.abs(s.dx) * ARM + 0.08, 0.08, Math.abs(s.dz) * ARM + 0.08]} />

@@ -1,3 +1,4 @@
+import { truckBody } from "./vehicleBody";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -10,10 +11,6 @@ import { ROAD_SNOW } from "./World";
 const ASPHALT = new THREE.Color("#50555c");
 const SNOWED = new THREE.Color(ROAD_SNOW);
 const TRUCK = "#e3a51c";
-const TRUCK_DARK = "#b9851a";
-const STEEL = "#2b2e33";
-const BLADE = "#f2c626";
-
 /** The longest stretch one quad of cleared road covers, so the fade at the tail is gradual. */
 const PIECE = 18;
 const MAX_QUADS = Math.ceil(PLOW.trail / PIECE) + 120;
@@ -99,64 +96,15 @@ function makeTrailGeometry(): THREE.BufferGeometry {
 /** The truck: cab, dump bed full of salt, an angled blade and an amber beacon. Its front points down local -Z. */
 function Truck({ beacon, brake }: { beacon: React.RefObject<THREE.MeshStandardMaterial | null>; brake: React.RefObject<THREE.MeshStandardMaterial | null> }) {
   const w = PLOW.halfWidth * 2;
+  const geometry = useMemo(() => truckBody("plow", PLOW.halfWidth, PLOW.halfLength, TRUCK, PLOW.blade), []);
   return (
     <>
-      <mesh position={[0, 0.78, 0.2]} castShadow>
-        <boxGeometry args={[w - 0.5, 0.36, 6.3]} />
-        <meshStandardMaterial color={STEEL} roughness={0.8} />
-      </mesh>
-      {/* Hood and cab. */}
-      <mesh position={[0, 1.42, -2.45]} castShadow>
-        <boxGeometry args={[w - 0.3, 0.95, 0.95]} />
-        <meshStandardMaterial color={TRUCK} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, 1.9, -1.3]} castShadow>
-        <boxGeometry args={[w - 0.1, 1.9, 1.4]} />
-        <meshStandardMaterial color={TRUCK} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, 2.3, -2.02]}>
-        <boxGeometry args={[w - 0.4, 0.75, 0.05]} />
-        <meshStandardMaterial color="#27323f" roughness={0.3} />
-      </mesh>
-      {[-1, 1].map((sx) => (
-        <mesh key={sx} position={[sx * (PLOW.halfWidth - 0.04), 2.3, -1.3]}>
-          <boxGeometry args={[0.05, 0.7, 0.95]} />
-          <meshStandardMaterial color="#27323f" roughness={0.3} />
-        </mesh>
-      ))}
-      <mesh position={[0, 2.89, -1.3]}>
-        <boxGeometry args={[w - 0.06, 0.1, 1.44]} />
-        <meshStandardMaterial color="#f4f8fc" roughness={1} />
+      <mesh geometry={geometry} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.62} metalness={0.12} />
       </mesh>
       <mesh position={[0, 3.03, -1.3]}>
         <boxGeometry args={[0.7, 0.18, 0.22]} />
         <meshStandardMaterial ref={beacon} color="#8a5a08" emissive="#ffab1a" emissiveIntensity={2} />
-      </mesh>
-      {/* Dump bed, loaded with salt. */}
-      <mesh position={[0, 1.75, 1.45]} castShadow>
-        <boxGeometry args={[w, 1.5, 3.7]} />
-        <meshStandardMaterial color={TRUCK_DARK} roughness={0.7} />
-      </mesh>
-      <mesh position={[0, 2.56, 1.45]}>
-        <boxGeometry args={[w - 0.3, 0.22, 3.4]} />
-        <meshStandardMaterial color="#e9edf1" roughness={1} />
-      </mesh>
-      {[-1, 1].flatMap((sx) =>
-        [-2.3, 1.1, 2.3].map((z) => (
-          <mesh key={`${sx}${z}`} position={[sx * (PLOW.halfWidth - 0.2), 0.5, z]} rotation-z={Math.PI / 2}>
-            <cylinderGeometry args={[0.5, 0.5, 0.38, 14]} />
-            <meshStandardMaterial color="#17181c" roughness={0.9} />
-          </mesh>
-        )),
-      )}
-      {/* The blade, angled to throw the snow to the kerb. */}
-      <mesh position={[0, 0.6, -3.05]}>
-        <boxGeometry args={[0.9, 0.3, 0.7]} />
-        <meshStandardMaterial color={STEEL} roughness={0.8} />
-      </mesh>
-      <mesh position={[0.05, 0.58, -3.5]} rotation-y={-0.36} castShadow>
-        <boxGeometry args={[PLOW.blade + 0.5, 1.05, 0.16]} />
-        <meshStandardMaterial color={BLADE} roughness={0.5} metalness={0.2} />
       </mesh>
       {[-1, 1].map((sx) => (
         <mesh key={sx} position={[sx * 0.85, 1.55, -2.94]}>

@@ -32,7 +32,7 @@ type Wall = "front" | "back" | "left" | "right";
  * The pool house at 560 E 4th St, drawn whole from its outline. Positions are in the building's own
  * frame (see POOL_HOUSE): `u` along the 4th St wall from the left, `v` back toward the pool, `y` up.
  */
-export function poolHouse(solid: Shapes, _glow: Shapes, text: Writer, box: WorldBox): void {
+export function poolHouse(solid: Shapes, _glow: Shapes, text: Writer, box: WorldBox, numbers: Writer): void {
   const f = houseFrame({ minX: box.x - box.hx, maxX: box.x + box.hx, minZ: box.z - box.hz, maxZ: box.z + box.hz }, "w");
   const P = POOL_HOUSE;
   const U = f.wide;
@@ -140,7 +140,7 @@ export function poolHouse(solid: Shapes, _glow: Shapes, text: Writer, box: World
   const [tx, tz] = f.at(mid, -0.11);
   text.write("FOURTH STREET", tx, P.eave + 0.75, tz, 0.4, "w");
   const [nx, nz] = f.at(mid, -0.07);
-  text.write("560", nx, P.hallTop + 0.3, nz, 0.24, "w");
+  numbers.write("560", nx, P.hallTop + 0.3, nz, 0.24, "w");
   // The door leaves, folded back inside the hall at both ends.
   for (const [v0, v1] of [[0.2, 1.12], [V - 1.12, V - 0.2]] as const) {
     for (const u of [h0 + 0.05, mid - 0.14, mid + 0.14, h1 - 0.05]) {

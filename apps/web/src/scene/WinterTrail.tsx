@@ -1,0 +1,188 @@
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import { Anim, CHARACTER_SIZE, PLAYER, isOnSnow, isOnStreet, isPlowed } from "@lansdale/shared";
+import type { Game } from "../game/Game";
+import type { RosterEntry } from "../game/store";
+import type { AvatarState } from "./Avatar";
+import { printSurface } from "./Snow";
+
+const COUNT = 36;
+const UP = new THREE.Vector3(0, 1, 0);
+
+function texture(boot: boolean) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  if (boot) {
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.roundRect(26, 5, 76, 73, 28);
+    ctx.roundRect(31, 86, 66, 36, 13);
+    ctx.fill();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.strokeStyle = "rgba(0,0,0,.55)";
+    ctx.lineWidth = 5;
+    for (const y of [18, 36, 54, 92, 107]) {
+      ctx.beginPath();
+      ctx.moveTo(25, y);
+      ctx.lineTo(64, y + 10);
+      ctx.lineTo(103, y);
+      ctx.stroke();
+    }
+  } else {
+    for (const [x, y, r] of [
+      [47, 64, 39],
+      [74, 53, 51],
+      [81, 78, 36],
+    ] as const) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(255,255,255,.78)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+    }
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function trail() {
+  const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const positions = new THREE.BufferAttribute(new Float32Array(COUNT * 12), 3);
+  const colors = new THREE.BufferAttribute(new Float32Array(COUNT * 16), 4);
+  const uv = [],
+    indices = [];
+  for (let i = 0; i < COUNT; i++) {
+    uv.push(...g.attributes.uv!.array);
+    for (const k of g.index!.array) indices.push(k + i * 4);
+  }
+  const mesh = new THREE.BufferGeometry();
+  mesh.setAttribute("position", positions);
+  mesh.setAttribute("color", colors);
+  mesh.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  mesh.setIndex(indices);
+  return {
+    mesh,
+    g,
+    positions,
+    colors,
+    born: new Float32Array(COUNT).fill(-100),
+    next: 0,
+    last: new THREE.Vector3(),
+    stride: 0,
+    cloud: new THREE.Vector3(),
+    direction: new THREE.Vector3(),
+    exhale: -10,
+    nextBreath: 0,
+    normal: new THREE.Vector3(),
+    vertex: new THREE.Vector3(),
+    rotation: new THREE.Quaternion(),
+  };
+}
+
+export function WinterTrail({
+  game,
+  entry,
+  root,
+  state,
+}: {
+  game: Game;
+  entry: RosterEntry;
+  root: RefObject<THREE.Group>;
+  state: RefObject<AvatarState>;
+}) {
+  const puff = useRef<THREE.Sprite>(null!);
+  const t = useMemo(trail, []);
+  const maps = useMemo(() => ({ boot: texture(true), breath: texture(false) }), []);
+  useEffect(
+    () => () => {
+      maps.boot.dispose();
+      maps.breath.dispose();
+      t.mesh.dispose();
+      t.g.dispose();
+    },
+    [maps, t],
+  );
+  useFrame(({ clock }) => {
+    const actor = root.current,
+      now = clock.elapsedTime;
+    const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
+    const active =
+      actor.visible &&
+      entry.connected &&
+      view &&
+      !view.hide &&
+      !view.caughtUntil &&
+      actor.position.distanceToSquared(game.selfPos) < 32 ** 2;
+    const p = actor.position,
+      yaw = actor.rotation.y;
+    const anim = state.current.anim;
+    const running = anim === Anim.Run;
+    const dist = p.distanceTo(t.last);
+    const walking = active && (running || anim === Anim.Walk) && dist < 2;
+    t.stride = walking ? t.stride + dist : 0;
+    const step = running ? 0.88 : 0.62;
+    while (dist > 0 && t.stride >= step) {
+      t.stride -= step;
+      const fraction = t.stride / dist;
+      const side = t.next % 2 ? 0.115 : -0.115;
+      const x = p.x + (t.last.x - p.x) * fraction + Math.cos(yaw) * side,
+        z = p.z + (t.last.z - p.z) * fraction - Math.sin(yaw) * side;
+      const street = isOnStreet(game.world, x, z);
+      if (street || isOnSnow(game.world, x, z)) {
+        t.normal.copy(UP);
+        const y = street ? 0.018 : printSurface(game.world, x, z, t.normal);
+        if (y >= 0 && Math.abs(y - p.y) < 0.34 && (!street || !isPlowed(game.world, game.plows, x, z))) {
+          const index = t.next++ % COUNT;
+          t.born[index] = now;
+          t.rotation.setFromUnitVectors(UP, t.normal);
+          for (let k = 0; k < 4; k++) {
+            const v = t.vertex.fromBufferAttribute(t.g.attributes.position!, k);
+            v.x *= 0.21;
+            v.z *= 0.305;
+            v.applyAxisAngle(UP, yaw - side * 0.8).applyQuaternion(t.rotation);
+            t.positions.setXYZ(index * 4 + k, x + v.x, y + v.y + 0.009, z + v.z);
+          }
+          t.positions.needsUpdate = true;
+        }
+      }
+    }
+    t.last.copy(p);
+    for (let i = 0; i < COUNT; i++) {
+      const alpha = 0.46 * Math.max(0, 1 - (now - t.born[i]!) / 6);
+      for (let k = 0; k < 4; k++) t.colors.setXYZW(i * 4 + k, 1, 1, 1, alpha);
+    }
+    t.colors.needsUpdate = true;
+    const mist = puff.current;
+    if (!active || anim === Anim.Climb) {
+      mist.visible = false;
+      t.exhale = -10;
+      return;
+    }
+    if (now >= t.nextBreath) {
+      t.exhale = now;
+      t.nextBreath = now + (running ? 1.1 : 2.65) + entry.slot * 0.035;
+      t.direction.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+      t.cloud.copy(p).addScaledVector(t.direction, 0.16);
+      t.cloud.y += PLAYER.height * (CHARACTER_SIZE[entry.character] ?? 1) * 0.86;
+    }
+    const age = (now - t.exhale) / (running ? 1.05 : 1.46);
+    mist.visible = age < 1;
+    if (!mist.visible) return;
+    mist.position.copy(t.cloud).addScaledVector(t.direction, age * 0.54);
+    mist.position.y += age * 0.22;
+    mist.position.x += age * age * 0.14;
+    mist.scale.setScalar(0.2 + age * 0.72);
+    mist.material.opacity = Math.sin(Math.PI * age) * 0.68;
+  });
+  return (
+    <>
+      <mesh geometry={t.mesh} frustumCulled={false}>
+        <meshBasicMaterial color="#40506b" map={maps.boot} vertexColors transparent depthWrite={false} />
+      </mesh>
+      <sprite ref={puff}>
+        <spriteMaterial map={maps.breath} transparent depthWrite={false} />
+      </sprite>
+    </>
+  );
+}

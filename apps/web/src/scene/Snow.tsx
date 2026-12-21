@@ -255,6 +255,25 @@ export function makeSnowMaterial(): THREE.MeshStandardMaterial {
 
 /** The snow is meshed in square tiles: finely around the player, coarsely out to where the fog hides it. */
 const TILE = 48;
+
+// Sample the same triangle as the nearby snow mesh, including its slope.
+export function printSurface(world: WorldManifest, x: number, z: number, normal: THREE.Vector3) {
+  const terrain = terrainOf(world);
+  const s: Sample = {y:0,lift:0,bare:false};
+  const cell = 0.5;
+  const x0 = Math.floor(x/cell)*cell, z0 = Math.floor(z/cell)*cell;
+  const far = x-x0+z-z0>cell;
+  const dx = far ? -cell : cell;
+  const a = far ? x0+cell : x0, b = far ? z0+cell : z0;
+  sample(terrain,a,b,cell,s);
+  const y=s.y;
+  sample(terrain,a+dx,b,cell,s);
+  const sx=(s.y-y)/dx;
+  sample(terrain,a,b+dx,cell,s);
+  const sz=(s.y-y)/dx;
+  normal.set(-sx,1,-sz).normalize();
+  return y+sx*(x-a)+sz*(z-b);
+}
 const FINE_RADIUS = 40;
 const FINE_KEEP = 56;
 const LOAD_RADIUS = 180;
