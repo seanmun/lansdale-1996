@@ -12,7 +12,7 @@ const steps = [
   ["Climb", "Walk into a low fence while holding A."],
 ];
 const controls = [
-  "Left stick     Move", "Right stick   Snap turn", "A                  Jump",
+  "Left stick   Move      Right stick   Turn", "Hold X or click + hold right stick   Rearview", "A                  Jump",
   "Hold A + move into a fence to climb", "Either side grip    Pack on snow",
   "Either trigger    Charge, aim, release",
 ];

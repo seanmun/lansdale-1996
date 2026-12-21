@@ -1,3 +1,4 @@
+import { VRMirror } from "./VRMirror";
 import { VRGuide } from "./VRGuide";
 import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -59,6 +60,7 @@ function Mitten({ side }: { side: number }) {
 // with the predicted player, leaving stereo projection and head pose to Three.
 export function VRRig({ game }: { game: Game }) {
   const { gl, camera } = useThree();
+  const mirror = useRef<VRMirror | null>(null);
   const guide = useRef<VRGuide | null>(null);
   const rig = useRef<Group>(null!);
   const left = useRef<Group>(null!);
@@ -76,6 +78,8 @@ export function VRRig({ game }: { game: Game }) {
     const root = rig.current;
     const end = () => {
       if (camera.parent !== root) return;
+      mirror.current?.dispose();
+      mirror.current = null;
       guide.current?.dispose();
       guide.current = null;
       root.remove(camera);
@@ -95,7 +99,7 @@ export function VRRig({ game }: { game: Game }) {
     };
   }, [camera, gl, input, state, game]);
 
-  useFrame((_, dt, frame) => {
+  useFrame(({ scene }, dt, frame) => {
     if (!gl.xr.isPresenting) return;
     const root = rig.current;
     if (camera.parent !== root) {
@@ -108,7 +112,7 @@ export function VRRig({ game }: { game: Game }) {
     root.visible = !!pose;
     left.current.visible = right.current.visible = false;
     let x = 0, z = 0, turn = 0, jump = false, pack = false, skip = false;
-    let leftTrigger = false, rightTrigger = false;
+    let leftTrigger = false, rightTrigger = false, peek = false;
     if (pose && space && frame && frame.session.visibilityState === "visible") {
       const { position, orientation } = pose.transform;
       state.head.set(0,0,-1).applyQuaternion(state.q.copy(orientation));
@@ -139,14 +143,17 @@ export function VRRig({ game }: { game: Game }) {
           x = pad.axes[2] ?? 0;
           z = -(pad.axes[3] ?? 0);
           leftTrigger = !!pad.buttons[0]?.pressed;
+          peek ||= !!pad.buttons[4]?.pressed;
         } else {
           turn = pad.axes[2] ?? 0;
+          peek ||= !!pad.buttons[3]?.pressed; // Right stick click leaves the movement thumb free.
           jump = !!pad.buttons[4]?.pressed;
           skip = !!pad.buttons[5]?.pressed;
           rightTrigger = !!pad.buttons[0]?.pressed;
         }
       }
-      const step = snap(turn, state.turn);
+      // Require recentering after a tilted stick click so release cannot snap the view.
+      const step = snap(turn, peek || state.turn);
       state.turn = step.latched;
       if (step.turn) {
         // Pivot around the headset even if the player has leaned off center.
@@ -197,6 +204,10 @@ export function VRRig({ game }: { game: Game }) {
     root.position.copy(state.origin).applyQuaternion(root.quaternion).negate().add(game.selfPos);
     ball.current.visible = hand.visible && (holding || game.self?.snow === SnowState.Collecting);
     ball.current.scale.setScalar(holding ? 1 : 0.55);
+    if (peek && pose) {
+      mirror.current ??= new VRMirror(root);
+      mirror.current.update(gl, scene, pose.transform, input.yaw, performance.now());
+    } else mirror.current?.hide();
   });
   return <group ref={rig} visible={false}>
     <group ref={left}><Mitten side={1} /></group>

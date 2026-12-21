@@ -7,6 +7,13 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   await page.addInitScript(() => {
     const pad = () => ({ axes: [0,0,0,0], buttons: Array.from({length:6}, () => ({pressed:false})) });
     const left = pad(), right = pad();
+    const mirror = { renders: 0 };
+    Object.assign(window, { mirror });
+    const viewport = WebGL2RenderingContext.prototype.viewport;
+    WebGL2RenderingContext.prototype.viewport = function (...args) {
+      if (args[2] === 512 && args[3] === 192) mirror.renders++;
+      return viewport.apply(this, args);
+    };
     const guide = { raised:false, labels: new Set<string>() };
     Object.assign(window, { guide });
     const draw = CanvasRenderingContext2D.prototype.fillText;
@@ -83,6 +90,20 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   await page.evaluate("window.left.buttons[0].pressed=false");
   await page.waitForFunction("window.__lansdale.impactCount===2");
   const yaw = Number(await page.evaluate("window.__lansdale.input.yaw"));
+  expect(await page.evaluate("window.mirror.renders")).toBe(0);
+  await page.evaluate("window.right.buttons[3].pressed=true; window.right.axes[2]=0.9");
+  await page.waitForFunction("window.mirror.renders >= 2");
+  await page.screenshot({path:"test-results/vr-mirror.png"});
+  expect(await page.evaluate("window.__lansdale.input.yaw")).toBeCloseTo(yaw);
+  await page.evaluate("window.right.buttons[3].pressed=false");
+  const count = Number(await page.evaluate("window.mirror.renders"));
+  await page.waitForTimeout(500);
+  expect(await page.evaluate("window.mirror.renders")).toBe(count);
+  expect(await page.evaluate("window.__lansdale.input.yaw")).toBeCloseTo(yaw);
+  await page.evaluate("window.right.axes[2]=0");
+  await page.evaluate("window.left.buttons[4].pressed=true");
+  await page.waitForFunction(`window.mirror.renders > ${count}`);
+  await page.evaluate("window.left.buttons[4].pressed=false");
   await page.evaluate("window.right.axes[2]=1");
   await page.waitForFunction(`Math.abs(window.__lansdale.input.yaw - (${yaw} - Math.PI/6)) < 0.001`);
   const y = Number(await page.evaluate("window.__lansdale.selfPos.y"));
