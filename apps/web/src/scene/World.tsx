@@ -278,15 +278,23 @@ function facingOf(box: WorldBox): Facing | null {
 }
 
 /** A thin panel (door, window) on one wall of a box. `along` is metres from the wall's centre. */
-function panel(out: Mesher, box: WorldBox, face: Facing, color: string, along: number, y: number, w: number, h: number): void {
+function panel(out: Mesher, box: WorldBox, face: Facing, color: string, along: number, y: number, w: number, h: number, depth = 0.03): void {
   const t = 0.08;
   if (face === "n" || face === "s") {
-    const z = box.z + (face === "s" ? 1 : -1) * (box.hz + 0.03);
+    const z = box.z + (face === "s" ? 1 : -1) * (box.hz + depth);
     out.box(color, box.x + along, y, z, w, h, t);
   } else {
-    const x = box.x + (face === "e" ? 1 : -1) * (box.hx + 0.03);
+    const x = box.x + (face === "e" ? 1 : -1) * (box.hx + depth);
     out.box(color, x, y, box.z + along, t, h, w);
   }
+}
+
+// Keep trim in the solid batch even when the pane lights up at dusk.
+function sash(solid: Mesher, glass: Mesher, box: WorldBox, face: Facing, along: number, y: number, w: number, h: number): void {
+  panel(solid, box, face, PORCH_TRIM, along, y, w + 0.16, h + 0.16, 0.01);
+  panel(glass, box, face, GLASS, along, y, w, h);
+  panel(solid, box, face, PORCH_TRIM, along, y, w, 0.065, 0.06);
+  panel(solid, box, face, "#f4f8ff", along, y - h / 2 - 0.04, w + 0.24, 0.09, 0.09);
 }
 
 const BACK: Record<Facing, Facing> = { n: "s", s: "n", e: "w", w: "e" };
@@ -313,13 +321,13 @@ function backWall(solid: Mesher, glow: Mesher, box: WorldBox, front: Facing, hom
     const wide = Math.min(1.2, each * 0.3);
     if (up > 0) {
       // Basement window beside the door, then the kitchen and bedroom windows above.
-      panel(lit(0.25), box, face, "#9fb6c9", mid - door, 1.35, Math.min(0.9, wide), 0.6);
-      for (const side of [-off, off]) panel(lit(0.6), box, face, "#9fb6c9", mid + side, up + 1.9, wide, 1.3);
+      sash(solid, lit(0.25), box, face, mid - door, 1.35, Math.min(0.9, wide), 0.6);
+      for (const side of [-off, off]) sash(solid, lit(0.6), box, face, mid + side, up + 1.9, wide, 1.3);
     } else {
-      panel(lit(0.6), box, face, "#9fb6c9", mid - door, 1.9, wide, 1.3);
+      sash(solid, lit(0.6), box, face, mid - door, 1.9, wide, 1.3);
     }
     const top = Math.min(up + 4.6, h - 1.1);
-    if (top > up + 3.6) for (const side of [-off, off]) panel(lit(0.3), box, face, "#9fb6c9", mid + side, top, wide, 1.2);
+    if (top > up + 3.6) for (const side of [-off, off]) sash(solid, lit(0.3), box, face, mid + side, top, wide, 1.2);
   }
 }
 
@@ -362,8 +370,8 @@ function sideWalls(solid: Mesher, glow: Mesher, box: WorldBox, front: Facing, up
     const rnd = seeded(`${box.id}/${face}`);
     for (let i = 0; i < rooms; i++) {
       const along = ((i + 0.5) / rooms - 0.5) * long;
-      panel(rnd() < 0.5 ? glow : solid, box, face, "#9fb6c9", along, up + 1.9, 1.1, 1.3);
-      if (h >= up + 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", along, Math.min(up + 4.4, h - 1.1), 1.1, 1.2);
+      sash(solid, rnd() < 0.5 ? glow : solid, box, face, along, up + 1.9, 1.1, 1.3);
+      if (h >= up + 5.4) sash(solid, rnd() < 0.3 ? glow : solid, box, face, along, Math.min(up + 4.4, h - 1.1), 1.1, 1.2);
     }
   }
 }
@@ -438,8 +446,8 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
     panel(solid, box, face, "#3d2b22", 0, up + 1.05, 1.1, 2.1);
     for (const side of [-0.6, 0.6]) {
       // Most families are home on a snow day, but not every window is lit.
-      panel(rnd() < 0.7 ? glow : solid, box, face, "#9fb6c9", side * width, up + 1.9, Math.min(1.5, width * 0.5), 1.3);
-      if (!flat && h >= up + 5.4) panel(rnd() < 0.3 ? glow : solid, box, face, "#9fb6c9", side * width, Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
+      sash(solid, rnd() < 0.7 ? glow : solid, box, face, side * width, up + 1.9, Math.min(1.5, width * 0.5), 1.3);
+      if (!flat && h >= up + 5.4) sash(solid, rnd() < 0.3 ? glow : solid, box, face, side * width, Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
     }
   }
   sideWalls(solid, glow, box, face, up);

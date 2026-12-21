@@ -28,6 +28,9 @@ const smooth = (a: number, b: number, x: number) => {
 const SKY_DAY = new THREE.Color("#d3dae3");
 const SKY_DUSK = new THREE.Color("#d79c86");
 const SKY_NIGHT = new THREE.Color("#0c1428");
+const ZENITH_DAY = new THREE.Color("#739aca");
+const ZENITH_NIGHT = new THREE.Color("#04091b");
+const TWILIGHT = new THREE.Color("#62658e");
 const HEMI_DAY = new THREE.Color("#e4ecfa");
 const HEMI_NIGHT = new THREE.Color("#7f95cf");
 const GROUND_DAY = new THREE.Color("#93a5cb");
@@ -46,6 +49,12 @@ export function DayNight({ game }: { game: Game }) {
   const sun = useRef<THREE.DirectionalLight>(null!);
   const sky = useMemo(() => SKY_DAY.clone(), []);
   const fog = useMemo(() => new THREE.Fog(SKY_DAY.clone(), 22, 150), []);
+  const skyUniforms = useMemo(() => ({
+    horizon: { value: sky },
+    overhead: { value: ZENITH_DAY.clone() },
+    towardSun: { value: new THREE.Vector3() },
+    warmth: { value: 0 },
+  }), [sky]);
   const nextUpdate = useRef(0);
 
   useEffect(() => {
@@ -74,19 +83,23 @@ export function DayNight({ game }: { game: Game }) {
 
     // Overcast snow-day sky, a warm band around sunrise and sunset, deep blue at night.
     sky.copy(SKY_NIGHT).lerp(SKY_DAY, day);
-    sky.lerp(SKY_DUSK, Math.max(0, 1 - Math.abs(el - 1) / 8) * 0.55);
+    const twilight = Math.max(0, 1 - Math.abs(el - 1) / 8);
+    sky.lerp(SKY_DUSK, twilight * 0.55);
+    skyUniforms.overhead.value.copy(ZENITH_NIGHT).lerp(ZENITH_DAY, day).lerp(TWILIGHT, twilight);
+    skyUniforms.warmth.value = smooth(-6, 2, el) * (1 - smooth(5, 30, el));
+    // Rotate the sky and the shadow light together into the street grid.
+    const bearing = ((game.world.gridBearing ?? 0) * Math.PI) / 180;
+    const x = s.east * Math.cos(bearing) - s.north * Math.sin(bearing);
+    const z = -(s.east * Math.sin(bearing) + s.north * Math.cos(bearing));
+    skyUniforms.towardSun.value.set(x, s.up, z);
     fog.color.copy(sky);
 
-    hemi.current.intensity = 0.5 + 1.4 * day;
+    hemi.current.intensity = 0.5 + 1.4 * day + 0.24 * twilight;
     hemi.current.color.copy(HEMI_NIGHT).lerp(HEMI_DAY, day);
     hemi.current.groundColor.copy(GROUND_NIGHT).lerp(GROUND_DAY, day);
 
     const light = sun.current;
     if (el > -2) {
-      // -Z points along the world's grid bearing (0 = north), +X a quarter turn clockwise from it.
-      const bearing = ((game.world.gridBearing ?? 0) * Math.PI) / 180;
-      const x = s.east * Math.cos(bearing) - s.north * Math.sin(bearing);
-      const z = -(s.east * Math.sin(bearing) + s.north * Math.cos(bearing));
       offset.set(x, Math.max(0.08, s.up), z).normalize().multiplyScalar(70);
       light.color.copy(SUN_LOW).lerp(SUN_HIGH, smooth(0, 22, el));
       light.intensity = 1.75 * smooth(-2, 9, el);
@@ -100,6 +113,38 @@ export function DayNight({ game }: { game: Game }) {
 
   return (
     <>
+      {/* Ignore camera translation and draw at the far plane behind opaque scenery. */}
+      <mesh frustumCulled={false} renderOrder={1000}>
+        <boxGeometry />
+        <shaderMaterial
+          side={THREE.BackSide}
+          depthWrite={false}
+          uniforms={skyUniforms}
+          vertexShader={`
+            varying vec3 ray;
+            void main() {
+              ray = position;
+              gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
+            }
+          `}
+          fragmentShader={`
+            varying vec3 ray;
+            uniform vec3 horizon, overhead, towardSun;
+            uniform float warmth;
+            void main() {
+              vec3 dir = normalize(ray);
+              float height = max(dir.y, 0.0);
+              vec3 color = mix(horizon, overhead, 1.0 - exp(-4.0 * height));
+              float angle = max(0.0, 1.0 - dot(dir, towardSun));
+              float halo = exp(-6.0 * angle) + 0.6 * exp(-100.0 * angle);
+              color += vec3(0.55, 0.27, 0.10) * halo * warmth * smoothstep(0.0, 0.09, height);
+              gl_FragColor = vec4(color, 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }
+          `}
+        />
+      </mesh>
       <hemisphereLight ref={hemi} args={["#f4f8fd", "#a9b4c4", 1.9]} />
       <directionalLight
         ref={sun}
