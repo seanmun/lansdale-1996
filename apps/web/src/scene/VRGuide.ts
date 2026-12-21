@@ -7,14 +7,14 @@ const steps = [
   ["Look around", "Turn your head to explore. Look at your left wrist for controls."],
   ["Move", "Push the left stick to walk. Flick the right stick to turn."],
   ["Jump", "Press A on your right controller."],
-  ["Pack snow", "Stand still on snowy grass. Squeeze the left grip."],
-  ["Throw", "Hold the right trigger. Swing or point, then release."],
+  ["Pack snow", "Stand still on snowy grass. Squeeze either side grip."],
+  ["Throw", "Hold either trigger to charge. Aim or swing and release."],
   ["Climb", "Walk into a low fence while holding A."],
 ];
 const controls = [
   "Left stick     Move", "Right stick   Snap turn", "A                  Jump",
-  "Hold A + move into a fence to climb", "Left grip       Pack on snow",
-  "Right trigger   Hold, swing, release",
+  "Hold A + move into a fence to climb", "Either side grip    Pack on snow",
+  "Either trigger    Charge, aim, release",
 ];
 
 // Draw into the stereo scene. Browser overlays disappear inside an immersive session.

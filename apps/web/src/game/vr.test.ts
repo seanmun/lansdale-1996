@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { SNOW } from "@lansdale/shared";
-import { release, snap } from "./vr";
+import { release, snap, ThrowStroke } from "./vr";
 
 const forward = { x: 0, y: 0, z: -1 };
 
@@ -26,4 +26,32 @@ it("maps the swing to world space and respects launch limits", () => {
   const high = release({x:0,y:10,z:-1}, forward, 0, 0);
   expect(high.pitch).toBe(SNOW.maxPitch);
   expect(high.power).toBe(1);
+});
+
+it("keeps a forward throw through a late downward follow-through at Quest frame rates", () => {
+  for (const hz of [72, 90, 120]) {
+    const stroke = new ThrowStroke();
+    let velocity = forward;
+    for (let i = 0; i < hz * 0.16; i++) {
+      const t = i / hz;
+      velocity = stroke.sample({
+        x: 0, y: 1.5 + Math.min(t,0.08) - 5 * Math.max(0,t-0.08), z: -4 * Math.min(t,0.08),
+      }, forward, 1 / hz);
+    }
+    const shot = release(velocity, {x:0,y:-1,z:0}, 0, 0);
+    expect(shot.pitch).toBeGreaterThan(0.2);
+    expect(shot.power).toBeGreaterThan(0.6);
+  }
+});
+
+it("rejects the backswing and expires old motion for a steady charged shot", () => {
+  const stroke = new ThrowStroke();
+  let v = forward;
+  for (let i=0;i<10;i++) v = stroke.sample({x:0,y:0,z:i*0.04}, forward, 0.01);
+  expect(v.z).toBe(0);
+  for (let i=9;i>=0;i--) v = stroke.sample({x:0,y:0,z:i*0.04}, forward, 0.01);
+  expect(v.z).toBeCloseTo(-4);
+  for (let i=0;i<20;i++) v = stroke.sample({x:0,y:0,z:0}, forward, 0.01);
+  expect(release(v, forward, 0, 1).power).toBe(1);
+  expect(release(v, forward, 0, 1).pitch).toBeCloseTo(0.21);
 });

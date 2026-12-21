@@ -180,6 +180,7 @@ export class Game {
   aiming = false;
   /** How far the throw is wound up while aiming, 0 to 1; and when the wind-up began. */
   throwPower = 0;
+  vrAim?: Required<ThrowMessage>;
   private aimSince = 0;
   /** When each player last started a throw, for the arm animation (performance.now ms). */
   readonly throwAt = new Map<string, number>();

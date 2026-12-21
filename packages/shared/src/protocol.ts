@@ -38,6 +38,7 @@ export interface JoinOptions {
 }
 
 export interface ThrowMessage {
+  left?: boolean;
   yaw: number;
   pitch: number;
   /** How far the throw was wound up: 0 (a tap) to 1. Full power when left out. */
@@ -140,11 +141,12 @@ export function parseInput(raw: unknown): PlayerInput | null {
 
 export function parseThrow(raw: unknown): ThrowMessage | null {
   if (!isObj(raw)) return null;
+  if (raw.left !== undefined && typeof raw.left !== "boolean") return null;
   const { yaw, pitch, power = 1 } = raw;
   if (!finite(yaw) || !finite(pitch) || Math.abs(yaw) > 1e4) return null;
   if (pitch < SNOW.minPitch - 1e-3 || pitch > SNOW.maxPitch + 1e-3) return null;
   if (!finite(power) || power < 0 || power > 1) return null;
-  return { yaw: wrapAngle(yaw), pitch, power };
+  return { yaw: wrapAngle(yaw), pitch, power, ...(raw.left ? { left: true } : {}) };
 }
 
 /** Which way to heave the pig, or null if the message is malformed. */

@@ -71,6 +71,17 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   await page.screenshot({path:"test-results/vr.png"});
   await page.evaluate("window.right.buttons[0].pressed=false");
   await page.waitForFunction("window.__lansdale.impactCount===1");
+  await page.evaluate("window.left.buttons[1].pressed=false");
+  await page.waitForFunction("window.__lansdale.input.aiming===false && !window.__lansdale.vrAim");
+  await page.waitForTimeout(500);
+  await page.evaluate("window.right.buttons[1].pressed=true");
+  await page.waitForFunction("window.__lansdale.self.snow===2");
+  await page.evaluate("window.left.buttons[0].pressed=true");
+  await page.waitForFunction("window.__lansdale.vrAim?.power===1");
+  expect(await page.evaluate("window.__lansdale.vrAim.left")).toBe(true);
+  await page.screenshot({path:"test-results/vr-left.png"});
+  await page.evaluate("window.left.buttons[0].pressed=false");
+  await page.waitForFunction("window.__lansdale.impactCount===2");
   const yaw = Number(await page.evaluate("window.__lansdale.input.yaw"));
   await page.evaluate("window.right.axes[2]=1");
   await page.waitForFunction(`Math.abs(window.__lansdale.input.yaw - (${yaw} - Math.PI/6)) < 0.001`);

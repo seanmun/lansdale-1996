@@ -577,3 +577,13 @@ describe("throw power", () => {
     for (const power of [-0.1, 1.5, NaN, "1", null]) expect(parseThrow({ yaw: 0, pitch: 0.2, power })).toBeNull();
   });
 });
+
+it("mirrors the throwing arm without changing speed or direction", () => {
+  const from = { x: 0, y: 0, z: 0 };
+  const msg = parseThrow({ yaw: 0, pitch: 0.2, left: true })!;
+  const left = throwParams(from, msg.yaw, msg.pitch, msg.power, msg.left);
+  const right = throwParams(from, 0, 0.2);
+  expect(left.origin.x).toBe(-right.origin.x);
+  expect(left.velocity).toEqual(right.velocity);
+  expect(parseThrow({ yaw: 0, pitch: 0.2, left: "false" })).toBeNull();
+});

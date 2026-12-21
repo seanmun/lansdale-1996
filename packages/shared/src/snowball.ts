@@ -44,15 +44,16 @@ export function throwSpeed(power: number): number {
 }
 
 /** Hand position and launch velocity for a throw from `p` aimed along yaw/pitch, at a power from 0 to 1. */
-export function throwParams(p: Vec3, yaw: number, pitch: number, power = 1): { origin: Vec3; velocity: Vec3 } {
+export function throwParams(p: Vec3, yaw: number, pitch: number, power = 1, left = false): { origin: Vec3; velocity: Vec3 } {
+  const side = left ? -0.3 : 0.3;
   const speed = throwSpeed(power);
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   const cp = Math.cos(pitch);
   const dir = { x: -sin * cp, y: Math.sin(pitch), z: -cos * cp };
   return {
-    // Chest height, half a meter forward, a little to the right (the throwing arm).
-    origin: { x: p.x - sin * 0.5 + cos * 0.3, y: p.y + 1.35, z: p.z - cos * 0.5 - sin * 0.3 },
+    // Chest height, half a meter forward, toward the throwing arm.
+    origin: { x: p.x - sin * 0.5 + cos * side, y: p.y + 1.35, z: p.z - cos * 0.5 - sin * side },
     velocity: { x: dir.x * speed, y: dir.y * speed, z: dir.z * speed },
   };
 }

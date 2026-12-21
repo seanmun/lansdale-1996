@@ -279,13 +279,13 @@ export class GameSim {
   }
 
   /** Returns null on success or the reason the request was refused. */
-  requestThrow(id: string, yaw: number, pitch: number, power = 1): string | null {
+  requestThrow(id: string, yaw: number, pitch: number, power = 1, left = false): string | null {
     const p = this.players.get(id);
     if (!p) return "unknown player";
     if (p.snow !== SnowState.Holding) return "no snowball";
     if (this.tick < p.nextThrowTick) return "throwing too fast";
     if (this.snowballs.size >= SNOW.maxActive) return "too many snowballs in the air";
-    const { origin, velocity } = throwParams(p.state, yaw, pitch, power);
+    const { origin, velocity } = throwParams(p.state, yaw, pitch, power, left);
     // Rounded to float32 so the server simulates exactly the numbers clients receive.
     const f = Math.fround;
     const sb: Snowball = {

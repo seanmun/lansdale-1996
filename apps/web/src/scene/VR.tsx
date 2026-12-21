@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Group, Mesh, Quaternion, Vector3, type WebGLRenderer } from "three";
 import { SnowState, SNOW } from "@lansdale/shared";
 import type { Game } from "../game/Game";
-import { release, snap } from "../game/vr";
+import { release, snap, ThrowStroke } from "../game/vr";
 
 export function VRButton({ gl }: { gl: WebGLRenderer }) {
   const [status, set] = useState("hidden");
@@ -64,10 +64,12 @@ export function VRRig({ game }: { game: Game }) {
   const left = useRef<Group>(null!);
   const right = useRef<Group>(null!);
   const ball = useRef<Mesh>(null!);
+  const meter = useRef<Group>(null!);
+  const fill = useRef<Mesh>(null!);
   const [state] = useState(() => ({
-    turn: false, throwing: false, origin: new Vector3(), calibrated: false,
-    last: new Vector3(), velocity: new Vector3(), ray: new Vector3(), head: new Vector3(),
-    q: new Quaternion(), tracked: false,
+    turn: false, hand: "right" as "left" | "right", throwing: false, origin: new Vector3(), calibrated: false,
+    stroke: new ThrowStroke(), leftRay: new Vector3(), rightRay: new Vector3(), head: new Vector3(),
+    q: new Quaternion(),
   }));
   const input = game.input;
   useEffect(() => {
@@ -82,14 +84,16 @@ export function VRRig({ game }: { game: Game }) {
       input.pitch = -0.12;
       camera.near = 0.1;
       camera.updateProjectionMatrix();
-      state.calibrated = state.turn = state.throwing = state.tracked = false;
+      state.calibrated = state.turn = state.throwing = false;
+      state.stroke.clear();
+      game.vrAim = undefined;
     };
     gl.xr.addEventListener("sessionend", end);
     return () => {
       gl.xr.removeEventListener("sessionend", end);
       end();
     };
-  }, [camera, gl, input, state]);
+  }, [camera, gl, input, state, game]);
 
   useFrame((_, dt, frame) => {
     if (!gl.xr.isPresenting) return;
@@ -103,7 +107,8 @@ export function VRRig({ game }: { game: Game }) {
     const pose = space && frame?.getViewerPose(space);
     root.visible = !!pose;
     left.current.visible = right.current.visible = false;
-    let x = 0, z = 0, turn = 0, jump = false, pack = false, trigger = false, skip = false;
+    let x = 0, z = 0, turn = 0, jump = false, pack = false, skip = false;
+    let leftTrigger = false, rightTrigger = false;
     if (pose && space && frame && frame.session.visibilityState === "visible") {
       const { position, orientation } = pose.transform;
       state.head.set(0,0,-1).applyQuaternion(state.q.copy(orientation));
@@ -123,22 +128,22 @@ export function VRRig({ game }: { game: Game }) {
         hand.visible = true;
         hand.position.copy(grip.transform.position);
         hand.quaternion.copy(grip.transform.orientation);
+        const ray = frame.getPose(source.targetRaySpace, space);
+        (isLeft ? state.leftRay : state.rightRay).set(0,0,-1)
+          .applyQuaternion(state.q.copy(ray?.transform.orientation ?? grip.transform.orientation));
+        if (pad.buttons[1]?.pressed) {
+          pack = true;
+          if (!state.throwing && game.self?.snow === SnowState.None) state.hand = source.handedness;
+        }
         if (isLeft) {
           x = pad.axes[2] ?? 0;
           z = -(pad.axes[3] ?? 0);
-          pack = !!pad.buttons[1]?.pressed;
+          leftTrigger = !!pad.buttons[0]?.pressed;
         } else {
           turn = pad.axes[2] ?? 0;
           jump = !!pad.buttons[4]?.pressed;
           skip = !!pad.buttons[5]?.pressed;
-          trigger = !!pad.buttons[0]?.pressed;
-          const ray = frame.getPose(source.targetRaySpace, space);
-          state.ray.set(0,0,-1).applyQuaternion(state.q.copy(ray?.transform.orientation ?? grip.transform.orientation));
-          if (state.tracked && dt > 0 && dt < 0.1) {
-            state.last.subVectors(hand.position, state.last).divideScalar(dt);
-            state.velocity.lerp(state.last, 1 - Math.exp(-dt * 32));
-          } else state.velocity.setScalar(0);
-          state.last.copy(hand.position);
+          rightTrigger = !!pad.buttons[0]?.pressed;
         }
       }
       const step = snap(turn, state.turn);
@@ -151,33 +156,63 @@ export function VRRig({ game }: { game: Game }) {
       }
       input.yaw = root.rotation.y + heading;
     }
-    state.tracked = right.current.visible;
     const moving = Math.hypot(x,z) > 0.2;
     input.touch.mx = moving ? x : 0;
     input.touch.mz = moving ? z : 0;
     input.hold("jump", jump);
     input.hold("collect", pack);
     const holding = game.self?.snow === SnowState.Holding;
-    const shot = state.throwing && !trigger && state.tracked && holding
-      ? release(state.velocity, state.ray, root.rotation.y, game.throwPower) : undefined;
-    state.throwing = trigger && holding;
-    game.frame(Math.min(dt, 0.25), shot, state.throwing);
+    // The first trigger owns this throw until release, even if both are squeezed.
+    if (!state.throwing && holding && leftTrigger !== rightTrigger) {
+      state.hand = leftTrigger ? "left" : "right";
+    }
+    const useLeft = state.hand === "left";
+    const hand = useLeft ? left.current : right.current;
+    const trigger = useLeft ? leftTrigger : rightTrigger;
+    const ray = useLeft ? state.leftRay : state.rightRay;
+    const aiming = holding && trigger && hand.visible;
+    const releasing = state.throwing && !trigger && hand.visible && holding;
+    const velocity = aiming || releasing ? state.stroke.sample(hand.position, state.head, dt) : null;
+    const shot = releasing && velocity
+      ? release(velocity, ray, root.rotation.y, game.throwPower, useLeft) : undefined;
+    if (!aiming) state.stroke.clear();
+    state.throwing = aiming;
+    game.frame(Math.min(dt, 0.25), shot, aiming);
+    game.vrAim = aiming && velocity
+      ? release(velocity, ray, root.rotation.y, game.throwPower, useLeft) : undefined;
+    ball.current.position.set(0,0.09,-0.105).applyQuaternion(hand.quaternion).add(hand.position);
+    meter.current.visible = !!game.vrAim;
+    if (game.vrAim && pose) {
+      meter.current.position.copy(ball.current.position);
+      meter.current.position.y += 0.16;
+      meter.current.quaternion.copy(pose.transform.orientation);
+      fill.current.scale.x = game.vrAim.power;
+      fill.current.position.x = (game.vrAim.power - 1) * 0.09;
+    }
     if (pose && frame?.session.visibilityState === "visible") {
       guide.current ??= new VRGuide(root, state.head);
       guide.current.update(game, pose.transform.position, state.q.copy(pose.transform.orientation),
         left.current, moving, jump, !!shot, skip);
     }
     root.position.copy(state.origin).applyQuaternion(root.quaternion).negate().add(game.selfPos);
-    ball.current.visible = holding || game.self?.snow === SnowState.Collecting;
+    ball.current.visible = hand.visible && (holding || game.self?.snow === SnowState.Collecting);
     ball.current.scale.setScalar(holding ? 1 : 0.55);
   });
   return <group ref={rig} visible={false}>
     <group ref={left}><Mitten side={1} /></group>
-    <group ref={right}>
-      <Mitten side={-1} />
-      <mesh ref={ball} position={[0,0.09,-0.105]}>
-        <sphereGeometry args={[SNOW.radius,20,14]} />
-        <meshStandardMaterial color="#f4faff" />
+    <group ref={right}><Mitten side={-1} /></group>
+    <mesh ref={ball}>
+      <sphereGeometry args={[SNOW.radius,20,14]} />
+      <meshStandardMaterial color="#f4faff" />
+    </mesh>
+    <group ref={meter} visible={false}>
+      <mesh>
+        <planeGeometry args={[0.19,0.024]} />
+        <meshBasicMaterial color="#11243a" toneMapped={false} />
+      </mesh>
+      <mesh ref={fill} position={[0,0,0.002]}>
+        <planeGeometry args={[0.18,0.014]} />
+        <meshBasicMaterial color="#ff962f" toneMapped={false} />
       </mesh>
     </group>
   </group>;

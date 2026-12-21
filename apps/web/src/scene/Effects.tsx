@@ -175,9 +175,10 @@ export function AimArc({ game }: { game: Game }) {
 
   useFrame(({ gl }) => {
     // A hockey ball goes where you are looking, along the ground: there is no arc to show.
-    points.visible = !gl.xr.isPresenting && game.aiming && !game.carrying;
+    const aim = gl.xr.isPresenting ? game.vrAim : undefined;
+    points.visible = (!gl.xr.isPresenting || !!aim) && game.aiming && !game.carrying;
     if (!points.visible) return;
-    const { origin, velocity } = throwParams(game.selfPos, game.input.yaw, game.input.throwPitch(), game.throwPower);
+    const { origin, velocity } = throwParams(game.selfPos, aim?.yaw ?? game.input.yaw, aim?.pitch ?? game.input.throwPitch(), aim?.power ?? game.throwPower, aim?.left);
     const sb = { ox: origin.x, oy: origin.y, oz: origin.z, vx: velocity.x, vy: velocity.y, vz: velocity.z };
     const pos = points.geometry.getAttribute("position") as THREE.BufferAttribute;
     let n = 0;

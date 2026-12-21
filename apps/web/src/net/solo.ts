@@ -105,7 +105,7 @@ export class SoloRoom {
       this.reject("collectSnow", this.sim.requestCollect(SELF));
     } else if (type === Msg.ThrowSnowball) {
       const msg = parseThrow(payload);
-      if (msg) this.reject("throwSnowball", this.sim.requestThrow(SELF, msg.yaw, msg.pitch, msg.power));
+      if (msg) this.reject("throwSnowball", this.sim.requestThrow(SELF, msg.yaw, msg.pitch, msg.power, msg.left));
     } else if (type === Msg.Use) {
       this.reject("use", this.sim.requestUse(SELF));
     } else if (type === Msg.Heave) {
