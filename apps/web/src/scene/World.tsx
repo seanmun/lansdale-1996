@@ -7,6 +7,7 @@ import type { Game } from "../game/Game";
 import { isLamp } from "./Lamps";
 import { HockeyNet, Prop, SnowPile } from "./Props";
 import { daylight } from "./Sky";
+import { isBrick, wallGeometry, wallMaterial } from "./houseWalls";
 import { SnowGround } from "./Snow";
 import { FAIRVIEW, christmasTrim } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
@@ -383,7 +384,7 @@ const TIN_RED = "#8c3b33";
 const AWNING = "#5e1c22";
 const IRON = "#23262b";
 
-function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
+function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, walls: { brick: Mesher; siding: Mesher }): void {
   const fv = FAIRVIEW.get(box.id);
   // The row was built in runs of eight, and every second home's parapet is a step lower.
   const h = box.hy * 2 + (fv === undefined ? 0 : 0.9 - 0.3 * Math.floor((fv % 8) / 2));
@@ -398,7 +399,11 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
   const flat = variant.startsWith("row") || variant === "wing-flat";
   const up = /up-[nsew]$/.test(variant) ? RAISE : 0;
   const rise = garage ? 1.1 : 2.2;
-  solid.box(box.color ?? "#a9744f", box.x, h / 2, box.z, box.hx * 2, h, box.hz * 2);
+  const color = box.color ?? "#a9744f";
+  const wallBatch = isBrick(color) ? walls.brick : walls.siding;
+  const shell = wallGeometry(box.hx * 2, h, box.hz * 2);
+  wallBatch.add(shell, color, box.x, h / 2, box.z, 1, 1, 1);
+  shell.dispose();
   if (flat) solid.box(SNOW_COLOR, box.x, h + 0.1, box.z, box.hx * 2 - 0.5, 0.2, box.hz * 2 - 0.5);
   else solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
   if (!face) return;
@@ -409,7 +414,13 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
     panel(solid, box, face, "#d9d9d4", 0, 1.05, Math.min(2.6, width * 1.5), 2.1);
     return;
   }
-  if (!flat) solid.box("#7a4a3a", box.x + box.hx * 0.55, h + 1.6, box.z, 0.8, 2, 0.8);
+  if (!flat) {
+    const chimney = box.x + box.hx * 0.55;
+    solid.box("#7a4a3a", chimney, h + 1.6, box.z, 0.8, 2, 0.8);
+    solid.box("#55453d", chimney, h + 2.59, box.z, 0.94, 0.14, 0.94);
+    solid.box(SNOW_COLOR, chimney, h + 2.71, box.z, 0.96, 0.11, 0.96);
+    solid.box("#dedbd2", box.x, h - 0.08, box.z, box.hx * 2 + 0.86, 0.16, box.hz * 2 + 0.86);
+  }
   const [ox, oz] = OUT[face];
   const alongX = oz !== 0;
   const wall = alongX ? box.hz : box.hx;
@@ -426,13 +437,47 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
     if (alongX) solid.add(DISC, PORCH_TRIM, x, y, z, half, 0.08, 0.24, Math.PI / 2, 0, 0);
     else solid.add(DISC, PORCH_TRIM, x, y, z, 0.24, 0.08, half, 0, 0, Math.PI / 2);
   };
+  const detail = seeded(box.id + "/trim");
+  if (!flat) {
+    front(solid, UNIT_BOX, "#959da1", 0, h - 0.06, 0.5, width * 2 + 1, 0.14, 0.15);
+    front(solid, UNIT_BOX, SNOW_COLOR, 0, h + 0.05, 0.49, width * 2 + 1, 0.1, 0.2);
+    for (const side of [-1, 1]) {
+      front(solid, UNIT_BOX, PORCH_TRIM, side * (width - 0.09), h / 2, 0.03, 0.18, h, 0.08);
+    }
+    const pipe = (detail() < 0.5 ? -1 : 1) * (width - 0.1);
+    front(solid, UNIT_BOX, "#aab1b1", pipe, h / 2, 0.13, 0.105, h - 0.24, 0.105);
+    front(solid, UNIT_BOX, "#aab1b1", pipe, h - 0.16, 0.32, 0.105, 0.105, 0.48);
+  }
+  const shutter = ["#374d48", "#343d52", "#633638", "#394048"][Math.floor(detail() * 4)]!;
   const rnd = seeded(box.id);
   backWall(solid, glow, box, face, flat ? Math.max(1, Math.round((width * 2) / 6)) : 1, up);
-  if (fv !== undefined) {
-    // A white door with a dark light in it, and white sashes, each under its arch.
-    arch(0, up + 2.1, 0.6);
-    front(solid, UNIT_BOX, PORCH_TRIM, 0, up + 1.05, 0.04, 1.2, 2.1, 0.08);
-    front(solid, UNIT_BOX, "#2b3138", 0, up + 1.45, 0.06, 0.72, 0.95, 0.08);
+  // Stepped casing, glazing bead and two raised panels below the glass.
+  const white = fv !== undefined;
+  const paint = white ? PORCH_TRIM : "#50382c";
+  const shadow = white ? "#a59e90" : "#301e18";
+  const bead = white ? "#fffaf0" : "#80563e";
+  const doorPart = (color: string, x: number, y: number, w: number, height: number, depth: number) =>
+    front(solid, UNIT_BOX, color, x, up + y, depth / 2, w, height, depth);
+  if (white) arch(0, up + 2.1, 0.6);
+  else doorPart(PORCH_TRIM, 0, 2.14, 1.39, 0.12, 0.16);
+  doorPart(paint, 0, 1.05, 1.1, 2.1, 0.04);
+  const glassY = white ? 1.45 : 1.57;
+  const glassW = white ? 0.72 : 0.8;
+  const glassH = white ? 0.95 : 0.7;
+  doorPart(bead, 0, glassY, glassW + 0.09, glassH + 0.09, 0.095);
+  doorPart(white ? "#2b3138" : "#344453", 0, glassY, glassW, glassH, 0.105);
+  const panelH = white ? 0.67 : 0.87;
+  for (const side of [-1, 1]) {
+    doorPart(PORCH_TRIM, side * 0.6, 1.05, 0.12, 2.1, 0.1);
+    doorPart("#fffcf3", side * 0.64, 1.05, 0.035, 2.1, 0.13);
+    const x = side * 0.215;
+    const y = 0.16 + panelH / 2;
+    doorPart(shadow, x, y, 0.36, panelH, 0.05);
+    doorPart(bead, x, y, 0.325, panelH - 0.04, 0.07);
+    doorPart(paint, x, y, 0.27, panelH - 0.1, 0.085);
+  }
+  doorPart("#c5a569", 0.46, 0.97, 0.08, 0.09, 0.13);
+  if (white) {
     for (const side of [-0.6, 0.6]) {
       const along = side * width;
       arch(along, up + 2.62, 0.72);
@@ -441,11 +486,19 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
       front(solid, UNIT_BOX, PORCH_TRIM, along, up + 1.9, 0.09, 1.16, 0.07, 0.08);
     }
   } else {
-    panel(solid, box, face, "#3d2b22", 0, up + 1.05, 1.1, 2.1);
     for (const side of [-0.6, 0.6]) {
-      // Most families are home on a snow day, but not every window is lit.
-      sash(solid, rnd() < 0.7 ? glow : solid, box, face, side * width, up + 1.9, Math.min(1.5, width * 0.5), 1.3);
-      if (!flat && h >= up + 5.4) sash(solid, rnd() < 0.3 ? glow : solid, box, face, side * width, Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2);
+      const along = side * width;
+      const window = (y: number, w: number, height: number, chance: number) => {
+        sash(solid, rnd() < chance ? glow : solid, box, face, along, y, w, height);
+        if (flat || width - Math.abs(along) < w / 2 + 0.64 || Math.abs(along) < w / 2 + 1.15) return;
+        for (const sign of [-1, 1]) {
+          const x = along + sign * (w / 2 + 0.27);
+          panel(solid, box, face, shutter, x, y, 0.34, height + 0.16);
+          for (const dy of [-0.44, 0, 0.44]) panel(solid, box, face, shutter, x, y + dy * height, 0.36, 0.085, 0.06);
+        }
+      };
+      window(up + 1.9, Math.min(1.5, width * 0.5), 1.3, 0.7);
+      if (!flat && h >= up + 5.4) window(Math.min(up + 4.4, h - 1.1), Math.min(1.3, width * 0.45), 1.2, 0.3);
     }
   }
   sideWalls(solid, glow, box, face, up);
@@ -453,6 +506,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): voi
 
   // White coping along the top of the parapet.
   front(solid, UNIT_BOX, PORCH_TRIM, 0, h - 0.09, 0.03, width * 2, 0.18, 0.1);
+  front(solid, UNIT_BOX, SNOW_COLOR, 0, h + 0.055, 0.035, width * 2, 0.11, 0.2);
   // One bay for each home in the outline.
   const homes = Math.max(1, Math.round((width * 2) / 6));
   const bay = Math.min(2.5, ((width * 2) / homes) * 0.5);
@@ -517,6 +571,10 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
   const edge = depth / 2 - 0.08;
   const postX = (i: number) => -span / 2 + (span * i) / bays;
   for (let i = 0; i <= bays; i++) part(PORCH_TRIM, postX(i), top + PORCH_CLEAR / 2, edge, raised ? 0.2 : 0.14, PORCH_CLEAR, raised ? 0.2 : 0.14);
+  for (let i = 0; i <= bays; i++) {
+    part(PORCH_TRIM, postX(i), top + 0.18, edge, 0.26, 0.36, 0.26);
+    part(PORCH_TRIM, postX(i), top + PORCH_CLEAR - 0.19, edge, 0.32, 0.12, 0.28);
+  }
   // The opening in the rail: the whole middle bay, or on a raised porch just the head of the stairs.
   const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
   const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, -gap], [gap, span / 2]];
@@ -554,14 +612,15 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
     // Rails down both ends, which also part one row home's porch from the next.
     for (const end of [-1, 1]) part(railColor, (end * span) / 2, y, 0, railThick - 0.01, railThick, depth - 0.16);
   }
-  if (raised && !screened) {
+  if (!screened) {
     for (const [from, to] of runs) {
       const n = Math.floor((to - from) / (iron ? 0.2 : 0.28));
-      for (let i = 1; i < n; i++) part(railColor, from + ((to - from) * i) / n, top + 0.48, edge, iron ? 0.025 : 0.05, 0.7, iron ? 0.025 : 0.05);
+      for (let i = 1; i < n; i++) part(railColor, from + ((to - from) * i) / n, top + (raised ? 0.48 : 0.635), edge, iron ? 0.025 : 0.05, raised ? 0.7 : 0.43, iron ? 0.025 : 0.05);
     }
   }
 
   const roofDepth = depth + 0.35;
+  part("#a8adae", 0, top + PORCH_CLEAR + 0.04, depth / 2 + 0.36, width + 0.3, 0.11, 0.12);
   const roofY = top + PORCH_CLEAR + 0.08 + (PORCH_PITCH * roofDepth) / 2;
   part(PORCH_TRIM, 0, top + PORCH_CLEAR - 0.07, edge, width, 0.14, 0.14);
   if (fv === undefined) {
@@ -1601,6 +1660,8 @@ interface Built {
   lit: THREE.BufferGeometry | null;
   pools: THREE.BufferGeometry | null;
   flats: THREE.BufferGeometry | null;
+  brick: THREE.BufferGeometry | null;
+  siding: THREE.BufferGeometry | null;
   solid: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
   text: THREE.BufferGeometry | null;
@@ -1608,6 +1669,7 @@ interface Built {
 }
 
 function buildSection(data: SectionData): Built {
+  const walls = { brick: new Mesher(), siding: new Mesher() };
   const flats = new Mesher();
   const solid = new Mesher();
   const glow = new Mesher();
@@ -1643,7 +1705,7 @@ function buildSection(data: SectionData): Built {
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
     if (b.kind === "house") {
-      house(solid, glow, text, b);
+      house(solid, glow, text, b, walls);
       trimHouse(bulbs, b);
     } else if (b.variant?.startsWith("xmas-deer")) lightDeer(solid, bulbs, pools, b);
     else if (b.variant?.startsWith("xmas-santa")) plasticSanta(lit, pools, b);
@@ -1665,11 +1727,13 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("parked-")) parkedCar(solid, b);
     else solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
-  return { panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), flats: flats.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
   flat: THREE.Material;
+  brick: THREE.MeshStandardMaterial;
+  siding: THREE.MeshStandardMaterial;
   solid: THREE.Material;
   glow: THREE.MeshStandardMaterial;
   text: THREE.MeshBasicMaterial;
@@ -1708,6 +1772,8 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
     () => () => {
       holes.current?.geometry.dispose();
       built.flats?.dispose();
+      built.brick?.dispose();
+      built.siding?.dispose();
       built.solid?.dispose();
       built.glow?.dispose();
       built.text?.dispose();
@@ -1721,6 +1787,8 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   return (
     <group>
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
+      {built.brick && <mesh geometry={built.brick} material={materials.brick} castShadow receiveShadow />}
+      {built.siding && <mesh geometry={built.siding} material={materials.siding} castShadow receiveShadow />}
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
       <mesh ref={holes} material={materials.solid} />
@@ -1757,6 +1825,8 @@ export function World({ game }: { game: Game }) {
   const materials = useMemo<Materials>(
     () => ({
       flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
+      brick: wallMaterial(true, seeded("brick")),
+      siding: wallMaterial(false, seeded("siding")),
       solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
       glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 }),
       wire: new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }),
@@ -1768,6 +1838,8 @@ export function World({ game }: { game: Game }) {
   useEffect(() => () => lights.dispose(), [lights]);
   useEffect(
     () => () => {
+      materials.brick.map?.dispose();
+      materials.siding.map?.dispose();
       materials.text.map?.dispose();
       materials.wire.map?.dispose();
       Object.values(materials).forEach((m) => m.dispose());
