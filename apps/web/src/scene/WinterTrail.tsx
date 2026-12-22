@@ -1,3 +1,4 @@
+import { sfx } from "../game/audio";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -108,7 +109,7 @@ export function WinterTrail({
       now = clock.elapsedTime;
     const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
     const active =
-      actor.visible &&
+      (actor.visible || entry.self) &&
       entry.connected &&
       view &&
       !view.hide &&
@@ -133,6 +134,7 @@ export function WinterTrail({
         t.normal.copy(UP);
         const y = street ? 0.018 : printSurface(game.world, x, z, t.normal);
         if (y >= 0 && Math.abs(y - p.y) < 0.34 && (!street || !isPlowed(game.world, game.plows, x, z))) {
+          if (entry.self) sfx.footstep(running);
           const index = t.next++ % COUNT;
           t.born[index] = now;
           t.rotation.setFromUnitVectors(UP, t.normal);
@@ -154,7 +156,7 @@ export function WinterTrail({
     }
     t.colors.needsUpdate = true;
     const mist = puff.current;
-    if (!active || anim === Anim.Climb) {
+    if (!actor.visible || !active || anim === Anim.Climb) {
       mist.visible = false;
       t.exhale = -10;
       return;

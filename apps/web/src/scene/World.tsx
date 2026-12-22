@@ -414,6 +414,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   shell.dispose();
   if (flat) solid.box(SNOW_COLOR, box.x, h + 0.1, box.z, box.hx * 2 - 0.5, 0.2, box.hz * 2 - 0.5);
   else solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
+  if (box.id === "b0418" || box.id === "b0419") return;
   if (!face) return;
   const width = face === "n" || face === "s" ? box.hx : box.hz;
   // A house with a porch hangs its number from the porch instead, where the street can see it.
@@ -553,6 +554,82 @@ const SCREENED_PORCHES = ["15 E 4th St", "17 E 4th St"];
 const SCREEN = "#4f5857";
 
 /** A front porch: the box is its deck, facing away from the house wall it stands against. */
+// Looking east from Fourth Street. The paired entrances share a gable at z=50.
+function samFront(s: Mesher, text: Lettering): void {
+  const trim = "#f3ecda", shadow = "#b7b09f", glass = "#354453", red = "#b51f30";
+  const panel = (color: string, z: number, y: number, w: number, h: number, x = -116, depth = 0.06) =>
+    s.box(color, x, y, z, depth, h, w);
+  panel(trim, 49.95, 7.68, 10.5, 0.18, -113.9, 0.28);
+  panel(SNOW_COLOR, 49.95, 7.83, 10.5, 0.14, -113.9, 0.36);
+  for (let i = 0; i < 5; i++) {
+    panel("#93897b", 50, 1.71 - i * 0.15, 3.5, 0.05, -116.3 - i * 0.3, 0.06);
+    panel("#ede5d8", 50, 1.75 - i * 0.15, 3.5, 0.035, -116.3 - i * 0.3, 0.09);
+  }
+  panel("#847668", 49.95, 0.875, 10.5, 1.75, -114.9, 2.2);
+  panel(trim, 49.95, 1.69, 10.5, 0.12, -116);
+  for (const side of [-1, 1]) {
+    const bay = 50 + side * 3.55;
+    panel(trim, bay, 3.12, 3.3, 2.74, -114.9, 2.2);
+    for (let i = 0; i < 4; i++) {
+      const z = bay + (i - 1.5) * 0.79;
+      panel(shadow, z, 2.05, 0.71, 0.43, -116.01);
+      panel(trim, z, 2.05, 0.66, 0.38, -116.02);
+      panel(glass, z, 3.13, 0.72, 1.57, -116.015);
+      if (i === 1 || i === 2) panel(trim, z, 3.13, 0.73, 0.045, -116.05);
+      panel(glass, z, 4.11, 0.72, 0.25, -116.015);
+    }
+    panel(trim, bay, 2.31, 3.32, 0.07, -116.05, 0.13);
+    panel(trim, bay, 4.48, 3.36, 0.18, -114.99, 2.42);
+    panel(SNOW_COLOR, bay, 4.62, 3.4, 0.12, -115, 2.48);
+    for (let i = -2; i <= 2; i++) panel(shadow, bay + i * 0.68, 4.33, 0.1, 0.14, -116.06, 0.18);
+    for (let i = 0; i < 3; i++) {
+      const z = 50 + side * (1.05 + 1.69 * i);
+      panel(trim, z, 5.89, 0.84, 1.62, -113.84, 0.1);
+      panel(i === 2 ? "#d6a372" : glass, z, 5.9, 0.7, 1.48, -113.9);
+      panel(trim, z, 5.9, 0.74, 0.05, -113.94);
+      panel(trim, z, 5.07, 0.97, 0.1, -113.92, 0.23);
+      for (let k = -4; k <= 4; k++)
+        s.add(UNIT_BOX, "#74382a", -113.86, 6.82 - k*k*0.006, z+k*0.12, 0.13, 0.2, 0.113, k*0.09);
+      if (side < 0 && i === 1) {
+        panel("#b1b0a6", z, 5.31, 0.52, 0.36, -114, 0.34);
+        for (let j = 0; j < 6; j++) panel("#534f49", z, 5.21+j*0.04, 0.39, 0.02, -114.17);
+      }
+    }
+    for (const off of [-0.76, 0.76]) {
+      s.add(SNOW_CLUMP, "#274237", -116.51, 1.52, bay+off, 0.55, 0.74, 0.82);
+      s.add(SNOW_CLUMP, SNOW_COLOR, -116.51, 2.04, bay+off, 0.46, 0.24, 0.65);
+    }
+    const angle = Math.atan(0.43);
+    s.add(UNIT_BOX, trim, -115.07, 4.92, 50+side*1.08, 2.57, 0.16, 2.39, side*angle);
+    s.add(UNIT_BOX, SNOW_COLOR, -115.07, 5.05, 50+side*1.08, 2.61, 0.12, 2.4, side*angle);
+    for (let i = 1; i <= 3; i++) panel(trim, 50+side*i*0.56, 5.2-i*0.24, 0.09, 0.18, -116.16, 0.28);
+  }
+  s.add(GABLE, trim, -114.95, 4.895, 50, 4.30, 0.93, 2.3, 0, Math.PI / 2);
+  panel(trim, 50, 4.37, 4.14, 0.16, -116.06, 0.18);
+  panel(trim, 51.84, 3.02, 0.18, 2.57, -115.91, 0.18);
+  panel(trim, 49.05, 3.06, 1.9, 2.62, -114.9, 2.2);
+  for (const z of [48.32, 49.78]) {
+    for (let i = 0; i < 5; i++) panel(glass, z, 2.39+i*0.327, 0.25, 0.29, -116.02);
+    panel(glass, z, 4.1, 0.25, 0.26, -116.02);
+  }
+  panel(glass, 49.05, 4.1, 1, 0.26, -116.02);
+  panel(red, 49.05, 2.83, 1, 2.16, -116.04);
+  panel("#542629", 49.05, 3.02, 0.78, 1.54, -116.08);
+  panel("#dedacb", 49.05, 3.02, 0.73, 1.49, -116.09);
+  for (let i = 0; i < 23; i++) panel(shadow, 49.05, 2.31+i*0.064, 0.73, 0.009, -116.1);
+  s.add(WREATH, "#224733", -116.17, 3.39, 49.05, 0.49, 0.49, 0.49, 0, Math.PI/2);
+  text.write("17", -116.08, 2.17, 49.05, 0.11, "w");
+  panel("#8b1621", 49.05, 2.03, 0.76, 0.12, -116.06);
+  panel("#b28948", 49.05, 1.87, 0.28, 0.06, -116.08);
+  s.add(SNOW_CLUMP, "#ac8043", -116.12, 2.72, 48.61, 0.06, 0.06, 0.06);
+  panel(trim, 50.95, 2.86, 1.16, 2.22, -113.88, 0.18);
+  panel("#e9a870", 50.95, 3.19, 0.77, 1.19, -113.96);
+  panel(trim, 50.95, 3.19, 0.8, 0.05, -113.99);
+  text.write("19", -114, 2.41, 50.95, 0.12, "w");
+  for (const x of [-116.1, -117.39]) panel(trim, 50, 2.18+(x+116.1)*0.5, 0.055, 0.9, x);
+  s.add(UNIT_BOX, trim, -116.75, 2.31, 50, 1.57, 0.06, 0.06, 0, 0, Math.atan(0.5));
+}
+
 function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
   const face = facingOf(box) ?? "s";
   const [ox, oz] = OUT[face];
@@ -1756,10 +1833,12 @@ function buildSection(data: SectionData): Built {
   }
   for (const b of data.boxes) {
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
+    if (b.id === "b0418-porch") samFront(solid, numbers);
+    if (b.variant === "sam-part" || b.id === "b0418-porch" || b.id === "b0419-porch") continue;
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
     if (b.kind === "house") {
       house(solid, glow, numbers, b, walls);
-      trimHouse(bulbs, b);
+      if (b.id !== "b0418" && b.id !== "b0419") trimHouse(bulbs, b);
     } else if (b.variant?.startsWith("xmas-deer")) lightDeer(solid, bulbs, pools, b);
     else if (b.variant?.startsWith("xmas-santa")) plasticSanta(lit, pools, b);
     else if (b.kind === "building") building(solid, glow, numbers, b);

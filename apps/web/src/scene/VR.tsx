@@ -1,9 +1,10 @@
+import { pulse } from "../game/feedback";
 import { VRMirror } from "./VRMirror";
 import { VRGuide } from "./VRGuide";
 import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Group, Mesh, Quaternion, Vector3, type WebGLRenderer } from "three";
-import { SnowState, SNOW } from "@lansdale/shared";
+import { SnowState, SNOW, DT } from "@lansdale/shared";
 import { useHud } from "../game/store";
 import type { Game } from "../game/Game";
 import { release, snap, ThrowStroke } from "../game/vr";
@@ -40,7 +41,19 @@ export function VRButton({ gl }: { gl: WebGLRenderer }) {
     disabled={status === "Starting VR…"} onClick={enter}>{status}</button>;
 }
 
+// Sleeve and trim follow the winter outfit. Keep the mitten silhouette readable in snow.
+const sleeves: Record<string, [string,string]> = {
+  sean: ["#2149ad","#e84442"], patrick: ["#243358","#c4473e"],
+  tom: ["#075449","#b7c0c1"], matt: ["#21212b","#ff7024"],
+  anthony: ["#087441","#f2cc47"], kevin: ["#194732","#ffc542"],
+  tommy: ["#293764","#eeeeef"], jason: ["#172e53","#959ca5"],
+  lisa: ["#fafafa","#132b55"], hanna: ["#b41e32","#171724"],
+  gerry: ["#bf2930","#f4f3ea"], sam: ["#f3f3eb","#bd2525"],
+};
+
 function Mitten({ side }: { side: number }) {
+  const id = useHud(h => h.roster.find(r => r.self)?.character);
+  const [coat, trim] = sleeves[id ?? "sean"] ?? sleeves.sean!;
   return <>
     <mesh scale={[0.052,0.065,0.093]}>
       <sphereGeometry args={[1,16,12]} />
@@ -52,7 +65,11 @@ function Mitten({ side }: { side: number }) {
     </mesh>
     <mesh position={[0,0,0.076]} rotation={[Math.PI/2,0,0]}>
       <cylinderGeometry args={[0.052,0.05,0.045]} />
-      <meshStandardMaterial color="#a42736" />
+      <meshStandardMaterial color={trim} />
+    </mesh>
+    <mesh position={[0,-0.005,0.184]} rotation={[Math.PI/2,0,0]}>
+      <cylinderGeometry args={[0.078,0.055,0.18,14]} />
+      <meshStandardMaterial color={coat} roughness={0.78} />
     </mesh>
   </>;
 }
@@ -71,6 +88,8 @@ export function VRRig({ game }: { game: Game }) {
   const fill = useRef<Mesh>(null!);
   const [state] = useState(() => ({
     grab: false, pigTrigger: false,
+    snow: SnowState.None as number, packTime: 0, lastHit: 0, lastThrow: 0,
+    palm: new Vector3(),
     turn: false, hand: "right" as "left" | "right", throwing: false, origin: new Vector3(), calibrated: false,
     stroke: new ThrowStroke(), leftRay: new Vector3(), rightRay: new Vector3(), head: new Vector3(),
     q: new Quaternion(),
@@ -107,6 +126,10 @@ export function VRRig({ game }: { game: Game }) {
     const root = rig.current;
     if (camera.parent !== root) {
       input.resetControls();
+      state.lastHit = game.hitAt.get(game.selfId) ?? 0;
+      state.lastThrow = game.throwAt.get(game.selfId) ?? 0;
+      state.snow = game.self?.snow ?? SnowState.None;
+      state.packTime = 0;
       root.add(camera);
       camera.near = 0.035;
     }
@@ -115,6 +138,7 @@ export function VRRig({ game }: { game: Game }) {
     root.visible = !!pose;
     left.current.visible = right.current.visible = false;
     let x = 0, z = 0, turn = 0, jump = false, pack = false, skip = false;
+    let leftPad: Gamepad | undefined, rightPad: Gamepad | undefined;
     let grab = false;
     let leftTrigger = false, rightTrigger = false, peek = false;
     if (pose && space && frame && frame.session.visibilityState === "visible") {
@@ -146,6 +170,7 @@ export function VRRig({ game }: { game: Game }) {
         if (isLeft) {
           x = pad.axes[2] ?? 0;
           z = -(pad.axes[3] ?? 0);
+          leftPad = pad;
           leftTrigger = !!pad.buttons[0]?.pressed;
           skip = !!pad.buttons[4]?.pressed;
           grab = !!pad.buttons[5]?.pressed;
@@ -153,6 +178,7 @@ export function VRRig({ game }: { game: Game }) {
           turn = pad.axes[2] ?? 0;
           peek = !!pad.buttons[5]?.pressed || !!pad.buttons[3]?.pressed; // B or right stick click.
           jump = !!pad.buttons[4]?.pressed;
+          rightPad = pad;
           rightTrigger = !!pad.buttons[0]?.pressed;
         }
       }
@@ -197,7 +223,28 @@ export function VRRig({ game }: { game: Game }) {
     game.frame(Math.min(dt, 0.25), shot, aiming, pigAction);
     game.vrAim = aiming && velocity
       ? release(velocity, ray, root.rotation.y, game.throwPower, useLeft) : undefined;
+    const snow = game.self?.snow ?? SnowState.None;
+    const pad = useLeft ? leftPad : rightPad;
+    const hit = game.hitAt.get(game.selfId) ?? 0;
+    const thrown = game.throwAt.get(game.selfId) ?? 0;
+    if (snow === SnowState.Collecting && state.snow !== snow) pulse(pad, 0.18, 100);
+    if (snow === SnowState.Holding && state.snow !== snow) pulse(pad, 0.36, 55);
+    if (thrown > state.lastThrow) pulse(pad, 0.48, 45);
+    if (hit > state.lastHit) {
+      pulse(leftPad, 0.68, 115);
+      pulse(rightPad, 0.68, 115);
+    }
+    state.lastHit = hit;
+    state.lastThrow = thrown;
+    state.snow = snow;
+    state.packTime = snow === SnowState.Collecting ? state.packTime + dt : 0;
     ball.current.position.set(0,0.09,-0.105).applyQuaternion(hand.quaternion).add(hand.position);
+    const other = useLeft ? right.current : left.current;
+    if (snow === SnowState.Collecting && other.visible) {
+      state.palm.set(0,0.09,-0.105).applyQuaternion(other.quaternion).add(other.position);
+      const distance = state.palm.distanceTo(ball.current.position);
+      ball.current.position.lerp(state.palm, Math.max(0, Math.min(0.5, (0.46 - distance) * 2.5)));
+    }
     meter.current.visible = !!game.vrAim;
     if (game.vrAim && pose) {
       meter.current.position.copy(ball.current.position);
@@ -213,7 +260,7 @@ export function VRRig({ game }: { game: Game }) {
     }
     root.position.copy(state.origin).applyQuaternion(root.quaternion).negate().add(game.selfPos);
     ball.current.visible = hand.visible && (holding || game.self?.snow === SnowState.Collecting);
-    ball.current.scale.setScalar(holding ? 1 : 0.55);
+    ball.current.scale.setScalar(holding ? 1 : 0.22 + 0.78 * Math.min(1, state.packTime / (SNOW.collectTicks * DT)));
     if (peek && pose) {
       mirror.current ??= new VRMirror(root);
       mirror.current.update(gl, scene, pose.transform, input.yaw, performance.now());

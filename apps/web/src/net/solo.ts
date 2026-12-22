@@ -1,3 +1,4 @@
+import { soloVisitors } from "../game/visitors";
 import { DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
@@ -70,12 +71,16 @@ export class SoloRoom {
 
   constructor(name: string, world: string | null, character?: string) {
     this.sim = new GameSim(getWorld(world && hasWorld(world) ? world : DEFAULT_WORLD_ID));
+    this.sim.visitors = soloVisitors(this.sim.world.id);
     const me = this.sim.addPlayer(SELF, name, character);
     const start = startPoint(this.sim.world, new URLSearchParams(location.search).get("at"));
     if (start) {
       me.state.x = start.x;
       me.state.z = start.z;
     }
+    if (new URLSearchParams(location.search).has("samhouse")) me.yaw = -Math.PI / 2;
+    const guest = this.sim.visitors[0];
+    if (guest) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
     this.timer = setInterval(() => this.pump(), 1000 / 60);
   }
 

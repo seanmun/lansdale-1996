@@ -51,21 +51,43 @@ function box(id: string, kind: WorldBox["kind"], r: Rect, height: number, extra:
 const HAND_BUILT = /^(bank|lot-|hockey-net|lamp-lot)/;
 const bankBoxes = pncBlock.boxes.filter((b) => HAND_BUILT.test(b.id));
 
+// The two halves share a party wall and a central flight of stairs.
+function fourthStreet(id: string, minX: number, maxX: number, minZ: number, maxZ: number) {
+  if (id === "b0418") return { minX: -113.8, maxX, minZ, maxZ: 50 };
+  if (id === "b0419") return { minX, maxX, minZ: 50, maxZ };
+  if (id === "b0418-porch") return { minX: -116, maxX: -113.8, minZ, maxZ: 50 };
+  if (id === "b0419-porch") return { minX, maxX, minZ: 50, maxZ };
+  return { minX, maxX, minZ, maxZ };
+}
 const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label, address]) =>
-  box(id, kind as WorldBox["kind"], { minX, maxX, minZ, maxZ }, height, { color, variant, ...(label ? { label } : {}), ...(address ? { address } : {}) }),
+  box(id, kind as WorldBox["kind"], fourthStreet(id, minX, maxX, minZ, maxZ), height, { color, variant, ...(label ? { label } : {}), ...(address ? { address } : {}) }),
 );
 // Front porches: the box is the deck. The renderer adds posts, rails and a roof. A detached
 // house has a low deck to step onto; a row home's ("porch-hi") is up the stairs from its banked yard.
 const PORCH_DECK = 0.3;
 const PORCH_DECK_RAISED = 1.75;
 const porches = town.porches.map(([id, minX, maxX, minZ, maxZ, variant, address]) =>
-  box(id, "prop", { minX, maxX, minZ, maxZ }, variant.startsWith("porch-hi") ? PORCH_DECK_RAISED : PORCH_DECK, { variant, ...(address ? { address } : {}) }),
+  box(id, "prop", fourthStreet(id, minX, maxX, minZ, maxZ), variant.startsWith("porch-hi") ? PORCH_DECK_RAISED : PORCH_DECK, { variant, ...(address ? { address } : {}) }),
 );
 // Banked front yards ("yard": drawn as part of the snow) and the stairs from the lawn to the porch.
 // Each rise is low enough to walk up.
-const terrain = town.terrain.map(([id, minX, maxX, minZ, maxZ, height, variant]) =>
+const terrain = town.terrain.filter(([id]) => !/^b041[89]-(step|walk|stair)/.test(id)).map(([id, minX, maxX, minZ, maxZ, height, variant]) =>
   box(id, "prop", { minX, maxX, minZ, maxZ }, height, { variant, color: variant === "stair" ? "#d8d4ca" : "#f7fafd" }),
 );
+function samPart(id: string, minX: number, maxX: number, minZ: number, maxZ: number, height: number, variant = "sam-part") {
+  terrain.push(box("sam-" + id, "prop", { minX, maxX, minZ, maxZ }, height, { variant, color: "#c7bfb2" }));
+}
+samPart("enclosure", -116, -113.8, 44.7, 50, 4.64);
+samPart("neighbor", -116, -113.8, 51.9, 55.2, 4.64);
+for (let i = 0; i < 5; i++) {
+  const x = -116 - i * 0.3;
+  samPart("stair" + i, x - 0.3, x, 48.25, 51.75, 1.75 - i * 0.15, "stair");
+}
+samPart("path", -118.38, -117.5, 48.45, 51.55, 1.01, "stair");
+for (let i = 0; i < 3; i++) {
+  const x = -118.38 - i * 0.8;
+  samPart("step" + i, x - 0.8, x, 48.45, 51.55, 0.75 - i * 0.25, "stair");
+}
 const lamps = town.lamps.map(([x, z, variant], i) =>
   box(`lamp-${i + 1}`, "prop", { minX: x - 0.11, maxX: x + 0.11, minZ: z - 0.11, maxZ: z + 0.11 }, 6.5, { variant }),
 );

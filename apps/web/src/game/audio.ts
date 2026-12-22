@@ -53,6 +53,11 @@ class Sfx {
     this.burst("bandpass", 1800, 0.14, this.gainFor(distance, 0.3));
   }
 
+  footstep(running: boolean): void {
+    this.burst("lowpass", 520, 0.13, running ? 0.36 : 0.22);
+    this.burst("bandpass", 1600 + Math.random() * 600, 0.14, 0.08, 0.015);
+  }
+
   /** Crunch of snow being packed. */
   pack(): void {
     for (let i = 0; i < 3; i++) this.burst("bandpass", 2600, 0.07, 0.18, i * 0.22);

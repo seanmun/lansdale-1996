@@ -11,6 +11,8 @@ for name do
   node tools/characters/adopt.mjs "$src" "$work/$name.glb"
   if [ "$name" = giants ]; then
     node tools/characters/sean-smile.mjs "$work/$name.glb" "$work/$name.glb" giants
+  elif [ "$name" = miller ]; then
+    NODE_PATH="$(dirname "$(command -v gltf-transform)")/.." node tools/characters/miller-jersey.cjs "$work/$name.glb"
   elif [ "$name" = anthony ]; then
     NODE_PATH="$(dirname "$(command -v gltf-transform)")/.." node tools/characters/anthony-number.cjs "$work/$name.glb"
   elif [ "$name" = gerry ] || [ "$name" = sam ]; then

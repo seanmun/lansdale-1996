@@ -3,7 +3,9 @@ import { expect, test } from "@playwright/test";
 // Stub only the headset boundary. Three still renders both eyes and the real solo game runs.
 test.beforeEach(async ({page}) => {
   await page.addInitScript(() => {
-    const pad = () => ({ axes: [0,0,0,0], buttons: Array.from({length:6}, () => ({pressed:false})) });
+    const pulses: number[] = [];
+    Object.assign(window,{ pulses });
+    const pad = () => ({ hapticActuators: [{pulse: async (strength:number) => { pulses.push(strength); return true; }}], axes: [0,0,0,0], buttons: Array.from({length:6}, () => ({pressed:false})) });
     const left = pad(), right = pad();
     const mirror = { renders: 0 };
     Object.assign(window, { mirror });
@@ -114,6 +116,9 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   await page.screenshot({path:"test-results/vr.png"});
   await page.evaluate("window.right.buttons[0].pressed=false");
   await page.waitForFunction("window.__lansdale.impactCount===1");
+  expect(await page.evaluate("window.pulses")).toEqual(expect.arrayContaining([0.18,0.36,0.48]));
+  await page.evaluate("window.__lansdale.hitAt.set(window.__lansdale.selfId,performance.now())");
+  await page.waitForFunction("window.pulses.filter(v => v === 0.68).length===2");
   await page.evaluate("window.left.buttons[1].pressed=false");
   await page.waitForFunction("window.__lansdale.input.aiming===false && !window.__lansdale.vrAim");
   await page.waitForTimeout(500);

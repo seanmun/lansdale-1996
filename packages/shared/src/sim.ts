@@ -885,6 +885,9 @@ export class GameSim {
     for (const p of this.players.values()) yield p.state;
   }
 
+  /** Local guest NPCs participate only in snowball collision. */
+  visitors: readonly { id: string; x: number; y: number; z: number }[] = [];
+
   private playerTargets(): { id: string; x: number; y: number; z: number }[] {
     const out = [];
     for (const p of this.players.values()) {
@@ -893,6 +896,7 @@ export class GameSim {
       if (spot === "trashcan" || spot === "bush") continue;
       out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z });
     }
+    for (const guest of this.visitors) out.push(guest);
     // A driver on foot can be hit as well.
     for (const [i, d] of this.drivers.entries()) if (driverOut(d)) out.push({ id: `driver-${i + 1}`, x: d.state.x, y: d.state.y, z: d.state.z });
     return out;

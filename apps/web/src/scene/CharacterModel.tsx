@@ -183,8 +183,8 @@ export const seanVersion: SeanVariant = requested && Object.hasOwn(seanModels, r
 export function CharacterModel({ character, state, faded, onReady, url, height: tall, coat, classic, seanPreview = seanVersion, castPreview = usesCast96(character), previewClip, expressionPreview }: Props) {
   const variant = character === "sean" && !url ? seanPreview : "default";
   const updated = character !== "sean" && !url && castPreview;
-  const prototype = updated || variant !== "default";
-  const meshy = updated || variant === "meshy" || variant === "fila";
+  const prototype = updated || variant !== "default" || !!url?.endsWith("-meshy.glb");
+  const meshy = url?.endsWith("-meshy.glb") || updated || variant === "meshy" || variant === "fila";
   const enhanced = !prototype && !classic && enhancedSean && character === "sean" && !url;
   const face = useMemo(() => enhanced || (prototype && !meshy) ? faceController() : null, [enhanced, prototype, meshy]);
   const gltf = useModel(variant !== "default" ? seanModels[variant] : url ?? characterUrl(character, updated));

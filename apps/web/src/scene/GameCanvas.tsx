@@ -1,3 +1,4 @@
+import { Visitors } from "./Visitors";
 import { VRButton, VRRig } from "./VR";
 import type { WebGLRenderer } from "three";
 import { light, viewDistance } from "./renderQuality";
@@ -173,6 +174,7 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Rink game={game} />
       <Avatars game={game} />
       <Drivers game={game} />
+      <Visitors game={game} />
       <Ice game={game} />
       <Pig game={game} />
       <Snowballs game={game} />
