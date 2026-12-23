@@ -865,7 +865,7 @@ export class GameSim {
     while (p.budget >= 1 && p.queue.length > 0) {
       last = p.queue.shift()!;
       // Someone hiding stays put until they ask to come out.
-      if (!p.hide) stepPlayer(p.state, p.caughtUntil ? stood(last) : last, this.world, DT, area, pace);
+      if (!p.hide) stepPlayer(p.state, p.caughtUntil ? stood(last) : last, this.world, DT, area, pace, this.plows);
       p.lastSeq = last.seq;
       p.yaw = last.yaw;
       p.budget -= 1;

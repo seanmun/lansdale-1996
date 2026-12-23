@@ -3,7 +3,7 @@ import {
   CAR,
   CarMode,
   PLOW,
-  ageTrack, trailBands, canPackAt,
+  ageTrack, trailBands, roadSnowDepth, canPackAt,
   isPlowed,
   createVehicle,
   stepVehicle,
@@ -542,6 +542,31 @@ describe("plowed lanes", () => {
     expect(pack(1.8, 0)).toBe(true);
     expect(pack(2.6, 0)).toBe(false);
     expect(pack(21.5, 0)).toBe(false);
+  });
+
+  it("road depth slows grounded movement and prediction by the same amount", () => {
+    const lanes = [{odo:350,dryUntil:320,coveredUntil:280}];
+    expect(roadSnowDepth(town,lanes,0,0)).toBeCloseTo(0.075);
+    expect(roadSnowDepth(town,lanes,30,0)).toBe(0);
+    expect(roadSnowDepth(town,lanes,0,3)).toBe(0.15);
+    expect(roadSnowDepth(town,lanes,0,5)).toBe(0);
+    const speed = (z:number, airborne=false) => {
+      const p = start(0,z);
+      if (airborne) { p.y = 1; p.grounded = false; }
+      const command = input({mx:1,sprint:true});
+      stepPlayer(p,command,town,DT,null,1,lanes);
+      return p.x / DT;
+    };
+    expect(speed(3)).toBeCloseTo(PLAYER.runSpeed * 0.88);
+    expect(speed(0)).toBeCloseTo(PLAYER.runSpeed * 0.94);
+    expect(speed(5)).toBeCloseTo(PLAYER.runSpeed);
+    expect(speed(3,true)).toBeCloseTo(PLAYER.runSpeed);
+    const client = new Predictor(town,start());
+    client.plows = lanes;
+    client.step({mx:1,mz:0,yaw:0,jump:false,sprint:true});
+    expect(client.state.x).toBeCloseTo(speed(0)*DT);
+    client.reconcile(start(),0);
+    expect(client.state.x).toBeCloseTo(speed(0)*DT);
   });
 
   it("snow returns to the lane even when the plow has stopped", () => {

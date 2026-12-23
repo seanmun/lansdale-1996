@@ -34,3 +34,4 @@ export function getWorld(id: string): WorldManifest {
   if (!w) throw new Error(`unknown world "${id}"`);
   return w;
 }
+export { stStans } from "./stStans";

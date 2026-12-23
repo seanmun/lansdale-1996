@@ -1,3 +1,4 @@
+import type { PlowTrack } from "./car";
 import { DT } from "./constants";
 import { copyState, stepPlayer, type PlayerInput, type PlayerSimState } from "./physics";
 import type { Rect, WorldManifest } from "./world";
@@ -33,6 +34,7 @@ export class Predictor {
   frozen = false;
   /** Multiplies the player's speed (see huntPace). */
   pace = 1;
+  plows?: readonly PlowTrack[];
   /** Decaying visual offset left over from the last correction. */
   errX = 0;
   errY = 0;
@@ -53,7 +55,7 @@ export class Predictor {
   step(input: Omit<PlayerInput, "seq">): PlayerInput {
     const full: PlayerInput = { ...input, seq: ++this.seq };
     copyState(this.state, this.prev);
-    if (!this.held) stepPlayer(this.state, this.frozen ? stood(full) : full, this.world, DT, this.area, this.pace);
+    if (!this.held) stepPlayer(this.state, this.frozen ? stood(full) : full, this.world, DT, this.area, this.pace, this.plows);
     this.pending.push(full);
     if (this.pending.length > MAX_PENDING) this.pending.shift();
     return full;
@@ -69,7 +71,7 @@ export class Predictor {
     const by = this.state.y;
     const bz = this.state.z;
     copyState(server, this.state);
-    if (!this.held) for (const inp of this.pending) stepPlayer(this.state, this.frozen ? stood(inp) : inp, this.world, DT, this.area, this.pace);
+    if (!this.held) for (const inp of this.pending) stepPlayer(this.state, this.frozen ? stood(inp) : inp, this.world, DT, this.area, this.pace, this.plows);
 
     const dx = bx - this.state.x;
     const dy = by - this.state.y;

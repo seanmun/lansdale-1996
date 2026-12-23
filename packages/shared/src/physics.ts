@@ -1,3 +1,4 @@
+import { ROAD_DEPTH, roadSnowDepth, type PlowTrack } from "./car";
 import { pileHeight } from "./pileSurface";
 import { PLAYER } from "./constants";
 import { boxesAt } from "./spatial";
@@ -52,13 +53,18 @@ function clamp(v: number, lo: number, hi: number): number {
  * inside a rectangle smaller than the world, as man hunt does, and `pace`
  * multiplies their speed.
  */
-export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldManifest, dt: number, area: Rect | null = null, pace = 1): void {
+export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldManifest, dt: number, area: Rect | null = null, pace = 1, plows?: readonly PlowTrack[]): void {
   let mx = inp.mx;
   let mz = inp.mz;
   const len = Math.hypot(mx, mz);
   if (len > 1) {
     mx /= len;
     mz /= len;
+  }
+  // Only boots planted on the street push through powder. Preserve the
+  // existing movement rules on roofs, piles, in midair and in other worlds.
+  if (len && plows?.length && s.grounded && s.y < 0.05) {
+    pace *= 1 - 0.12 * roadSnowDepth(world,plows,s.x,s.z) / ROAD_DEPTH;
   }
   const speed = (inp.sprint ? PLAYER.runSpeed : PLAYER.walkSpeed) * pace;
   const sin = Math.sin(inp.yaw);

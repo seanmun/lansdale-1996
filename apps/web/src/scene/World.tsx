@@ -1,3 +1,5 @@
+import { ParishSign } from "./ParishSign";
+import { stStans } from "@lansdale/world";
 import { ChimneySmoke } from "./ChimneySmoke";
 import { Homeowner, type Reaction, type Entry } from "./Homeowner";
 import { sfx } from "../game/audio";
@@ -1341,6 +1343,184 @@ function oneWay(solid: Mesher, text: Lettering, box: WorldBox): void {
   }
 }
 
+function schoolyardHoop(s: Mesher) {
+  const {x,z,height,tilt} = stStans.hoop;
+  const wood = "#795439", edge = "#543b28", red = "#a83b22";
+  s.box(wood,x,2.12,z-0.85,0.2,4.24,0.2);
+  s.box(SNOW_COLOR,x,4.25,z-0.85,0.22,0.04,0.22);
+  for (const side of [-1,1]) {
+    s.add(UNIT_BOX,edge,x+side*0.29,height+0.47,z-0.46,0.085,0.11,1,0,side*0.65);
+    s.box(wood,x+side*0.57,height+0.25,z-0.09,0.1,1.1,0.1);
+  }
+  s.add(UNIT_BOX,wood,x,height-0.42,z-0.45,0.11,0.11,1.13,-0.8);
+  for (let i=0;i<8;i++) {
+    s.box(["#d0b590","#d9c09f","#ccb28d"][i%3]!,x,height-0.31+(i+0.5)*1.15/8,z,1.83,0.141,0.1);
+  }
+  s.box(SNOW_COLOR,x,height+0.855,z,1.86,0.04,0.13);
+  for (const side of [-1,1]) {
+    for (const dy of [-0.19,0.13,0.46,0.72]) {
+      s.box("#554a3a",x+side*0.57,height+dy,z+0.059,0.035,0.035,0.018);
+    }
+    s.box(edge,x+side*0.30,height+0.23,z+0.055,0.038,0.46,0.012);
+    s.box(edge,x,height+0.23+side*0.21,z+0.055,0.6,0.04,0.012);
+  }
+  s.box(red,x,height-0.045,z+0.12,0.15,0.09,0.17);
+  // Pitch about the mounting point so the front lip droops by nearly 5 cm.
+  const radius = 0.229, cy = height-radius*Math.sin(tilt), cz = z+0.2+radius*Math.cos(tilt);
+  const ring = new THREE.TorusGeometry(radius,0.014,8,36);
+  s.add(ring,red,x,cy,cz,1,1,1,Math.PI/2+tilt);
+  ring.dispose();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0,1,0);
+  function knot(v: THREE.Vector3, row:number, col:number) {
+    const angle=(col+row*0.5)*Math.PI/6, r=radius-0.026*row;
+    v.set(x+Math.cos(angle)*r,cy-0.105*row-Math.sin(angle)*r*Math.sin(tilt),cz+Math.sin(angle)*r*Math.cos(tilt));
+  }
+  const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), scale = new THREE.Vector3();
+  for (let row=0;row<4;row++) for (let i=0;i<12;i++) for (const offset of [0,-1]) {
+    knot(a,row,i);
+    knot(b,row+1,i+offset);
+    b.sub(a);
+    scale.set(0.009,b.length(),0.009);
+    a.addScaledVector(b,0.5);
+    s.place(UNIT_BOX,"#ded7c2",matrix.compose(a,q.setFromUnitVectors(up,b.normalize()),scale));
+  }
+}
+
+// Schoolyard classroom wing and the older Main Street entrance.
+function schoolWing(s: Mesher, brick: Mesher, text: Lettering, b: WorldBox) {
+  const {x,z,hx,hz,id} = b, h = b.hy*2;
+  const rear = id==="stans-school", sign = id==="stans-lettering", entry = id==="stans-entry";
+  const shell = wallGeometry(hx*2,h,hz*2);
+  brick.add(shell,"#904735",x,h/2,z,1,1,1);
+  shell.dispose();
+  const stone = "#beb7a9", frame = "#deddd5";
+  if (sign || rear) {
+    for (const [y,t] of [[1.12,0.21],[3.66,0.34],[5.47,0.21],[8.01,0.34],[h-0.21,0.42]] as const) {
+      s.box(stone,x,y,z,2*hx+0.10,t,2*hz+0.10);
+    }
+    s.box(SNOW_COLOR,x,h+0.08,z,2*hx+0.22,0.16,2*hz+0.22);
+  } else {
+    s.box("#494849",x,h,z,2*hx+0.52,0.19,2*hz+0.5);
+    s.add(ROOF,SNOW_COLOR,x,h+(entry?0.65:0.94),z,2*hx+0.52,entry?1.3:1.88,2*hz+0.5);
+  }
+  function windowBay(face: Facing, offset:number, y:number, width:number, ac=false) {
+    const color = y>4 ? "#728493" : "#44525c";
+    panel(s,b,face,color,offset,y,width,2.26,0.085);
+    const metal = entry && y>4 ? "#71665c" : frame;
+    for (let j=-1;j<=1;j++) panel(s,b,face,metal,offset+j*width/2,y,0.07,2.26,0.14);
+    for (let i=-2;i<=2;i++) panel(s,b,face,metal,offset,y+i*0.55,width,0.052,0.14);
+    if (ac) {
+      panel(s,b,face,"#a9a8a2",offset+0.55,y-0.82,0.84,0.51,0.23);
+      for (let j=0;j<4;j++) panel(s,b,face,"#434447",offset+0.55,y-0.98+j*0.095,0.68,0.045,0.29);
+    }
+  }
+  if (sign) {
+    text.write("SAINT STANISLAUS",x+hx+0.13,7.07,z,0.57,"e");
+    text.write("PARISH SCHOOL",x+hx+0.13,6.36,z,0.57,"e");
+    panel(s,b,"e",stone,0,1.48,0.84,0.55,0.09);
+    windowBay("s",0,6.71,1.65);
+    panel(s,b,"s","#303c40",0,1.66,2.1,3.32,0.12);
+    for (const i of [-1,0,1]) panel(s,b,"s",frame,i*1.02,1.66,0.06,3.32,0.19);
+    return;
+  }
+  if (rear) {
+    for (let i=-6;i<=6;i++) {
+      if (i===2 || i===3) continue;
+      for (const y of [2.36,6.71]) windowBay("e",i*4.62,y,2.7,y<4 && i%3===1);
+    }
+    for (const side of ["n","s"] as const) for (const i of [-4,0,4])
+      for (const y of [2.36,6.71]) windowBay(side,i,y,2.55);
+    return;
+  }
+  if (!entry) {
+    for (const i of [-9,-3,3,9]) windowBay("w",i,2.39,4.32,i===9);
+    windowBay(id==="stans-left"?"n":"s",0,2.39,4.5);
+    return;
+  }
+  for (const i of [-3.65,0,3.65]) {
+    windowBay("w",i,6.06,2.6);
+    if (i) windowBay("w",i,2.35,2.6);
+  }
+  const front=x-hx;
+  panel(s,b,"w","#372629",0,1.57,3,3.14,0.09);
+  const wreath = new THREE.TorusGeometry(0.29,0.075,6,16);
+  for (const side of [-1,1]) {
+    panel(s,b,"w","#713842",side*0.65,1.45,1.26,2.77,0.16);
+    panel(s,b,"w","#263438",side*0.65,1.95,0.99,1.36,0.22);
+    s.add(wreath,"#265034",front-0.32,1.98,z+side*0.65,1,1,1,0,Math.PI/2);
+    s.box("#ae2923",front-0.4,2.28,z+side*0.65,0.09,0.15,0.23);
+    s.box(frame,front-0.27,2.95,z+side*1.55,0.48,0.63,0.26);
+  }
+  wreath.dispose();
+  s.add(GABLE,frame,front-0.75,3.57,z,4.2,0.94,1.55,0,Math.PI/2);
+  for (const side of [-1,1]) s.add(UNIT_BOX,SNOW_COLOR,front-0.75,3.64,z+side*1.05,1.72,0.12,2.38,side*0.42);
+  s.box("#665e50",front-0.35,4.62,z,0.06,1.9,0.06);
+  for (let i=0;i<13;i++) s.box(i%2?frame:"#a72c36",front-0.4,5.5-i*0.065,z+0.49,0.05,0.066,1);
+  s.box("#243556",front-0.44,5.31,z+0.22,0.05,0.45,0.46);
+}
+
+function parishBuilding(s:Mesher, brick:Mesher, text:Lettering, box:WorldBox) {
+  const {x,z,hx,hz,id} = box, h = box.hy*2;
+  const gym = id==="stans-gym", church = id==="stans-church";
+  const stone = "#d5c7ab";
+  const shell = wallGeometry(2*hx,h,2*hz);
+  brick.add(shell,church?"#976652":"#894b39",x,h/2,z,1,1,1);
+  shell.dispose();
+  s.box(stone,x,h-0.22,z,2*hx+0.28,0.32,2*hz+0.28);
+  s.box("#a49683",x,0.31,z,2*hx+0.12,0.62,2*hz+0.12);
+  const rise = gym?0.25:church?5:3;
+  s.add(gym?UNIT_BOX:ROOF,SNOW_COLOR,x,h+rise/2,z,2*hx+0.45,rise,2*hz+0.45);
+  if (id==="stans-tower") {
+    for (const face of ["e","w","s","n"] as const) {
+      for (const i of [-1,0,1]) panel(s,box,face,"#332e2e",i*1.2,h-2.6,0.84,3);
+    }
+    s.box("#725331",x,h+3.8,z,0.15,2.6,0.15);
+    s.box("#725331",x,h+4.3,z,0.15,0.16,1.52);
+    return;
+  }
+  for (const face of ["e","w","n","s"] as const) {
+    const end = face==="s"||face==="n", half = end?hx:hz;
+    const door = face==="s";
+    if (gym) {
+      panel(s,box,face,stone,0,4.15,2*half,0.16,0.09);
+      for (const side of [-1,1]) {
+        panel(s,box,face,"#734134",side*(half-0.38),h/2,0.64,h-0.8,0.16);
+        panel(s,box,face,stone,side*(half-0.38),h-0.55,0.77,0.32,0.19);
+      }
+    }
+    const count = Math.floor((half-1)/3.1);
+    for (let i=-count;i<=count;i++) {
+      if (door && Math.abs(i)<2) continue;
+      if (church) {
+        panel(s,box,face,stone,i*3.1,5,1.85,6);
+        panel(s,box,face,"#34445c",i*3.1,5,1.57,5.72,0.085);
+        panel(s,box,face,stone,i*3.1,5,0.09,5.72,0.14);
+      } else if (gym) sash(s,s,box,face,i*3.1,6.35,2.4,1.25);
+      else for (const y of [2.15,5.95]) {
+        sash(s,s,box,face,i*3.1,y,1.35,2.05);
+        panel(s,box,face,stone,i*3.1,y,0.075,2.05,0.09);
+      }
+    }
+    if (!door) continue;
+    panel(s,box,face,stone,0,2.1,7.6,4.2);
+    panel(s,box,face,"#4e362d",0,1.55,3.8,3.1,0.1);
+    for (const i of [-1,1]) {
+      panel(s,box,face,"#283745",i*0.92,1.98,1.55,1.65,0.16);
+      panel(s,box,face,"#c49b50",i*0.16,1.08,0.065,0.5,0.17);
+    }
+    const label = gym?"GYMNASIUM":church?"ST. STANISLAUS":"CONVENT";
+    const sign = label.length*0.49*ADVANCE+0.4;
+    panel(s,box,face,"#263834",0,3.62,sign,0.82,0.19);
+    text.write(label,x,3.62,z+hz+0.28,0.49,face);
+    for (const side of [-1,1]) {
+      panel(s,box,face,"#b09f83",side*3.57,2.05,0.42,4.1,0.16);
+      panel(s,box,face,"#493d33",side*2.48,2.23,0.32,0.64,0.15);
+      panel(s,box,face,"#ebddb5",side*2.48,2.23,0.23,0.47,0.21);
+    }
+    s.box(SNOW_COLOR,x,4.27,z+hz,7.98,0.16,0.88);
+  }
+}
+
 function building(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox): void {
   const h = box.hy * 2;
   solid.box(box.color ?? "#7b3f33", box.x, box.y, box.z, box.hx * 2, h, box.hz * 2);
@@ -1660,7 +1840,7 @@ const isSpecial = (b: WorldBox) => b.variant === "snowpile" || (b.variant?.start
 // Batch these into the pavement, with the streaks pointing toward each heap.
 function shovelMarks(flats: Mesher, b: WorldBox) {
   const random = seeded(b.id);
-  const axis = b.id.slice("pool-lot-".length)[0];
+  const axis = b.id.split("-")[2]![0];
   const angle = axis === "n" ? 0 : axis === "s" ? Math.PI : axis === "e" ? -Math.PI / 2 : Math.PI / 2;
   const alongX = axis === "n" || axis === "s";
   const span = alongX ? b.hx : b.hz, depth = alongX ? b.hz : b.hx;
@@ -1912,7 +2092,17 @@ function buildSection(data: SectionData): Built {
   for (const b of data.boxes) {
     solid.home = glow.home = b.kind === "house" ? b.id : undefined;
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
-    if (b.id.startsWith("pool-lot-")) shovelMarks(flats, b);
+    if (b.variant === "school-wing") { schoolWing(solid,walls.brick,numbers,b); continue; }
+    if (b.variant === "parish-sign") {
+      solid.box("#a32821",b.x,1.36,b.z,0.41,1.95,5.5);
+      solid.box(SNOW_COLOR,b.x,2.36,b.z,0.48,0.09,5.58);
+      solid.box("#8e5041",b.x,0.23,b.z,0.45,0.46,5.52);
+      continue;
+    }
+    if (b.variant === "parish") { parishBuilding(solid,walls.brick,numbers,b); continue; }
+    if (b.variant === "timber-hoop") { schoolyardHoop(solid); continue; }
+    if (b.variant === "backboard") continue;
+    if (b.id.startsWith("pool-lot-") || b.id.startsWith("stans-lot-")) shovelMarks(flats, b);
     if (b.id === "b0418-porch") samFront(solid, numbers);
     if (b.variant === "sam-part" || b.id === "b0418-porch" || b.id === "b0419-porch") continue;
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
@@ -2127,6 +2317,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
       {residents.map(r => <Homeowner key={r.home + r.start} game={game} reaction={r} />)}
       {built.flues.length>0 && <ChimneySmoke sources={built.flues} game={game}/>}
+      {data.boxes.map(b => b.variant==="parish-sign" ? <ParishSign key={b.id} box={b}/> : null)}
       <group ref={rooms} dispose={null} />
       <mesh ref={holes} material={materials.solid} />
       {built.numbers && <mesh geometry={built.numbers} material={materials.numbers} receiveShadow />}

@@ -2,7 +2,7 @@ import { WinterTrail } from "./WinterTrail";
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { CHARACTER_SIZE, Anim, FightPhase, SnowState, TEAMS, hideSpots, hockeyOn, huntOn } from "@lansdale/shared";
+import { roadSnowDepth, CHARACTER_SIZE, Anim, FightPhase, SnowState, TEAMS, hideSpots, hockeyOn, huntOn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { useHud, type RosterEntry } from "../game/store";
@@ -85,6 +85,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const stick = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null!);
   const down = useRef(0);
+  const sink = useRef(0);
   const patch = useRef<THREE.Group>(null!);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
   const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false });
@@ -148,6 +149,11 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     s.sinceHit = (now - (game.hitAt.get(entry.id) ?? -1e12)) / 1000;
     const p = pose.current;
     // Crouched in the can, so that you can see where you are: only you are ever drawn like this.
+    // Compress powder underfoot without moving the camera or the collision capsule.
+    const depth = view?.grounded && p.y < 0.05 && !spot && !tackled
+      ? roadSnowDepth(game.world,game.plows,p.x,p.z) : 0;
+    sink.current = THREE.MathUtils.damp(sink.current, depth*0.55, 16, dt);
+    body.current.position.y -= sink.current;
     root.current.position.set(p.x, spot === "trashcan" ? p.y - 0.5 : p.y, p.z);
     root.current.rotation.y = p.yaw;
   });

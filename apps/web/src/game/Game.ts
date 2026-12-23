@@ -533,6 +533,19 @@ export class Game {
       this.pigBuffer.push(now, g.x, g.y, g.z, 0);
     }
     const roster: RosterEntry[] = [];
+    // Replay pending inputs against this snapshot’s plowed lanes.
+    let n = 0;
+    for (const p of state.plows ?? []) {
+      const plow = (this.plows[n++] ??= { buffer: new SnapshotBuffer(), odo: 0, speed: 0, mode: 0 });
+      plow.buffer.push(now, p.x, 0, p.z, p.yaw);
+      plow.odo = p.odo;
+      plow.dryUntil = p.dryUntil;
+      plow.coveredUntil = p.coveredUntil;
+      plow.speed = p.speed;
+      plow.mode = p.mode;
+    }
+    this.plows.length = n;
+
     for (const [id, view] of state.players) {
       const self = id === this.selfId;
       roster.push({ id, name: view.name, character: view.character, slot: view.slot, connected: view.connected, self, team: view.team ?? 0, score: view.score ?? 0, jailed: view.jailed ?? false });
@@ -540,6 +553,7 @@ export class Game {
         if (this.self && this.self.snow !== view.snow && view.snow === SnowState.Collecting) sfx.pack();
         if (!this.predictor) {
           this.predictor = new Predictor(this.world, view);
+          this.predictor.plows = this.plows;
           this.input.yaw = view.yaw;
           this.facing = this.facingShown = view.yaw;
           this.selfPos.x = view.x;
@@ -617,17 +631,6 @@ export class Game {
 
     this.carBuffer.push(now, state.car.x, 0, state.car.z, state.car.yaw);
     this.carMode = state.car.mode;
-    let n = 0;
-    for (const p of state.plows ?? []) {
-      const plow = (this.plows[n++] ??= { buffer: new SnapshotBuffer(), odo: 0, speed: 0, mode: 0 });
-      plow.buffer.push(now, p.x, 0, p.z, p.yaw);
-      plow.odo = p.odo;
-      plow.dryUntil = p.dryUntil;
-      plow.coveredUntil = p.coveredUntil;
-      plow.speed = p.speed;
-      plow.mode = p.mode;
-    }
-    this.plows.length = n;
     n = 0;
     for (const v of state.traffic ?? []) {
       const other = (this.traffic[n++] ??= { buffer: new SnapshotBuffer(), speed: 0, mode: 0 });

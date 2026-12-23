@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CAR, CHARACTERS, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
-import { HOME_OF, POOL, POOL_GARAGE, POOL_HOUSE, SNACK_STAND, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
+import { pileHeight, canPackAt, stepPlayer, DT, CAR, CHARACTERS, GameSim, PLOW, TRAFFIC_FLEET, VEHICLES, inRect, toCarLocal, validateManifest } from "@lansdale/shared";
+import { stStans, HOME_OF, POOL, POOL_GARAGE, POOL_HOUSE, SNACK_STAND, TOM_HOUSE, TWIN, christmasTrim, lansdale, worlds } from "./index";
 
 describe.each(Object.values(worlds))("world $id", (world) => {
   it("passes manifest validation", () => {
@@ -282,5 +282,45 @@ describe("where everyone starts", () => {
     const street = new GameSim(worlds["test-street"]!);
     const s = street.addPlayer("s", "Sean", "sean");
     expect(s.state).toMatchObject({ x: worlds["test-street"]!.spawns[0]!.x, z: worlds["test-street"]!.spawns[0]!.z });
+  });
+});
+
+describe("St. Stan’s", () => {
+  it("leaves a path from Main to the school and a clear approach to the hoop", () => {
+    const p = {x:-407,y:0,z:905,grounded:true,vy:0};
+    const go = (yaw:number,ticks:number) => {
+      for(let seq=0;seq<ticks;seq++)
+        stepPlayer(p,{seq,mx:0,mz:1,yaw,jump:false,sprint:false},lansdale,DT);
+    };
+    go(-Math.PI/2,250);
+    expect(p.x).toBeCloseTo(-374.3,0);
+    Object.assign(p,stStans.start);
+    go(0,60);
+    expect(p.z).toBeLessThan(stStans.hoop.z);
+    expect(p.z).toBeGreaterThan(stStans.hoop.z-0.85);
+    expect(stStans.hoop.height).toBeCloseTo(3.3528,4);
+    expect(stStans.hoop.tilt).toBeGreaterThan(0);
+  });
+
+  it("banks snow along all four edges but leaves the approaches clear", () => {
+    const banks = lansdale.boxes.filter(b => b.id.startsWith("stans-lot-"));
+    const height = (x:number,z:number) => Math.max(...banks.map(b => pileHeight(b,x,z)));
+    for (const [x,z] of [[-346,903.2],[-349,932],[-316,928],[-339,965]] as const) {
+      expect(height(x,z)).toBeGreaterThan(0.25);
+      expect(canPackAt(lansdale,[],x,z,height(x,z))).toBe(true);
+    }
+    for (const [x,z] of [[-318.8,935],[-316,948.6],[-350,941],[-337,904],[-340,913]] as const) {
+      expect(height(x,z)).toBe(0);
+      expect(canPackAt(lansdale,[],x,z)).toBe(false);
+    }
+  });
+
+  it("has a cleared lot and a climbable, packable mound at the back", () => {
+    const p = {x:-332,y:0,z:936,grounded:true,vy:0};
+    expect(canPackAt(lansdale,[],p.x,p.z)).toBe(false);
+    for(let seq=0;seq<130 && p.y<3;seq++)
+      stepPlayer(p,{seq,mx:0,mz:1,yaw:Math.PI,jump:false,sprint:false},lansdale,DT);
+    expect(p.y).toBeGreaterThanOrEqual(3);
+    expect(canPackAt(lansdale,[],p.x,p.z,p.y)).toBe(true);
   });
 });

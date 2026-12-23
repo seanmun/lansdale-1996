@@ -1,3 +1,4 @@
+import { stStans } from "@lansdale/world";
 import { SoloRoom } from "../net/solo";
 import { useEffect, useRef, useState } from "react";
 import { boxesIn, huntOn } from "@lansdale/shared";
@@ -158,6 +159,21 @@ export function MiniMap({ game }: { game: Game }) {
           ctx.strokeText("Miller & Stine",0,-12);
           ctx.fillText("Miller & Stine",0,-12);
         }
+        ctx.restore();
+      }
+
+      if (big && game.world.id === "lansdale") {
+        const {x,z} = stStans.hoop;
+        ctx.save();
+        ctx.translate(sx(x,z),sy(x,z));
+        ctx.scale(dpr,dpr);
+        ctx.textAlign="center";
+        ctx.font="bold 12px system-ui";
+        ctx.lineWidth=3;
+        ctx.strokeStyle="#312522";
+        ctx.fillStyle="#fff5dd";
+        ctx.strokeText("St. Stan’s",0,-9);
+        ctx.fillText("St. Stan’s",0,-9);
         ctx.restore();
       }
 

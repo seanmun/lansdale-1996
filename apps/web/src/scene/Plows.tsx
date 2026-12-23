@@ -2,7 +2,7 @@ import { truckBody } from "./vehicleBody";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { trailBands, type PlowTrack, isPlowed, CarMode, INTERP_DELAY_MS, PLOW, plowStarts, routeLengths } from "@lansdale/shared";
+import { refill, trailBands, type PlowTrack, isPlowed, CarMode, INTERP_DELAY_MS, PLOW, plowStarts, routeLengths } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { dotTexture } from "./Effects";
@@ -66,7 +66,7 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
   let behind = 0; // meters back from the truck
   let from = head - at[seg]!; // meters along this stretch, counting down
   const shade = (d: number) => tint.copy(ASPHALT).lerp(SNOWED,
-    THREE.MathUtils.clamp((d-dry)/Math.max(0.001,length-dry),0,1));
+    refill(d,dry,length));
   while (behind < length && quads < MAX_QUADS) {
     const a = route[seg]!;
     const b = route[(seg + 1) % route.length]!;

@@ -126,14 +126,28 @@ export function createTraffic(world: WorldManifest): { kind: VehicleKind; state:
 
 const plowRoutes = new WeakMap<WorldManifest, { at: number[]; total: number; starts: number[] }>();
 
-/**
- * Whether a plow has cleared the road at this point: within half a blade of the stretch of route
- * behind one of them. `plows` are in the order the simulation keeps them. The far end of each
- * cleared stretch, where it is snowing over again, already counts as snow.
- */
+/** Depth in metres, from a scraped lane to fresh boot-deep powder. */
+export const ROAD_DEPTH = 0.15;
+
+export function roadSnowDepth(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number) {
+  if (!plows.length || !world.plowRoute || !isOnStreet(world,x,z)) return 0;
+  return ROAD_DEPTH * laneCover(world,plows,x,z);
+}
+
+// The rendered trail and gameplay use the same linear refill curve.
+export function refill(behind: number, dry: number, length: number) {
+  return behind <= dry ? 0 : Math.min(1,(behind-dry)/(length-dry));
+}
+
 export function isPlowed(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number): boolean {
+  return laneCover(world,plows,x,z) < 0.5;
+}
+
+/** Where routes cross, use the pass that left the least snow. */
+function laneCover(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number): number {
+  let cover = 1;
   const route = world.plowRoute;
-  if (!route || route.length < 2 || !plows.length) return false;
+  if (!route || route.length < 2 || !plows.length) return cover;
   let info = plowRoutes.get(world);
   if (!info) plowRoutes.set(world, (info = { ...routeLengths(route), starts: plowStarts(world) }));
   const reach = (PLOW.blade / 2) ** 2;
@@ -141,7 +155,7 @@ export function isPlowed(world: WorldManifest, plows: readonly PlowTrack[], x: n
     const start = info.starts[n];
     if (start === undefined) break;
     const {dry,length} = trailBands(plow);
-    let left = (dry + length) / 2;
+    let left = length;
     const head = (info.at[start]! + plow.odo) % info.total;
     // The stretch of route the plow is on, then back along the route from there.
     let seg = 0;
@@ -161,7 +175,12 @@ export function isPlowed(world: WorldManifest, plows: readonly PlowTrack[], x: n
         const t = Math.max(from - piece, Math.min(from, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / len));
         const dx = a.x + ((b.x - a.x) * t) / len - x;
         const dz = a.z + ((b.z - a.z) * t) / len - z;
-        if (dx * dx + dz * dz < reach) return true;
+        if (dx * dx + dz * dz < reach) {
+          const behind = length - left + from - t;
+          cover = Math.min(cover,refill(behind,dry,length));
+          if (cover === 0) return 0;
+          break; // Older visits from this truck cannot improve the result.
+        }
         left -= piece;
       }
       seg = (seg + route.length - 1) % route.length;
@@ -170,7 +189,7 @@ export function isPlowed(world: WorldManifest, plows: readonly PlowTrack[], x: n
       from = Math.hypot(q.x - p.x, q.z - p.z);
     }
   }
-  return false;
+  return cover;
 }
 
 /** A heap of plowed or shovelled snow: enough of it to pack from while standing next to it. */

@@ -1,3 +1,4 @@
+import { stStans } from "@lansdale/world";
 import { currentSkyDate, setPoolAfternoon } from "../game/sun";
 import { PoolFight, poolFightView } from "./poolFight";
 import { drivewayCrews, conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
@@ -111,7 +112,7 @@ export class SoloRoom {
   private last = performance.now();
   private acc = 0;
 
-  constructor(name: string, world: string | null, character?: string, poolStart?: "poolfight" | "court" | "sled") {
+  constructor(name: string, world: string | null, character?: string, poolStart?: "poolfight" | "court" | "sled" | "stans") {
     this.sim = new GameSim(getWorld(world && hasWorld(world) ? world : DEFAULT_WORLD_ID));
     this.guests = soloVisitors(this.sim.world.id);
     const town = this.sim.world.id === "lansdale";
@@ -119,9 +120,10 @@ export class SoloRoom {
     this.workers = town ? [...shovelers, ...drivewayCrews(this.sim.world), ...carDiggers(this.sim.world.boxes), ...brushCrews(this.sim.world.boxes), ...conversations()] : [];
     const me = this.sim.addPlayer(SELF, name, character);
     const at = poolStart ?? new URLSearchParams(location.search).get("at");
-    const start = town && at === "sled" ? hill : town && at === "poolfight" ? poolFightView
+    const start = town && at === "stans" ? stStans.start : town && at === "sled" ? hill : town && at === "poolfight" ? poolFightView
       : town && at === "court" ? {x:14.5,z:702.2}
       : town && at === "shovel" ? shovelView : startPoint(this.sim.world, at);
+    if (start === stStans.start) me.yaw = 0;
     if (start === hill) { this.ride(0); this.sledTime = null; }
     if (start === poolFightView) me.yaw = poolFightView.yaw;
     if (start === shovelView) me.yaw = shovelView.yaw;
