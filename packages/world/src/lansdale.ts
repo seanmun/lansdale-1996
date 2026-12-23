@@ -1,3 +1,4 @@
+import { parkedCars, parkingLanes } from "./parking";
 import { poolLotBanks, poolRink, poolRinkBoxes } from "./poolRink";
 import type { HuntGround, PavedRect, Rect, RoadRect, WorldBox, WorldManifest } from "@lansdale/shared";
 import { lansdaleGenerated as town } from "./lansdaleGenerated";
@@ -176,8 +177,8 @@ const town1996: WorldManifest = {
   hockey: [...(pncBlock.hockey ?? []), poolRink],
   pig: poolPig,
   carRoute: town.carRoute,
-  plowRoute: town.plowRoute,
-  trafficRoutes: town.trafficRoutes,
+  plowRoute: parkingLanes(town.plowRoute),
+  trafficRoutes: town.trafficRoutes.map(parkingLanes),
 };
 
 /** The town, with somewhere to hide in its back yards. The yard man hunt starts in is left open. */
@@ -187,4 +188,5 @@ const hidden: WorldManifest = { ...town1996, boxes: [...town1996.boxes, ...hideo
 const dressed: WorldManifest = { ...hidden, boxes: [...hidden.boxes, ...lawnFigures(hidden, [hunt.yard])] };
 
 /** And everyone starts outside their own house. */
-export const lansdale: WorldManifest = { ...dressed, homes: homes(dressed) };
+const occupied = { ...dressed, homes: homes(dressed) };
+export const lansdale: WorldManifest = { ...occupied, boxes: [...occupied.boxes, ...parkedCars(occupied)] };

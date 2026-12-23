@@ -9,6 +9,7 @@ import { bedtimeProgress, easternMinutes, currentSkyDate, sunVector } from "../g
 export const daylight = {
   /** 0 in daylight, 1 when it is dark enough for the street lamps. */
   night: 0,
+  minutes: 0,
   bedtime: 0,
   tvNight: false,
   /** Degrees of sun above the horizon. */
@@ -72,6 +73,7 @@ export function DayNight({ game }: { game: Game }) {
 
     const date = currentSkyDate();
     const minutes = easternMinutes(date);
+    daylight.minutes = minutes;
     daylight.bedtime = bedtimeProgress(minutes);
     daylight.tvNight = minutes >= 22 * 60 || minutes < 2 * 60;
     const s = sunVector(date);

@@ -35,7 +35,7 @@ export function bodyMotion(root: Object3D) {
     const a = shoulder.distanceTo(root.worldToLocal(fore.getWorldPosition(elbow)));
     // Aim through the middle of the mitten, a little past the wrist joint.
     const b = elbow.distanceTo(root.worldToLocal(palm.getWorldPosition(wrist))) + 0.09/root.scale.x;
-    axis.copy(hand).divideScalar(root.scale.x).sub(shoulder);
+    axis.copy(hand).divide(root.scale).sub(shoulder);
     const d = MathUtils.clamp(axis.length(), Math.abs(a-b)+0.0001, a+b-0.0001);
     axis.normalize();
     const along = (a*a + d*d - b*b)/(2*d);
@@ -69,11 +69,19 @@ export function bodyMotion(root: Object3D) {
     const holding = boy && s.snow === SnowState.Holding && !throwing;
     carry = damp(carry, holding ? 1 : 0, 16, dt);
     wind = damp(wind, holding && s.aiming ? 1 : 0, 12, dt);
-    if (!s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
+    if (!s.chat && !s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
     originalY = hips.position.y;
     for (const { b, q } of saved) q.copy(b.quaternion);
     applied = true;
     const spine = bones.get("Spine2");
+    if (s.chat) {
+      const {gesture,nod} = s.chat;
+      spine?.rotateY(gesture*0.18);
+      bones.get("Head")?.rotateX(nod*0.14);
+      point("RightArm","RightForeArm",-0.42,-0.78,0.42,gesture);
+      point("RightForeArm","RightHand",0.25,0.46,0.8,gesture);
+      return;
+    }
     if (s.shovel) {
       const { bend, turn, shaft } = s.shovel;
       bones.get("Spine")?.rotateX(bend*0.7);

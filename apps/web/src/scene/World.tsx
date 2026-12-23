@@ -1,3 +1,6 @@
+import { Homeowner, type Reaction, type Entry } from "./Homeowner";
+import { sfx } from "../game/audio";
+import { porchChance } from "../game/visitors";
 import { homeLights } from "../game/sun";
 import { viewDistance } from "./renderQuality";
 import { vehicleBody } from "./vehicleBody";
@@ -67,6 +70,9 @@ const SHARD = "#c3d3df";
 
 /** One pane of glass as it was drawn: enough to tell whether a snowball struck it, and to draw it broken. */
 interface Pane {
+  home?: string;
+  cutoff: number;
+  tvEnd: number;
   shape: THREE.BufferGeometry;
   matrix: THREE.Matrix4;
   inverse: THREE.Matrix4;
@@ -83,6 +89,8 @@ interface Pane {
 
 /** Collects many small coloured shapes and merges them into one mesh's geometry. */
 class Mesher {
+  readonly entries = new Map<string, Entry>();
+  home?: string;
   constructor(public bedtime?: ReturnType<typeof homeLights> | null) {}
 
   private finishPart(g: THREE.BufferGeometry, color: string, y: number) {
@@ -144,7 +152,8 @@ class Mesher {
     const { min, max } = shape.boundingBox!;
     const size = [(max.x - min.x) * scale.x, (max.y - min.y) * scale.y, (max.z - min.z) * scale.z];
     const centre = new THREE.Vector3().addVectors(min, max).multiplyScalar(0.5).applyMatrix4(matrix);
-    this.panes.push({ shape, matrix, inverse: matrix.clone().invert(), min, max, scale, thin: size.indexOf(Math.min(...size)), x: centre.x, y: centre.y, z: centre.z });
+    const cutoff = this.bedtime ? (centre.y < 4 ? this.bedtime.downstairs : this.bedtime.upstairs) : 0;
+    this.panes.push({ home: this.home, cutoff, tvEnd: centre.y < 4 ? this.bedtime?.tvEnd ?? 0 : 0, shape, matrix, inverse: matrix.clone().invert(), min, max, scale, thin: size.indexOf(Math.min(...size)), x: centre.x, y: centre.y, z: centre.z });
   }
 
   flat(color: string, r: Rect, y: number): void {
@@ -486,6 +495,10 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   const paint = white ? PORCH_TRIM : "#50382c";
   const shadow = white ? "#a59e90" : "#301e18";
   const bead = white ? "#fffaf0" : "#80563e";
+  solid.entries.set(box.id, {
+    x: box.x + ox * (wall + 0.14), z: box.z + oz * (wall + 0.14),
+    y: up, yaw: Math.atan2(ox, oz),
+  });
   const doorPart = (color: string, x: number, y: number, w: number, height: number, depth: number) =>
     front(solid, UNIT_BOX, color, x, up + y, depth / 2, w, height, depth);
   if (white) arch(0, up + 2.1, 0.6);
@@ -1301,7 +1314,11 @@ function parkedCar(solid: Mesher, box: WorldBox): void {
   const wide = (alongX ? box.hz : box.hx) * 2;
   // Leave the front bumper clear of the utility pole at the Fairview curb.
   const clearance = box.id === "fairview-minivan" ? 0.18 : 0;
-  const body = vehicleBody(van ? "minivan" : "wagon", wide, long - clearance, box.hy * 2, box.color ?? "#1f2440");
+  const style = van ? "minivan" : box.variant?.startsWith("parked-sedan") ? "sedan" : "wagon";
+  const cover = box.variant?.includes("-buried-") ? "buried" : box.variant?.includes("-dig-") ? "dig"
+    : box.variant?.includes("-clear-") ? "clear" : "dust";
+  const cap = cover === "buried" ? 0.23 : cover === "dig" ? 0.08 : 0;
+  const body = vehicleBody(style, wide, long - clearance, box.hy * 2 - cap, box.color ?? "#1f2440", cover);
   body.translate(0, 0, clearance / 2);
   solid.append(body.rotateY(Math.atan2(-fx, -fz)).translate(box.x, 0, box.z));
 }
@@ -1688,7 +1705,11 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
       }
     }
   };
-  const crossings = [...world.roads, ...(world.paved ?? [])];
+  // Break up curb ridges around cleared cars and at the bumper being shoveled.
+  const cuts = world.boxes.filter(b => b.variant?.includes("-clear-") || b.variant?.includes("-dig-")).map(b => ({
+    minX: b.x-b.hx-0.5, maxX: b.x+b.hx+0.5, minZ: b.z-b.hz-0.5, maxZ: b.z+b.hz+0.5,
+  }));
+  const crossings = [...world.roads, ...(world.paved ?? []), ...cuts];
   for (const r of world.sidewalks) flat(r, 0.025, "#b4bac1");
   // Later paved areas sit a hair higher, so a pool can lie on its deck.
   for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55");
@@ -1824,6 +1845,7 @@ function trimPorch(bulbs: Bulbs, box: WorldBox): void {
 }
 
 interface Built {
+  entries: Map<string, Entry>;
   panes: Pane[];
   bulbs: THREE.BufferGeometry | null;
   lit: THREE.BufferGeometry | null;
@@ -1864,7 +1886,9 @@ function buildSection(data: SectionData): Built {
   }
   const bedtimeFor = (id: string) => homeLights(seeded(id + "/bedtime"));
   for (const b of data.decor) {
-    glow.bedtime = b.variant?.startsWith("tom-") || b.variant === "twin-e" ? bedtimeFor(b.id) : null;
+    const residential = b.variant?.startsWith("tom-") || b.variant === "twin-e";
+    solid.home = glow.home = residential ? b.id : undefined;
+    glow.bedtime = residential ? bedtimeFor(b.id) : null;
     if (b.variant?.startsWith("tom-")) {
       tomsHouse(solid, glow, numbers, b);
       tomsLights(bulbs, b);
@@ -1882,6 +1906,7 @@ function buildSection(data: SectionData): Built {
     else if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   for (const b of data.boxes) {
+    solid.home = glow.home = b.kind === "house" ? b.id : undefined;
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
     if (b.id.startsWith("pool-lot-")) shovelMarks(flats, b);
     if (b.id === "b0418-porch") samFront(solid, numbers);
@@ -1923,7 +1948,7 @@ function buildSection(data: SectionData): Built {
   }
   const addresses = numbers.build();
   addresses?.computeVertexNormals();
-  return { numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -1933,6 +1958,7 @@ interface Materials {
   siding: THREE.MeshStandardMaterial;
   solid: THREE.Material;
   glow: THREE.MeshStandardMaterial;
+  wake: THREE.MeshBasicMaterial;
   numbers: THREE.MeshStandardMaterial;
   text: THREE.MeshBasicMaterial;
   wire: THREE.MeshStandardMaterial;
@@ -1946,20 +1972,106 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   const holes = useRef<THREE.Mesh>(null);
   const seen = useRef(-1);
   const broken = useRef(new Set<number>());
-  useFrame(() => {
+  const nextListen = useRef(0);
+  const strikes = useRef(new Map<string,{tick:number; time:number; level:number}>());
+  const responses = useRef(new Map<string, Reaction & { pane: number; light?: THREE.Mesh }>());
+  const [residents, setResidents] = useState<Reaction[]>([]);
+  const rooms = useRef<THREE.Group>(null);
+  useFrame(({clock}) => {
+    const time = clock.elapsedTime;
+    let changed = false;
+    for (const [id, response] of responses.current) {
+      const age = time - response.start;
+      if (age >= 12 || (!response.door && broken.current.has(response.pane))) {
+        response.light?.removeFromParent();
+        changed = true;
+        responses.current.delete(id);
+      } else if (response.light) response.light.visible = age >= 0 && daylight.night >= 0.8;
+    }
+    if (changed) setResidents([...responses.current.values()]);
+    if (daylight.tvNight && time >= nextListen.current) {
+      nextListen.current = time+3;
+      const {x,z} = game.selfPos;
+      if (distanceTo(data,x,z)<25) {
+        const pane = built.panes.find((p,i)=>p.tvEnd>daylight.bedtime && p.cutoff<=daylight.bedtime
+          && Math.hypot(p.x-x,p.z-z)<10 && !broken.current.has(i));
+        if (pane) sfx.television(pane.x-x,pane.z-z,game.input.yaw);
+      }
+    }
     if (!built.panes.length || seen.current === game.wallHitsVersion || !holes.current) return;
     seen.current = game.wallHitsVersion;
     const now = game.serverTick(performance.now());
     const next = new Set<number>();
+    const fresh = new Map<Pane, number>();
     for (const hit of game.wallHits) {
       // A house belongs to the section its middle is in, and can reach a little way out of it.
       if (hit.x < data.minX - 30 || hit.x > data.maxX + 30 || hit.z < data.minZ - 30 || hit.z > data.maxZ + 30) continue;
       for (const [i, pane] of built.panes.entries()) {
         if (Math.abs(pane.x - hit.x) > 4 || Math.abs(pane.z - hit.z) > 4 || !struck(pane, hit.x, hit.y, hit.z)) continue;
-        if (!next.has(i) && !broken.current.has(i) && now - hit.tick < FRESH_TICKS) game.shatter(pane.x, pane.y, pane.z);
+        if (!next.has(i) && !broken.current.has(i) && now - hit.tick < FRESH_TICKS) {
+          game.shatter(pane.x, pane.y, pane.z);
+          if (pane.home && Math.hypot(game.selfPos.x-pane.x, game.selfPos.z-pane.z) < 48) fresh.set(pane, hit.tick);
+        }
         next.add(i);
       }
     }
+    // A resident switches on a nearby room after hearing the glass break.
+    // Use the same facade and house ID so the response never crosses a party wall.
+    for (const [hit, hitTick] of fresh) {
+      if (!hit.home || !rooms.current) continue;
+      const existing = responses.current.get(hit.home);
+      const previous = strikes.current.get(hit.home);
+      if (previous?.tick === hitTick) continue;
+      const level = previous && time-previous.time<90 ? Math.min(3,previous.level+1) : 1;
+      strikes.current.set(hit.home,{tick:hitTick,time,level});
+      // Keep the same actor on the porch if another pane breaks mid-warning.
+      if (existing?.door && time >= existing.start+existing.delay && time < existing.start+existing.delay+4.8) {
+        existing.level = level;
+        if (next.has(existing.pane)) {
+          existing.light?.removeFromParent();
+          existing.light = undefined;
+        }
+        continue;
+      }
+      const house = data.boxes.find(b => b.id === hit.home) ?? data.decor.find(b => b.id === hit.home);
+      if (!house) continue;
+      const roll = seeded(hit.home + "/" + hitTick);
+      const door = roll() < porchChance(daylight.minutes)*level ? built.entries.get(hit.home) : undefined;
+      let best = -1, distance = Infinity;
+      built.panes.forEach((pane, i) => {
+        if (pane.home !== hit.home || next.has(i) || pane.thin !== hit.thin || pane.thin === 1) return;
+        if (Math.abs(pane[AXES[hit.thin]!] - hit[AXES[hit.thin]!]) > 1.5) return;
+        const d = Math.hypot(pane.x-hit.x, pane.y-hit.y, pane.z-hit.z);
+        if (d < distance) { best = i; distance = d; }
+      });
+      const room = built.panes[best];
+      if (!room && !door) continue;
+      existing?.light?.removeFromParent();
+      const reaction: Reaction & { pane: number; light?: THREE.Mesh } = {
+        home: hit.home, level, delay: level===1 ? 2.6 : 0.8, start: time + (level===1 ? 1.25 : 0.25), pane: best, door,
+      };
+      if (room) {
+        const normal = room.thin === 0 ? Math.sign(room.x-house.x) : 0;
+        const depth = room.thin === 2 ? Math.sign(room.z-house.z) : 0;
+        const size = room.max.clone().sub(room.min).multiply(room.scale);
+        const out = (room.thin === 0 ? size.x : size.z)/2 + 0.012;
+        reaction.window = {
+          x: room.x + normal*out, y: room.y, z: room.z + depth*out,
+          yaw: Math.atan2(normal, depth), width: room.thin === 0 ? size.z : size.x, height: size.y,
+        };
+        if (daylight.night >= 0.8 && room.cutoff <= daylight.bedtime) {
+          const light = new THREE.Mesh(room.shape, materials.wake);
+          light.matrixAutoUpdate = false;
+          light.matrix.copy(room.matrix);
+          light.visible = false;
+          rooms.current.add(light);
+          reaction.light = light;
+        }
+      }
+      responses.current.set(hit.home, reaction);
+      changed = true;
+    }
+    if (changed) setResidents([...responses.current.values()]);
     if (next.size === broken.current.size && [...next].every((i) => broken.current.has(i))) return;
     broken.current = next;
     const old = holes.current.geometry;
@@ -1992,6 +2104,8 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       {built.siding && <mesh geometry={built.siding} material={materials.siding} castShadow receiveShadow />}
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
+      {residents.map(r => <Homeowner key={r.home + r.start} game={game} reaction={r} />)}
+      <group ref={rooms} dispose={null} />
       <mesh ref={holes} material={materials.solid} />
       {built.numbers && <mesh geometry={built.numbers} material={materials.numbers} receiveShadow />}
       {built.text && <mesh geometry={built.text} material={materials.text} />}
@@ -2058,6 +2172,7 @@ export function World({ game }: { game: Game }) {
         siding: wallMaterial(false, seeded("siding")),
         solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
         glow,
+        wake: new THREE.MeshBasicMaterial({ color: "#ffd488", polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
         wire: new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }),
         numbers: new THREE.MeshStandardMaterial({ map: atlas, color: "#d6c9ac", roughness: 1, alphaTest: 0.35 }),
         text: new THREE.MeshBasicMaterial({ map: atlas, transparent: true, alphaTest: 0.35 }),

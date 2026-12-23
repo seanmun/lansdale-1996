@@ -63,7 +63,7 @@ function bodyBuilder() {
 }
 
 /** A single coloured mesh for the static body and trim. Moving lights stay independent. */
-export function vehicleBody(style: Style, width: number, length: number, height: number, paint: string) {
+export function vehicleBody(style: Style, width: number, length: number, height: number, paint: string, cover: "buried" | "dig" | "clear" | "dust" = "dust") {
   const { add, box, bar, finish } = bodyBuilder();
   const van = style === "minivan",
     sedan = style === "sedan";
@@ -109,29 +109,72 @@ export function vehicleBody(style: Style, width: number, length: number, height:
     ]),
     paint,
   );
-  add(
-    shell([
-      [height - 0.01, w - 0.21, a + 0.06, b - 0.06, 0.18],
-      [height + 0.045, w - 0.25, a + 0.1, b - 0.1, 0.2],
-      [height + 0.077, w - 0.38, a + 0.25, b - 0.24, 0.18],
-    ]),
-    snow,
-  );
-  add(
-    shell([
-      [belt - 0.055, w - 0.12, -l + 0.19, front + 0.02, 0.12],
-      [belt + 0.025, w - 0.2, -l + 0.38, front + 0.05, 0.1],
-    ]),
-    snow,
-  );
-  if (sedan)
+  if (cover === "buried") {
+    // One continuous cap from hood up the windshield and over the roof.
+    add(shell([
+      [belt-0.13,w-0.055,-l+0.06,l-0.075,0.17],
+      [belt+0.085,w-0.015,-l+0.09,l-0.08,0.19],
+      [belt+0.19,w-0.04,-l+0.31,sedan ? l-0.23 : l-0.09,0.24],
+      [belt+0.25,w-0.06,front-0.14,rear+0.06,0.2],
+      [height+0.045,w-0.1,a-0.18,b+0.12,0.24],
+      [height+0.17,w-0.16,a-0.06,b-0.01,0.28],
+      [height+0.23,w-0.32,a+0.2,b-0.22,0.26],
+    ]),snow);
+  } else if (cover !== "clear") {
     add(
       shell([
-        [belt - 0.05, w - 0.12, rear, l - 0.18, 0.13],
-        [belt + 0.025, w - 0.18, rear, l - 0.27, 0.11],
+        [height - 0.01, w - 0.21, a + 0.06, b - 0.06, 0.18],
+        [height + 0.045, w - 0.25, a + 0.1, b - 0.1, 0.2],
+        [height + 0.077, w - 0.38, a + 0.25, b - 0.24, 0.18],
       ]),
       snow,
     );
+    add(
+      shell([
+        [belt - 0.055, w - 0.12, -l + 0.19, front + 0.02, 0.12],
+        [belt + 0.025, w - 0.2, -l + 0.38, front + 0.05, 0.1],
+      ]),
+      snow,
+    );
+    if (sedan)
+      add(
+        shell([
+          [belt - 0.05, w - 0.12, rear, l - 0.18, 0.13],
+          [belt + 0.025, w - 0.18, rear, l - 0.27, 0.11],
+        ]),
+        snow,
+      );
+  }
+  if (cover === "dig") {
+    // Snow still piled against the wipers and on the passenger side.
+    add(shell([
+      [belt-0.025,w-0.095,front-0.22,front+0.12,0.09],
+      [belt+0.11,w-0.19,front-0.09,front+0.2,0.08],
+    ]),snow);
+    add(shell([
+      [belt,0.25,front-0.08,front+0.18,0.07],
+      [roof,0.17,a-0.055,a+0.09,0.05],
+    ]).translate(w-0.38,0,0),snow);
+  }
+  if (cover === "dig") {
+    // Leave a short lip of loose snow in the path of the shovel.
+    add(shell([
+      [0,0.82,-0.65,0.17,0.27],
+      [0.09,0.7,-0.56,0.10,0.22],
+      [0.18,0.35,-0.39,-0.06,0.15],
+    ]).translate(0.08,0,-l),"#e1ebf4");
+  }
+  if (cover === "buried" || cover === "dig") {
+    // Packed snow around tires, lower at the freshly shoveled front end.
+    for (const end of [-1,1]) {
+      const high = cover === "buried" ? (end === 1 ? 0.51 : 0.39) : end === 1 ? 0.34 : 0.13;
+      add(shell([
+        [0, w+0.21,-0.94,0.94,0.32],
+        [high*0.65,w+0.13,-0.75,0.7,0.42],
+        [high,w-0.04,-0.45,0.48,0.28],
+      ]).translate(0,0,end*(l-0.83)),"#d8e2ec");
+    }
+  }
   const lampY = sedan ? 0.62 : belt - 0.235;
   box(trim, 0, lampY, -l + 0.04, 0.76, 0.195, 0.07);
   for (const y of [-0.06, 0, 0.06]) box(chrome, 0, lampY + y, -l, 0.7, 0.018, 0.025);
@@ -177,7 +220,7 @@ export function vehicleBody(style: Style, width: number, length: number, height:
     for (const end of [-1, 1]) {
       const z = end * (l - 0.83);
       const disc = (color: string, r: number, thick: number, offset: number) =>
-        add(new THREE.CylinderGeometry(r, r, thick, 20).rotateZ(Math.PI / 2).translate(s * (w + offset), 0.32, z), color);
+        add(new THREE.CylinderGeometry(r, r, thick, cover === "dust" ? 20 : 12).rotateZ(Math.PI / 2).translate(s * (w + offset), 0.32, z), color);
       add(
         new THREE.CylinderGeometry(0.37, 0.37, 0.042, 18, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(s * w, 0.32, z),
         "#101115",
@@ -185,6 +228,7 @@ export function vehicleBody(style: Style, width: number, length: number, height:
       disc(rubber, 0.32, 0.21, -0.051);
       disc(chrome, 0.211, 0.024, 0.055);
       disc("#646c74", 0.165, 0.015, 0.069);
+      if (cover !== "dust") continue;
       disc(chrome, 0.09, 0.019, 0.081);
       for (let k = 0; k < 8; k++) {
         const angle = (k * Math.PI) / 4;

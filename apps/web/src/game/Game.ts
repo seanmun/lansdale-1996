@@ -758,7 +758,11 @@ export class Game {
       const fighting = this.phase === FightPhase.Playing && !this.huntState.hunt && !this.huntState.hockey;
       const friendly = useHud.getState().fightTeams && this.teamOf(ev.by) === this.teamOf(ev.target);
       const points = ev.score === undefined ? (fighting ? (friendly ? " Same team: no point." : " No point: too soon.") : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
-      if (shovelers.some(h => h.id === ev.target)) {
+      if (ev.target.startsWith("chat-") || ev.target.startsWith("brush-")) {
+        if (ev.by === this.selfId) this.toast(ev.target.startsWith("chat-") ? "We’re talking here!" : "I just cleared that windshield!");
+      } else if (ev.target.startsWith("digger-")) {
+        if (ev.by === this.selfId) this.toast("Hey! I just dug that out!");
+      } else if (shovelers.some(h => h.id === ev.target)) {
         if (ev.by === this.selfId) this.toast("Hey! I just cleared that!");
       } else if (ev.target.startsWith("driver-")) {
         if (ev.by === this.selfId) this.toast("Right in the driver's face! He's flat on his back for 10 seconds. Run!");

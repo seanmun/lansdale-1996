@@ -6,11 +6,7 @@ import { Anim, DRIVER, DriverMode, INTERP_DELAY_MS, SnowState, driverOut } from 
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import type { AvatarState } from "./Avatar";
-import { CharacterModel } from "./CharacterModel";
-
-/** One grown-up for every driver, loaded the first time one gets out. Each vehicle's driver has his own colour of coat. */
-const DRIVER_URL = "/models/driver.glb";
-const COATS = ["#b3262b", "#2f5fa8", "#2f7a4d", "#c77a1e", "#5a4a8a", "#3d4650", "#8a5a2b", "#1f7f86", "#a83a6e", "#6b7a2a"];
+import { Adult } from "./Adult";
 
 function DriverBody({ game, index }: { game: Game; index: number }) {
   const root = useRef<THREE.Group>(null!);
@@ -59,7 +55,7 @@ function DriverBody({ game, index }: { game: Game; index: number }) {
     <group ref={root} visible={false}>
       <group ref={body}>
         <Suspense fallback={null}>
-          <CharacterModel character="" url={DRIVER_URL} state={state} faded={false} height={DRIVER.height} coat={COATS[index % COATS.length]} />
+          <Adult id={index} state={state} />
         </Suspense>
       </group>
     </group>

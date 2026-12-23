@@ -52,3 +52,54 @@ test("house windows follow bedtime without reloading the neighborhood", async ({
   expect(errors).toEqual([]);
   expect(await page.pageErrors()).toEqual([]);
 });
+
+test("a late window hit wakes the next room on Fairview", async ({ page }) => {
+  await page.setViewportSize({width:800, height:500});
+  // Average a patch inside the intact right-hand window, away from the trim.
+  const warmth = async (name: string) => {
+    const png = await page.screenshot({path: "test-results/fairview-" + name + ".png"});
+    return page.evaluate(async data => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.drawImage(img, 385, 160, 30, 15, 0, 0, 1, 1);
+      const pixel = ctx.getImageData(0, 0, 1, 1).data;
+      return pixel[0]! - pixel[2]!;
+    }, png.toString("base64"));
+  };
+  await page.goto("/?solo&time=02:00&at=58,51");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.evaluate("Object.assign(window.__lansdale.input,{yaw:-1.85,pitch:0.08})");
+  await page.waitForTimeout(1800);
+  expect(await warmth("before")).toBeLessThan(55);
+  // Replay a server wall hit on the raised first floor of 25 Fairview.
+  await page.evaluate(`{
+    const game = window.__lansdale;
+    const sim = game.room.sim;
+    sim.wallHits.push({x:65.5, y:3.65, z:50.84, tick:sim.tick});
+  }`);
+  await page.waitForTimeout(2800);
+  expect(await warmth("awake")).toBeGreaterThan(65);
+  await page.waitForTimeout(12000);
+  expect(await warmth("asleep")).toBeLessThan(55);
+  expect(await page.pageErrors()).toEqual([]);
+});
+
+test("a noon window hit brings the resident onto the porch", async ({page}) => {
+  await page.goto("/?solo&time=12:00&at=58,51");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.evaluate("Object.assign(window.__lansdale.input,{yaw:-1.85,pitch:0.08})");
+  await page.waitForTimeout(1800);
+  await page.evaluate(`{
+    const sim = window.__lansdale.room.sim;
+    sim.wallHits.push({x:65.5,y:3.65,z:50.84,tick:sim.tick});
+  }`);
+  await page.waitForTimeout(2450);
+  await page.screenshot({path:"test-results/peek.png"});
+  await expect(page.getByText("Hey! Watch the windows!")).toBeVisible();
+  await page.screenshot({path:"test-results/porch.png"});
+  await page.waitForTimeout(6000);
+  await page.screenshot({path:"test-results/returned.png"});
+  expect(await page.pageErrors()).toEqual([]);
+});

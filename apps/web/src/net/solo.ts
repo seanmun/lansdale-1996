@@ -1,6 +1,6 @@
 import { currentSkyDate, setPoolAfternoon } from "../game/sun";
 import { PoolFight, poolFightView } from "./poolFight";
-import { soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
+import { conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
 import { DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
@@ -66,11 +66,14 @@ export class SoloRoom {
 
   activity!: ReturnType<typeof neighborhoodAt>;
   private readonly guests: ReturnType<typeof soloVisitors>;
+  private readonly workers: typeof shovelers;
   private nextCheck = 0;
 
   private updateActivity() {
     this.nextCheck = performance.now() + 1000;
-    const next = neighborhoodAt(currentSkyDate(), this.guests);
+    const next = neighborhoodAt(currentSkyDate(), this.guests, this.workers);
+    const pos = this.sim.players.get(SELF)!.state;
+    next.neighbors = next.neighbors.filter(h => Math.hypot(pos.x-h.x,pos.z-h.z) < 44);
     const prev = this.activity;
     if (prev && prev.poolFight === next.poolFight && prev.guests.length === next.guests.length &&
         prev.neighbors.length === next.neighbors.length && prev.neighbors.every((h,i) => h === next.neighbors[i])) return;
@@ -91,8 +94,7 @@ export class SoloRoom {
     this.guests = soloVisitors(this.sim.world.id);
     const town = this.sim.world.id === "lansdale";
     setPoolAfternoon(poolStart);
-    if (town) this.updateActivity();
-    else this.activity = { neighbors: [], guests: [], poolFight: false };
+    this.workers = town ? [...shovelers, ...carDiggers(this.sim.world.boxes), ...brushCrews(this.sim.world.boxes), ...conversations()] : [];
     const me = this.sim.addPlayer(SELF, name, character);
     const at = poolStart ? "poolfight" : new URLSearchParams(location.search).get("at");
     const start = town && at === "poolfight" ? poolFightView
@@ -104,6 +106,8 @@ export class SoloRoom {
       me.state.z = start.z;
     }
     if (new URLSearchParams(location.search).has("samhouse")) me.yaw = -Math.PI / 2;
+    if (town) this.updateActivity();
+    else this.activity = { neighbors: [], guests: [], poolFight: false };
     const guest = this.activity.guests[0];
     if (guest) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
     this.timer = setInterval(() => this.pump(), 1000 / 60);

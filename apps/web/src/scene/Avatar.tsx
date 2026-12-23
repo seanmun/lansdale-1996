@@ -20,6 +20,7 @@ export interface AvatarState {
   down?: number;
   dive?: number;
   kick?: number;
+  chat?: { gesture: number; nod: number };
   shovel?: { grip: THREE.Vector3; shaft: THREE.Vector3; bend: number; turn: number };
   /** Waving hello (the lobby), if the character has a wave. */
   greeting?: boolean;

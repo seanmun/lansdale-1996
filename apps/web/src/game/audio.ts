@@ -95,6 +95,61 @@ class Sfx {
     return true;
   }
 
+  stroll(dx: number, dz: number, yaw: number) {
+    const p = chasePosition(dx,0,dz,yaw);
+    if (p.gain>0.02) this.playStep("walk", p.gain*0.17, p);
+  }
+
+  private nextTV = 0;
+  television(dx:number,dz:number,yaw:number) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running" || ctx.currentTime<this.nextTV) return;
+    this.nextTV = ctx.currentTime+6+Math.random()*6;
+    const range = Math.max(1,Math.hypot(dx,dz));
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = chasePosition(dx,0,dz,yaw).x/range;
+    pan.connect(ctx.destination);
+    // Band-limited chatter in two phrases, muffled through the glass.
+    for (let i=0;i<9;i++) {
+      const at = ctx.currentTime+i*0.18+(i>=5?0.34:0);
+      const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+      src.buffer = this.noiseBuffer(ctx);
+      filter.type = "bandpass";
+      filter.frequency.value = (i<5?340:520)+Math.random()*170;
+      filter.Q.value = 7;
+      gain.gain.setValueAtTime(0,at);
+      gain.gain.linearRampToValueAtTime(0.22*(1-range/10),at+0.05);
+      gain.gain.linearRampToValueAtTime(0,at+0.24);
+      src.connect(filter).connect(gain).connect(pan);
+      src.start(at,Math.random()*0.2,0.25);
+    }
+  }
+
+  bark(dx: number, dz: number, yaw: number) {
+    const ctx = this.ctx;
+    const p = chasePosition(dx,0,dz,yaw);
+    if (!ctx || ctx.state !== "running" || p.gain < 0.01) return;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = p.x/Math.max(1,Math.hypot(dx,dz));
+    pan.connect(ctx.destination);
+    for (const delay of [0,0.31]) {
+      const at = ctx.currentTime+delay;
+      const source = ctx.createBufferSource();
+      source.buffer = this.noiseBuffer(ctx);
+      const filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+      filter.type = "bandpass";
+      filter.Q.value = 5;
+      filter.frequency.setValueAtTime(470,at);
+      filter.frequency.exponentialRampToValueAtTime(820,at+0.036);
+      filter.frequency.exponentialRampToValueAtTime(250,at+0.19);
+      gain.gain.setValueAtTime(0,at);
+      gain.gain.linearRampToValueAtTime(p.gain*0.7,at+0.022);
+      gain.gain.exponentialRampToValueAtTime(0.001,at+0.22);
+      source.connect(filter).connect(gain).connect(pan);
+      source.start(at,delay,0.23);
+    }
+  }
+
   chaseStep(dx: number, dy: number, dz: number, yaw: number) {
     const p = chasePosition(dx, dy, dz, yaw);
     if (p.gain > 0.004) this.playStep("chase", p.gain, p);
@@ -112,6 +167,26 @@ class Sfx {
   }
 
   /** A window going: a sharp crack, then the pieces ringing as they land. */
+  door(distance: number, closing: boolean): void {
+    const gain = this.gainFor(distance, 0.35);
+    this.burst("bandpass", 1700, 0.055, gain * 0.5);
+    this.burst("lowpass", closing ? 260 : 480, 0.24, gain, 0.055);
+  }
+
+  callOut(message: string, distance: number): void {
+    if (this.ctx?.state !== "running" || !window.speechSynthesis) return;
+    const speech = window.speechSynthesis;
+    if (speech.speaking || speech.pending) return;
+    const voice = speech.getVoices().find(v => v.localService && v.lang.startsWith("en"));
+    if (!voice) return;
+    const line = new SpeechSynthesisUtterance(message);
+    line.voice = voice;
+    line.pitch = 0.85;
+    line.rate = 1.1;
+    line.volume = this.gainFor(distance, 0.75);
+    speech.speak(line);
+  }
+
   shatter(distance: number): void {
     const ctx = this.ctx;
     const gain = this.gainFor(distance, 0.5);

@@ -1,3 +1,4 @@
+import { Adult } from "../scene/Adult";
 import { visitors } from "../game/visitors";
 import { Suspense, useRef, useState } from "react";
 import { Plane, Vector3 } from "three";
@@ -11,7 +12,8 @@ const left = new Plane(new Vector3(-1, 0, 0));
 const right = new Plane(new Vector3(1, 0, 0));
 const study = seanVersion === "study";
 const mode = new URLSearchParams(location.search).get("studio") ?? "";
-const lineup = mode === "crew";
+const grown = mode === "adults" || mode === "adults2";
+const lineup = mode === "crew" || grown;
 const guest = visitors.find(v => v.character === mode);
 const compare = cast96.includes(mode) ? mode : "";
 const meshy = seanVersion === "meshy" || seanVersion === "fila";
@@ -28,7 +30,7 @@ function Pair({ motion, angle, close, expression }: { expression: Expression; mo
   const state = useRef<AvatarState>({ anim: Anim.Idle, aiming: false, snow: SnowState.None, sinceHit: Infinity, sinceThrow: Infinity });
   const elapsed = useRef(0);
   useFrame(({ camera, size }, dt) => {
-    const distance = guest ? Math.max(3.35, 2 * size.height / size.width) : lineup ? Math.max(3.8, cast96.length * 1.76 * size.height / size.width) : 4.6;
+    const distance = guest ? Math.max(3.35, 2 * size.height / size.width) : lineup ? Math.max(3.8, (grown ? 6 : cast96.length) * 1.76 * size.height / size.width) : 4.6;
     const proportion = compare ? CHARACTER_SIZE[compare] ?? 1 : patrickMeshy ? brothers ? 0.96 : 0.92 : 1;
     const target = close ? (close === 2 ? 1.34 : 1.31) * proportion : 0.93;
     camera.position.set(0, target + 0.12, close === 2 ? 1.14 : close ? 2.18 : distance);
@@ -44,6 +46,9 @@ function Pair({ motion, angle, close, expression }: { expression: Expression; mo
     s.power = s.aiming ? Math.min(1, (t - 1.6) / SNOW.chargeSeconds) : 0;
     s.sinceThrow = throwing && t >= 2.8 ? t - 2.8 : Infinity;
   }, -1);
+  if (grown) return Array.from({length:6},(_,i) => <group key={i} position-x={(i-2.5)*0.93} rotation-y={Math.PI+angle}>
+    <Adult id={i+(mode==="adults2"?6:0)} state={state}/>
+  </group>);
   if (guest) return <group rotation-y={Math.PI + angle}>
     <CharacterModel character={guest.character} url={guest.url} state={state} faded={false} />
   </group>;
@@ -77,7 +82,7 @@ export function Studio() {
   const [angle, setAngle] = useState(portrait || lineup || compare || guest ? 0 : 25);
   return <main className="studio">
     <header>
-      {guest ? <strong>{guest.name} · Neighborhood guest</strong> : lineup ? <nav aria-label="Compare characters">
+      {grown ? <strong>Neighborhood adults</strong> : guest ? <strong>{guest.name} · Neighborhood guest</strong> : lineup ? <nav aria-label="Compare characters">
         {cast96.map(id => <a key={id} href={`?studio=${id}`}>{id}</a>)}
       </nav> : compare ? <>
         <strong>{compare[0]!.toUpperCase() + compare.slice(1)} · Original on left / Updated on right</strong>
@@ -88,7 +93,8 @@ export function Studio() {
         : study ? "Sean   ·   FILA original on left   /   Portrait study on right"
         : prototype ? "Sean   ·   Giants on left   /   FILA on right"
         : "Sean   ·   Original on left   /   Updated on right"}</strong>}
-      {lineup && <a href={classicCast ? "?studio=crew" : "?studio=crew&cast=classic"}>
+      {grown && <a href={mode==="adults"?"?studio=adults2":"?studio=adults"}>Next six</a>}
+      {lineup && !grown && <a href={classicCast ? "?studio=crew" : "?studio=crew&cast=classic"}>
         {classicCast ? "Updated lineup" : "Original lineup"}
       </a>}
       <a href={classicCast ? "/?cast=classic" : "/"}>Back to game</a>

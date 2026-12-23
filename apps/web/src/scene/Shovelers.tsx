@@ -1,13 +1,13 @@
 import { useFrame } from "@react-three/fiber";
-import { Anim, DRIVER, SnowState, TICK_RATE, snowballAt } from "@lansdale/shared";
+import { Anim, SnowState, TICK_RATE, snowballAt } from "@lansdale/shared";
 import { Suspense, useRef, useState } from "react";
 import { Group, InstancedMesh, MathUtils, Object3D, Vector3 } from "three";
 import type { Game } from "../game/Game";
-import { shovelers } from "../game/visitors";
+import { type Neighbor } from "../game/visitors";
 import type { AvatarState } from "./Avatar";
-import { CharacterModel } from "./CharacterModel";
+import { Adult } from "./Adult";
 
-type Neighbor = typeof shovelers[number];
+import { StreetActivity } from "./StreetActivity";
 const length = 1.18;
 const flakes = 16;
 
@@ -81,7 +81,7 @@ function Shoveler({ game, home }: { game: Game; home: Neighbor }) {
   });
 
   return <group ref={actor} position={[home.x, home.y, home.z]} rotation-y={home.yaw}>
-    <CharacterModel character="" url="/models/driver.glb" height={DRIVER.height} coat={home.coat} state={state} faded={false} />
+    <Adult id={home.id} state={state} />
     <group rotation-y={Math.PI}>
       <group ref={tool}>
         <mesh position-z={length/2} rotation-x={Math.PI/2} castShadow>
@@ -107,10 +107,7 @@ function Shoveler({ game, home }: { game: Game; home: Neighbor }) {
 }
 
 export function Shovelers({game, homes}: {game: Game; homes: Neighbor[]}) {
-  const [active, setActive] = useState<Neighbor>();
-  useFrame(() => {
-    const near = homes.find(h => Math.hypot(game.selfPos.x-h.x, game.selfPos.z-h.z) < (h === active ? 44 : 38));
-    if (near !== active) setActive(near);
-  });
-  return active ? <Suspense fallback={null}><Shoveler key={active.id} home={active} game={game} /></Suspense> : null;
+  return <>{homes.map(home => <Suspense key={home.id} fallback={null}>
+    {home.job ? <StreetActivity home={home} game={game}/> : <Shoveler home={home} game={game} />}
+  </Suspense>)}</>;
 }

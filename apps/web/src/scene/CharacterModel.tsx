@@ -1,3 +1,5 @@
+import { AdultGear } from "./AdultGear";
+import { outfit, type AdultLook } from "./adults";
 import { bodyMotion } from "./bodyMotion";
 import { faceController } from "./seanFace";
 import { winterGear } from "./winterGear";
@@ -121,51 +123,10 @@ interface Props {
   state: RefObject<AvatarState>;
   faded: boolean;
   onReady?: () => void;
-  /** A grown-up, who is not one of CHARACTERS: the model file, how tall he stands, and the colour of his coat. */
+  /** Optional model overrides for guests and neighborhood adults. */
   url?: string;
   height?: number;
-  coat?: string;
-}
-
-/** The grown-up model wears a pure red coat so that it can be told from everything else he has on. */
-const repainted = new Map<string, THREE.Texture>();
-
-/** The same texture with everything coat-red turned to another colour, keeping its light and shade. */
-function recoat(map: THREE.Texture, coat: string): THREE.Texture {
-  const key = `${map.uuid}:${coat}`;
-  const done = repainted.get(key);
-  if (done) return done;
-  const image = map.image as CanvasImageSource & { width: number; height: number };
-  const canvas = document.createElement("canvas");
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(image, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const px = data.data;
-  const want = { h: 0, s: 0, l: 0 };
-  new THREE.Color(coat).getHSL(want, THREE.SRGBColorSpace);
-  const c = new THREE.Color();
-  const hsl = { h: 0, s: 0, l: 0 };
-  const rgb = { r: 0, g: 0, b: 0 };
-  for (let i = 0; i < px.length; i += 4) {
-    c.setRGB(px[i]! / 255, px[i + 1]! / 255, px[i + 2]! / 255, THREE.SRGBColorSpace).getHSL(hsl, THREE.SRGBColorSpace);
-    // Red, and strongly so: his face is ruddy, but nowhere near this.
-    if ((hsl.h > 0.035 && hsl.h < 0.95) || hsl.s < 0.5) continue;
-    // The coat's mid red is about 0.42 light: keep each pixel's shading around the new colour's own lightness.
-    c.setHSL(want.h, want.s * Math.min(1, hsl.s / 0.7), Math.min(0.95, hsl.l * (want.l / 0.42)), THREE.SRGBColorSpace);
-    // Back out of the renderer's linear working space into the texture's own.
-    c.getRGB(rgb, THREE.SRGBColorSpace);
-    px[i] = Math.round(rgb.r * 255);
-    px[i + 1] = Math.round(rgb.g * 255);
-    px[i + 2] = Math.round(rgb.b * 255);
-  }
-  ctx.putImageData(data, 0, 0);
-  const out = map.clone();
-  out.image = canvas;
-  out.needsUpdate = true;
-  repainted.set(key, out);
-  return out;
+  adult?: AdultLook;
 }
 
 const seanModels = {
@@ -182,7 +143,7 @@ const requested = usesCast96("sean") ? "meshy" : params.get("sean");
 export const seanVersion: SeanVariant = requested && Object.hasOwn(seanModels, requested)
   ? requested as keyof typeof seanModels : "default";
 
-export function CharacterModel({ character, state, faded, onReady, url, height: tall, coat, classic, seanPreview = seanVersion, castPreview = usesCast96(character), previewClip, expressionPreview }: Props) {
+export function CharacterModel({ character, state, faded, onReady, url, height: tall, adult, classic, seanPreview = seanVersion, castPreview = usesCast96(character), previewClip, expressionPreview }: Props) {
   const variant = character === "sean" && !url ? seanPreview : "default";
   const updated = character !== "sean" && !url && castPreview;
   const prototype = updated || variant !== "default" || !!url?.endsWith("-meshy.glb");
@@ -191,7 +152,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
   const face = useMemo(() => enhanced || (prototype && !meshy) ? faceController() : null, [enhanced, prototype, meshy]);
   const gltf = useModel(variant !== "default" ? seanModels[variant] : url ?? characterUrl(character, updated));
   const shared = useModel(ANIMATIONS_URL);
-  const lisaWalk = character === "lisa";
+  const lisaWalk = character === "lisa" || adult?.rig === "lisa";
   const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene, lisaWalk), [shared, gltf, lisaWalk]);
 
   const { scene, mixer, actions, ball, scale, motion } = useMemo(() => {
@@ -228,7 +189,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
         }
       }
       if (meshy && /Head$/.test(o.name)) o.scale.setScalar(1.14);
-      if (!prototype && /Head$/.test(o.name)) o.scale.setScalar(enhanced ? 0.89 : (tall ? 1.1 : HEAD_SCALE) * (fit.head ?? 1));
+      if (!prototype && /Head$/.test(o.name)) o.scale.setScalar(adult?.head ?? (enhanced ? 0.89 : (tall ? 1.1 : HEAD_SCALE) * (fit.head ?? 1)));
       // A longer bone, not a scaled one: the elbow and wrist move out and the sleeve stretches between.
       if (fit.arms && /(Left|Right)(ForeArm|Hand)$/.test(o.name)) o.position.multiplyScalar(fit.arms);
       if (/RightHand$/.test(o.name)) hand = o;
@@ -265,8 +226,11 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
     }
     // Match the portrait height after the shared clips reposition the hips.
     const fitScale = meshy ? 0.89 : 1;
-    return { scene, mixer, actions, ball, motion, scale: fitScale * (tall ?? PLAYER.height * (CHARACTER_SIZE[character] ?? 1)) / height };
-  }, [gltf, clips, character, tall, enhanced, shared, previewClip, prototype, meshy]);
+    // Measure the new crown after resizing the head, preserving the foot plane.
+    if (adult) scene.updateMatrixWorld(true);
+    const fittedHeight = adult ? new THREE.Box3().setFromObject(scene,true).getSize(new THREE.Vector3()).y : height;
+    return { scene, mixer, actions, ball, motion, scale: fitScale * (tall ?? PLAYER.height * (CHARACTER_SIZE[character] ?? 1)) / fittedHeight };
+  }, [gltf, clips, character, tall, adult, enhanced, shared, previewClip, prototype, meshy]);
 
   // Each player needs their own materials to be faded independently.
   useEffect(() => {
@@ -287,12 +251,12 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
       if (previewClip) own.clippingPlanes = [previewClip];
       own.transparent = faded;
       own.opacity = faded ? 0.45 : 1;
-      if (coat && own.map) {
+      if (adult && own.map) {
         const source = (o.userData.sourceMap ??= own.map) as THREE.Texture;
-        own.map = recoat(source, coat);
+        own.map = outfit(source, adult);
       }
     });
-  }, [scene, ball, faded, coat, face, previewClip, prototype, enhanced]);
+  }, [scene, ball, faded, adult, face, previewClip, prototype, enhanced]);
 
   useEffect(() => () => void mixer.stopAllAction(), [mixer]);
   useEffect(() => {
@@ -346,5 +310,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
   });
 
   // Mixamo characters face +Z; players face -Z.
-  return <primitive object={scene} scale={scale} rotation-y={Math.PI} />;
+  return <><primitive object={scene} scale={adult ? [scale*adult.width,scale,scale*adult.width] : scale} rotation-y={Math.PI} />
+    {adult && <AdultGear root={scene} look={adult} />}
+  </>;
 }

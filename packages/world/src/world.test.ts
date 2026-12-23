@@ -22,6 +22,8 @@ describe.each(Object.values(worlds))("world $id", (world) => {
     expect(sim.vehicles.length).toBe(world.trafficRoutes?.length ? TRAFFIC_FLEET.length : 0);
     const all = [...sim.plows.map((state) => ({ state, spec: PLOW })), { state: sim.car, spec: CAR }, ...sim.vehicles.map((v) => ({ state: v.state, spec: VEHICLES[v.kind] }))];
     const before = sim.vehicles.map((v) => v.state.odo);
+    const parked = world.boxes.filter(b => b.variant?.startsWith("parked-"));
+    const clipped = new Set<string>();
     let brushes = 0;
     // Half an hour: long enough for the faster traffic to catch a plow, follow it and turn off.
     for (let i = 0; i < 30 * 60 * 30; i++) {
@@ -36,6 +38,14 @@ describe.each(Object.values(worlds))("world $id", (world) => {
       if (i % 10) continue;
       for (const p of sim.plows) expect(onStreet(p.x, p.z)).toBe(true);
       for (const a of all) {
+        const {x,z,yaw} = a.state;
+        const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+        const {halfWidth:w,halfLength:l} = a.spec;
+        for (const b of parked) {
+          if (Math.abs(x-b.x) >= b.hx+c*w+s*l || Math.abs(z-b.z) >= b.hz+s*w+c*l) continue;
+          const {lx,lz} = toCarLocal(a.state,b.x,b.z);
+          if (Math.abs(lx)<w+c*b.hx+s*b.hz && Math.abs(lz)<l+s*b.hx+c*b.hz) clipped.add(b.id);
+        }
         for (const b of all) {
           if (a === b) continue;
           const { lx, lz } = toCarLocal(a.state, b.state.x, b.state.z);
@@ -45,6 +55,7 @@ describe.each(Object.values(worlds))("world $id", (world) => {
     }
     // Two that meet nose to tail on a corner can brush past each other; it must stay rare.
     expect(brushes).toBeLessThanOrEqual(2);
+    expect([...clipped]).toEqual([]);
     // Half an hour at about 5.5 m/s, less a little waiting at crossings.
     for (const p of sim.plows) expect(p.odo).toBeGreaterThan(7500);
     if (sim.plows.length) expect(sim.car.odo).toBeGreaterThan(7500);
