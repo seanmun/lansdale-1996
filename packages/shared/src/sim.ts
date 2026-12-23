@@ -816,8 +816,13 @@ export class GameSim {
           else this.car.startled = CAR.startledTicks;
           if (!plow) this.provoke(other ? n + 1 : 0, sb.owner);
         }
-        const driver = hit.kind === "player" && hit.target.startsWith("driver-") ? this.drivers[Number(hit.target.slice(7)) - 1] : undefined;
-        if (driver) this.pelt(driver, sb.owner);
+        if (hit.kind === "player" && hit.target.startsWith("driver-")) {
+          const index = Number(hit.target.slice(7))-1;
+          const driver = this.drivers[index];
+          // A rider braces for throws from the kid in their sights. A friend can intervene.
+          const braced = this.vehicles[index-1]?.kind === "snowmobile" && driver?.target === sb.owner;
+          if (driver && !braced) this.pelt(driver, sb.owner);
+        }
         if (hit.kind === "object" && this.walls.has(hit.target)) this.recordWallHit(hit.x, hit.y, hit.z);
         const score = hit.kind === "player" ? this.scoreHit(sb.owner, hit.target) : undefined;
         this.events.push({
@@ -1029,7 +1034,8 @@ export class GameSim {
           if (gap > 0.01) d.yaw = Math.atan2(-(t.x - d.state.x), -(t.z - d.state.z));
           continue;
         }
-        runToward(d, d.seenX, d.seenZ, DRIVER.speed, this.world);
+        const speed = this.vehicles[i-1]?.kind === "snowmobile" ? DRIVER.riderSpeed : DRIVER.speed;
+        runToward(d, d.seenX, d.seenZ, speed, this.world);
       } else if (d.mode === DriverMode.Tackling) {
         if (!target || target.caughtUntil) {
           this.goBack(d);

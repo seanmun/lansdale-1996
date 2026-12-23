@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 for (const [name,x] of [["miller",16],["stine",13]] as const) {
   test(`${name} at the pool court takes snowball hits without a player slot or score`, async ({page}) => {
-    await page.goto(`/?solo&cameos&at=${x},702.1&time=12:00`);
+    await page.goto(`/?solo&at=${x},702.1&time=12:00`);
     await page.waitForFunction("window.__lansdale?.modelReady");
     await page.evaluate("Object.assign(window.__lansdale.input,{pitch:-0.21})");
     await page.keyboard.press("KeyE");
@@ -35,3 +35,13 @@ for (const [name,x] of [["miller",16],["stine",13]] as const) {
     expect(await page.pageErrors()).toEqual([]);
   });
 }
+
+test("the lobby court shortcut starts with both guests in daylight",async ({page})=>{
+  await page.goto("/");
+  await page.getByTestId("pool-court").click();
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  expect(await page.evaluate("window.__lansdale.room.activity.guests.map(g=>g.name)")).toEqual(["Miller","Stine"]);
+  await page.waitForTimeout(2000);
+  await page.screenshot({path:"test-results/court-guests.png"});
+  expect(await page.pageErrors()).toEqual([]);
+});

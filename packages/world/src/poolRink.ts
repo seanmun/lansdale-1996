@@ -1,3 +1,4 @@
+import { hill } from "@lansdale/shared";
 import type { HockeyGround, Rect, WorldBox } from "@lansdale/shared";
 
 /**
@@ -38,13 +39,17 @@ const net = (id: string, x: number, variant: string): WorldBox => box(id, { minX
 const nets = [net("pool-net-w", MID.x - 10.2, "hockey-net-e"), net("pool-net-e", MID.x + 10.2, "hockey-net-w")] as const;
 const rectOf = (b: WorldBox): Rect => ({ minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz });
 
-// Snow pushed to the edges of the 58 x 28 m lot. Leave the Fourth Street
+// The plow stacks most of the lot at its far end. Leave the Fourth Street
 // driveway, gaps between pushes and the walk beside the pool fence open.
 export const poolLotBanks = [
+  box(hill.id, hill, hill.height, "snowpile"),
   ...bank("pool-lot-n", -110, -89, (a,b,d) => ({ minX:a, maxX:b, minZ:637.1, maxZ:637.1+d })),
-  ...bank("pool-lot-n2", -82, -61, (a,b,d) => ({ minX:a, maxX:b, minZ:637.2, maxZ:637.2+d })),
-  ...bank("pool-lot-e", 640, 661, (a,b,d) => ({ minX:-55.2-d, maxX:-55.2, minZ:a, maxZ:b })),
-  ...bank("pool-lot-s", -98, -73, (a,b,d) => ({ minX:a, maxX:b, minZ:665.6-d, maxZ:665.6 })),
+  ...bank("pool-lot-n2", -80, -73, (a,b,d) => ({ minX:a, maxX:b, minZ:637.2, maxZ:637.2+d })),
+  box("pool-lot-e-crest", {minX:-70.6,maxX:-55.4,minZ:641.3,maxZ:660.7}, 3.65, "snowpile"),
+  box("pool-lot-e-north", {minX:-66.2,maxX:-55.6,minZ:638.4,maxZ:649.2}, 2.28, "snowpile"),
+  box("pool-lot-e-south", {minX:-68.7,maxX:-56.5,minZ:655.3,maxZ:663.8}, 1.86, "snowpile"),
+  box("pool-lot-e-toe", {minX:-72.2,maxX:-64.4,minZ:645.9,maxZ:652.6}, 1.35, "snowpile"),
+  ...bank("pool-lot-s", -98, -88, (a,b,d) => ({ minX:a, maxX:b, minZ:665.6-d, maxZ:665.6 })),
   ...bank("pool-lot-w", 640, 653, (a,b,d) => ({ minX:-113.8, maxX:-113.8+d, minZ:a, maxZ:b })),
 ];
 

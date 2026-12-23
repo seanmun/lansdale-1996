@@ -2,7 +2,7 @@ import { WinterTrail } from "./WinterTrail";
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Anim, FightPhase, SnowState, TEAMS, hideSpots, hockeyOn, huntOn } from "@lansdale/shared";
+import { CHARACTER_SIZE, Anim, FightPhase, SnowState, TEAMS, hideSpots, hockeyOn, huntOn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { useHud, type RosterEntry } from "../game/store";
@@ -21,6 +21,8 @@ export interface AvatarState {
   dive?: number;
   kick?: number;
   chat?: { gesture: number; nod: number };
+  sledding?: boolean;
+  riding?: boolean;
   dribble?: THREE.Vector3;
   shovel?: { grip: THREE.Vector3; shaft: THREE.Vector3; bend: number; turn: number };
   /** Waving hello (the lobby), if the character has a wave. */
@@ -108,6 +110,8 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     body.current.position.y = down.current * 0.19 + 0.16 * Math.sin(Math.PI * down.current);
     if (entry.self) {
       if (!game.self) return;
+      s.sledding = game.sledding;
+      if (s.sledding) body.current.position.y = 0.22 - 0.68 * (CHARACTER_SIZE[entry.character] ?? 1);
       pose.current.x = game.selfPos.x;
       pose.current.y = game.selfPos.y;
       pose.current.z = game.selfPos.z;

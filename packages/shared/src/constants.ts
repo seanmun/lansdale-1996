@@ -273,6 +273,8 @@ export const DRIVER = {
   getOutTicks: 20,
   /** A kid runs at 7.5: he never gains on one who keeps running. He gets you when you stop, turn back or run into something. */
   speed: 7.2,
+  // Riders can close on a sprinting kid. A friend can knock them down.
+  riderSpeed: 8.9,
   /** He does not give up easily: he chases for this long (75 s)... */
   chaseTicks: 2250,
   /** ...or until he has not seen the kid for this long (12 s): round a corner, or in a can, a bush or an evergreen. */

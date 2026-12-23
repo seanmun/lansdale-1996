@@ -1,3 +1,5 @@
+import { Snowman } from "./Snowman";
+import { Sled } from "./Sled";
 import { NightStreet } from "./NightStreet";
 import { DogWalkers } from "./DogWalkers";
 import { Shovelers } from "./Shovelers";
@@ -86,7 +88,7 @@ function Neighborhood({game, room}: {game: Game; room: SoloRoom}) {
     if (activity !== room.activity) setActivity(room.activity);
   });
   return <Suspense fallback={null}>
-    {game.world.id === "lansdale" && <><DogWalkers game={game}/><NightStreet game={game}/></>}
+    {game.world.id === "lansdale" && <><Snowman game={game}/><Sled game={game}/><DogWalkers game={game}/><NightStreet game={game}/></>}
     {activity.neighbors.length > 0 && <Shovelers game={game} homes={activity.neighbors} />}
     {activity.guests.map(guest => <Visitor key={guest.id} guest={guest} game={game} />)}
   </Suspense>;

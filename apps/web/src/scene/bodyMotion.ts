@@ -62,10 +62,11 @@ export function bodyMotion(root: Object3D) {
     hips.position.y = originalY;
     applied = false;
   }
-  const hands = ["Left", "Right"].map(side => {
+  const hands = (["Left", "Right"] as const).map(side => {
     const bone = bones.get(side+"Hand");
     return {side, bone, rest:bone?.quaternion.clone()};
   });
+  const handle = new Vector3();
   const phase = Math.random()*Math.PI*2;
   function pose(s: AvatarState, dt: number, boy: boolean, idle: number) {
     if (!hips) return;
@@ -83,11 +84,32 @@ export function bodyMotion(root: Object3D) {
     const free = !s.greeting && !s.shovel && !down && !dive && !kick &&
       s.sinceHit >= 0.7 && s.sinceThrow >= 0.55 && s.snow === SnowState.None;
     if (!boy && s.sinceThrow < 0.55) idle = 0;
-    if (!idle && !(moving && free) && !s.dribble && !s.chat && !s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
+    if (!s.sledding && !s.riding && !idle && !(moving && free) && !s.dribble && !s.chat && !s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
     originalY = hips.position.y;
     for (const { b, q } of saved) q.copy(b.quaternion);
     applied = true;
     const spine = bones.get("Spine2");
+    if (s.sledding) {
+      bones.get("Spine")?.rotateX(0.16);
+      for (const {side} of hands) {
+        const sign = side === "Left" ? 1 : -1;
+        point(side+"UpLeg",side+"Leg",sign*0.16,0.42,1,1);
+        point(side+"Leg",side+"Foot",0,-0.56,1,1);
+        grip(side,handle.set(sign*0.28,0.99,0.51));
+      }
+      return;
+    }
+    if (s.riding) {
+      bones.get("Spine")?.rotateX(0.31);
+      bones.get("Head")?.rotateX(-0.23);
+      for (const {side} of hands) {
+        const sign = side==="Left" ? 1 : -1;
+        point(side+"UpLeg",side+"Leg",sign*0.42,-0.28,1,1);
+        point(side+"Leg",side+"Foot",0,-1,-0.38,1);
+        grip(side,handle.set(sign*0.29,1.17,0.58));
+      }
+      return;
+    }
     if (moving && free && idle<1) {
       for (const {side} of hands) {
         const sign = side==="Left" ? 1 : -1;

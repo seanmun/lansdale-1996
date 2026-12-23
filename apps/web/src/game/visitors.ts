@@ -16,7 +16,7 @@ export const visitors = [{
 }];
 
 export function soloVisitors(world: string) {
-  return world === "lansdale" && new URLSearchParams(location.search).has("cameos") ? visitors : [];
+  return world === "lansdale" ? visitors : [];
 }
 
 // Stand on the inside edge of the sidewalk, facing the yard.

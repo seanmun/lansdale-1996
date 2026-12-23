@@ -45,7 +45,7 @@ export function App() {
 
   const join = useCallback(
     // `code` is a room code, null for a new room, or undefined to play alone in the browser.
-    async (name: string, character: string, code: string | null | undefined, poolStart = false) => {
+    async (name: string, character: string, code: string | null | undefined, poolStart?: "poolfight" | "court" | "sled") => {
       sfx.resume(); // browsers only allow audio to start from a user gesture
       const solo = code === undefined;
       setLoading({ step: solo ? "world" : "room", character });

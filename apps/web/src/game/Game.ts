@@ -1,3 +1,4 @@
+import { SoloRoom } from "../net/solo";
 import { visitors, shovelers } from "./visitors";
 import type { Room } from "@colyseus/sdk";
 import {
@@ -377,6 +378,8 @@ export class Game {
   }
 
   /** Advance the local simulation. Called once per rendered frame. */
+  get sledding() { return this.room instanceof SoloRoom && this.room.sledTime !== null; }
+
   frame(dt: number, shot?: ThrowMessage, vrAiming?: boolean, pigAction?: "grab" | "heave"): void {
     const input = this.input;
     const p = this.predictor;
@@ -389,10 +392,11 @@ export class Game {
       while (this.acc >= DT) {
         this.acc -= DT;
         const axes = input.axes();
-        const moving = axes.mx !== 0 || axes.mz !== 0;
+        const moving = !this.sledding && (axes.mx !== 0 || axes.mz !== 0);
         const squaringUp = input.aiming && (self.snow === SnowState.Holding || this.carrying);
         let { mx, mz } = axes;
-        if (squaringUp) {
+        if (this.sledding) { mx = mz = 0; this.facing = -Math.PI / 2; }
+        else if (squaringUp) {
           // Aiming: face where the camera looks and sidestep around it.
           this.facing = input.yaw;
         } else if (moving) {
@@ -401,7 +405,7 @@ export class Game {
           mx = 0;
           mz = 1;
         }
-        this.room.send(Msg.Input, p.step({ mx, mz, jump: axes.jump, sprint: axes.sprint, yaw: this.facing }));
+        this.room.send(Msg.Input, p.step({ mx, mz, jump: !this.sledding && axes.jump, sprint: axes.sprint, yaw: this.facing }));
         if (p.frozen) this.selfAnim = Anim.Idle;
         else if (p.state.climbing) this.selfAnim = Anim.Climb;
         else if (!p.state.grounded) this.selfAnim = Anim.Air;
@@ -425,6 +429,8 @@ export class Game {
     const spots = hideSpots(this.world);
     const hiding = self.hide ? (spots[self.hide - 1]?.kind ?? "") : "";
     const near = hiding || self.jailed || !p.state.grounded ? 0 : hideSpotNear(this.world, p.state.x, p.state.y, p.state.z);
+    const nearSled = this.room instanceof SoloRoom && this.room.canSled;
+    if (hud.nearSled !== nearSled || hud.sledding !== this.sledding) hud.set({nearSled, sledding: this.sledding});
     const nearSpot = near ? spots[near - 1]!.kind : "";
     if (hud.hiding !== hiding || hud.nearSpot !== nearSpot) hud.set({ hiding, nearSpot });
     // Jumping also gets you out: it is what a kid in a hurry will press.
@@ -432,8 +438,8 @@ export class Game {
     const holdingPig = this.pig.holders.includes(this.selfId);
     const pig = !this.world.pig || hiding ? "" : holdingPig ? (this.pig.mode === PigMode.Held ? "carry" : "wait") : pigInReach(this.pig, p.state.x, p.state.y, p.state.z) && this.pig.holders.length < PIG.hands ? "near" : "";
     if (hud.pig !== pig) hud.set({ pig });
-    if (input.consume("hide") || (input.consume("jump") && hiding) || (pigAction === "grab" && pig)) {
-      if (this.connected && (hiding || near || pig)) this.room.send(Msg.Use);
+    if (input.consume("hide") || (input.consume("jump") && hiding) || (pigAction === "grab" && (pig || nearSled))) {
+      if (this.connected && (hiding || near || pig || nearSled)) this.room.send(Msg.Use);
     }
 
     if (input.consume("help")) hud.set({ showHelp: !hud.showHelp });
@@ -678,7 +684,10 @@ export class Game {
     const mine = n.target === this.selfId;
     const who = `The ${this.vehicleName(n.driver)} driver`;
     if (n.kind === "out") {
-      this.toast(mine ? `${who} is coming after you. Run!` : `${who} is after ${this.nameOf(n.target)}!`);
+      if (this.vehicleName(n.driver)==="snowmobile") {
+        this.toast(mine ? "Fast rider! Break line of sight or get a friend to hit him!" :
+          `Rider chasing ${this.nameOf(n.target)}! Hit him to help!`);
+      } else this.toast(mine ? `${who} is coming after you. Run!` : `${who} is after ${this.nameOf(n.target)}!`);
       sfx.honk(mine ? 0 : 25);
     } else if (n.kind === "caught") {
       this.toast(mine ? `${who} tackled you!` : `${who} tackled ${this.nameOf(n.target)}.`);
@@ -765,7 +774,11 @@ export class Game {
       } else if (shovelers.some(h => h.id === ev.target)) {
         if (ev.by === this.selfId) this.toast("Hey! I just cleared that!");
       } else if (ev.target.startsWith("driver-")) {
-        if (ev.by === this.selfId) this.toast("Right in the driver's face! He's flat on his back for 10 seconds. Run!");
+        if (ev.by === this.selfId) {
+          const index = Number(ev.target.slice(7))-1;
+          this.toast(this.vehicleName(index)==="snowmobile" ? "Rider hit! Only a friend can knock down your pursuer." :
+            "Right in the driver's face! He's flat on his back for 10 seconds. Run!");
+        }
       } else if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
       else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!${points}`);
     } else if (ev.kind === "car" && ev.by === this.selfId) {

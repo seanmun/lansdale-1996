@@ -8,8 +8,15 @@ import { Adult } from "./Adult";
 import type { AvatarState } from "./Avatar";
 import { daylight } from "./Sky";
 
-// Straight, unobstructed stretches between lamp posts on Fourth and Fairview.
+// Straight, unobstructed stretches between lamp posts with clearance for both dog and walker.
 const walks = [
+  {x:-417.3,from:748,to:782,start:10,end:17,look:6,fur:"#aa8452"}, // Main
+  {x:2.4,from:-13.7,to:20.3,start:11,end:18,look:3,fur:"#553c2d"}, // Fifth
+  {x:157.4,from:-13.7,to:20.3,start:12,end:17,look:10,fur:"#b37c46"}, // Sixth
+  {x:216.1,from:564.2,to:598.2,start:12,end:16,look:2,fur:"#e1c596"}, // Gillinder
+  {x:-342.1,from:-22.7,to:11.3,start:9,end:16,look:9,fur:"#282328"}, // Second
+  {x:318.8,from:-21.9,to:12.1,start:11,end:19,look:7,fur:"#9b572a"}, // Seventh
+  {x:-231.4,from:-22.7,to:11.3,start:12,end:18,look:4,fur:"#d8b192"}, // Third
   {x:-132.3, from:81, to:158, start:9, end:20, look:1, fur:"#ae6e34"},
   {x:48.5, from:44, to:87, start:12, end:16, look:8, fur:"#462f23"},
   {x:48.5, from:101, to:161, start:12, end:19, look:5, fur:"#cb9250"},

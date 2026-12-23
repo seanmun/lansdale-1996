@@ -1,9 +1,11 @@
+import { hill, hillSurface } from "./sled";
 import type { WorldBox } from "./world";
 import { hash, noise, smooth } from "./snowNoise";
 
 // Shared by the renderer, server simulation and client prediction. The loose
 // chunks at the foot of the bank are decorative and never support a player.
-export function pileSurface(box: Pick<WorldBox, "x" | "z" | "hx" | "hy" | "hz">) {
+export function pileSurface(box: Pick<WorldBox, "x" | "z" | "hx" | "hy" | "hz"> & { id?: string }) {
+  if (box.id === hill.id) return hillSurface();
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];

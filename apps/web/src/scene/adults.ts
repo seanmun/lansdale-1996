@@ -20,7 +20,10 @@ export const adults = [
   look("jason",1.84,0.96,0.87,"#427260","#594638","#a89576","#b67957","#443025"),
   look("lisa",1.73,1.01,0.78,"#693e69","#344c54","#c4adb1","#c98d70","#91857c"),
 ];
-export type AdultLook = typeof adults[number];
+export type AdultLook = typeof adults[number] & {rider?: boolean};
+export const riders: AdultLook[] = ["#ce2931","#f2af1c","#237bdd"].map(coat=>({
+  ...look("driver",1.86,1,1,coat,"#212839","#161d2a","#b68b6f","#171b23"), rider:true
+}));
 
 export function adultFor(key: string | number) {
   let index = 0;
@@ -46,15 +49,30 @@ export function outfit(map: THREE.Texture, person: AdultLook) {
   const skin = rgb(person.skin), hair = rgb(person.hair);
   for (let i=0; i<data.length; i+=4) {
     const r=data[i]!, g=data[i+1]!, b=data[i+2]!;
+    // Eye islands share the bright neutral palette used by jacket and hat fabric.
+    // Preserve their whites, highlights and irises before applying wardrobe dyes.
+    const x = (i/4)%512, y = Math.floor(i/2048);
+    const eye = person.rig==="lisa"
+      ? (x<24 && y<34) || (x>194 && x<237 && y>54 && y<94) || (x>305 && x<339 && y>139 && y<181)
+      : person.rig==="jason"
+      ? (x>195 && x<226 && y>184 && y<212) || (x>53 && x<86 && y>368 && y<407) || (x>173 && x<211 && y>105 && y<151)
+      : (x<61 && y>460) || (x>284 && x<318 && y>471) || (x>484 && y>482) || (x>155 && x<190 && y>316 && y<344) || (x>354 && x<386 && y>418 && y<446);
+    if (eye && Math.min(r,g,b)>135 && Math.max(r,g,b)-Math.min(r,g,b)<45) {
+      const white = Math.min(251,Math.round((r+g+b)/3)+15);
+      data[i]=data[i+1]=white;
+      data[i+2]=white+3;
+      continue;
+    }
     let value = Math.max(r,g,b);
     let tint: number[] | undefined;
     let base = 1;
     if (person.rig === "driver") {
-      if (r > g*1.85 && r > b*1.75) { tint=coat; base=128; }
+      if (person.rider && r>g*1.18 && g>b*1.65) { tint=trim; base=125; }
+      else if (r > g*1.85 && r > b*1.75) { tint=coat; base=128; }
       else if (b>r*1.32 && b>g) { tint=b<67 ? trim : pants; base=b<67 ? 44 : 99; }
       else if (r>g*1.08 && g>b && b>g*0.64) { tint=r<132 ? hair : skin; base=r<132 ? 105 : 175; }
     } else if (person.rig === "lisa") {
-      const x = (i/4)%512, y = Math.floor(i/2048);
+
       // Only the two front panels have lettering. Keep one local fan.
       const chest = (x>224 && x<261 && y>211 && y<258) || (x>120 && x<162 && y>441 && y<502);
       if (chest && person !== adults[7]) { tint=coat; value=226; base=230; }

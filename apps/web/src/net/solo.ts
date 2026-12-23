@@ -1,7 +1,7 @@
 import { currentSkyDate, setPoolAfternoon } from "../game/sun";
 import { PoolFight, poolFightView } from "./poolFight";
 import { conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
-import { DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
+import { DriverMode, hill, rideDuration, sledX, pileHeight, SnowState, DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
 
@@ -74,14 +74,36 @@ export class SoloRoom {
     const next = neighborhoodAt(currentSkyDate(), this.guests, this.workers);
     const pos = this.sim.players.get(SELF)!.state;
     next.neighbors = next.neighbors.filter(h => Math.hypot(pos.x-h.x,pos.z-h.z) < 44);
+    next.guests = next.guests.filter(g => Math.hypot(pos.x-g.x,pos.z-g.z)<75);
     const prev = this.activity;
-    if (prev && prev.poolFight === next.poolFight && prev.guests.length === next.guests.length &&
+    if (prev && prev.poolFight === next.poolFight && prev.guests.length === next.guests.length && prev.guests.every((g,i)=>g===next.guests[i]) &&
         prev.neighbors.length === next.neighbors.length && prev.neighbors.every((h,i) => h === next.neighbors[i])) return;
     this.activity = next;
     this.sim.visitors = [...next.guests, ...next.neighbors];
   }
 
   private sim: GameSim;
+  private get slope() { return this.sim.world.boxes.find(b => b.id === hill.id); }
+  sledTime: number | null = null;
+
+  get canSled() {
+    const p = this.sim.players.get(SELF);
+    return !!p && this.sledTime === null && p.state.grounded &&
+      Math.hypot(p.state.x - hill.x, p.state.z - hill.z) < 0.95 &&
+      this.sim.world.id === "lansdale" && !p.hide && !p.caughtUntil &&
+      !this.sim.drivers.some(d => d.mode === DriverMode.Chasing && d.target === SELF) &&
+      !this.sim.pig.holders.includes(SELF) && p.snow === SnowState.None && !!this.slope;
+  }
+
+  private ride(t: number) {
+    const p = this.sim.players.get(SELF)!;
+    if (p.caughtUntil) { this.sledTime = null; return; }
+    const x = sledX(t);
+    Object.assign(p.state, { x, z: hill.z, y: pileHeight(this.slope!, x, hill.z), grounded: true, vy: 0 });
+    p.yaw = -Math.PI / 2;
+    this.sledTime = t >= rideDuration ? null : t;
+  }
+
   private poolFight = new PoolFight();
   private onState: ((state: StateView) => void) | null = null;
   private handlers = new Map<string, Handler>();
@@ -89,16 +111,18 @@ export class SoloRoom {
   private last = performance.now();
   private acc = 0;
 
-  constructor(name: string, world: string | null, character?: string, poolStart = false) {
+  constructor(name: string, world: string | null, character?: string, poolStart?: "poolfight" | "court" | "sled") {
     this.sim = new GameSim(getWorld(world && hasWorld(world) ? world : DEFAULT_WORLD_ID));
     this.guests = soloVisitors(this.sim.world.id);
     const town = this.sim.world.id === "lansdale";
-    setPoolAfternoon(poolStart);
+    setPoolAfternoon(!!poolStart);
     this.workers = town ? [...shovelers, ...carDiggers(this.sim.world.boxes), ...brushCrews(this.sim.world.boxes), ...conversations()] : [];
     const me = this.sim.addPlayer(SELF, name, character);
-    const at = poolStart ? "poolfight" : new URLSearchParams(location.search).get("at");
-    const start = town && at === "poolfight" ? poolFightView
+    const at = poolStart ?? new URLSearchParams(location.search).get("at");
+    const start = town && at === "sled" ? hill : town && at === "poolfight" ? poolFightView
+      : town && at === "court" ? {x:14.5,z:702.2}
       : town && at === "shovel" ? shovelView : startPoint(this.sim.world, at);
+    if (start === hill) { this.ride(0); this.sledTime = null; }
     if (start === poolFightView) me.yaw = poolFightView.yaw;
     if (start === shovelView) me.yaw = shovelView.yaw;
     if (start) {
@@ -110,7 +134,8 @@ export class SoloRoom {
     else this.activity = { neighbors: [], guests: [], poolFight: false };
     const range = (g: {x:number; z:number}) => Math.hypot(me.state.x-g.x,me.state.z-g.z);
     const guest = [...this.activity.guests].sort((a,b)=>range(a)-range(b))[0];
-    if (guest) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
+    if (town && at==="court") me.yaw = Math.PI;
+    else if (guest && start && range(guest)<10) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
     this.timer = setInterval(() => this.pump(), 1000 / 60);
   }
 
@@ -137,6 +162,10 @@ export class SoloRoom {
     if (type === Msg.Input) {
       const input = parseInput(payload);
       if (input) this.sim.queueInput(SELF, input);
+    } else if (this.sledTime !== null) {
+      return;
+    } else if (type === Msg.Use && this.canSled) {
+      this.ride(0);
     } else if (type === Msg.CollectSnow) {
       this.reject("collectSnow", this.sim.requestCollect(SELF));
     } else if (type === Msg.ThrowSnowball) {
@@ -165,6 +194,7 @@ export class SoloRoom {
       this.acc -= DT;
       this.poolFight.step(this.sim, this.sim.players.get(SELF)!, this.activity.poolFight);
       this.sim.step();
+      if (this.sledTime !== null) this.ride(this.sledTime + DT);
       this.emit();
       for (const ev of this.sim.events) this.handlers.get(Msg.SnowballImpact)?.({ ...ev });
       for (const n of this.sim.takeDriverNews()) this.handlers.get(Msg.DriverNews)?.(n);

@@ -1,3 +1,4 @@
+import { ChimneySmoke } from "./ChimneySmoke";
 import { Homeowner, type Reaction, type Entry } from "./Homeowner";
 import { sfx } from "../game/audio";
 import { porchChance } from "../game/visitors";
@@ -89,6 +90,7 @@ interface Pane {
 
 /** Collects many small coloured shapes and merges them into one mesh's geometry. */
 class Mesher {
+  readonly flues: THREE.Vector3[] = [];
   readonly entries = new Map<string, Entry>();
   home?: string;
   constructor(public bedtime?: ReturnType<typeof homeLights> | null) {}
@@ -455,6 +457,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   }
   if (!flat) {
     const chimney = box.x + box.hx * 0.55;
+    if (seeded(box.id+"/fire")()<0.42) solid.flues.push(new THREE.Vector3(chimney,h+2.78,box.z));
     solid.box("#7a4a3a", chimney, h + 1.6, box.z, 0.8, 2, 0.8);
     solid.box("#55453d", chimney, h + 2.59, box.z, 0.94, 0.14, 0.94);
     solid.box(SNOW_COLOR, chimney, h + 2.71, box.z, 0.96, 0.11, 0.96);
@@ -1845,6 +1848,7 @@ function trimPorch(bulbs: Bulbs, box: WorldBox): void {
 }
 
 interface Built {
+  flues: THREE.Vector3[];
   entries: Map<string, Entry>;
   panes: Pane[];
   bulbs: THREE.BufferGeometry | null;
@@ -1948,7 +1952,7 @@ function buildSection(data: SectionData): Built {
   }
   const addresses = numbers.build();
   addresses?.computeVertexNormals();
-  return { entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -2105,6 +2109,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
       {residents.map(r => <Homeowner key={r.home + r.start} game={game} reaction={r} />)}
+      {built.flues.length>0 && <ChimneySmoke sources={built.flues} game={game}/>}
       <group ref={rooms} dispose={null} />
       <mesh ref={holes} material={materials.solid} />
       {built.numbers && <mesh geometry={built.numbers} material={materials.numbers} receiveShadow />}

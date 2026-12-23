@@ -1,14 +1,15 @@
 import { sfx } from "../game/audio";
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import type * as THREE from "three";
-import { Anim, DRIVER, DriverMode, INTERP_DELAY_MS, SnowState, driverOut } from "@lansdale/shared";
+import { Anim, DRIVER, DriverMode, INTERP_DELAY_MS, SnowState, driverOut, trafficPlan } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import type { AvatarState } from "./Avatar";
+import { riders, type AdultLook } from "./adults";
 import { Adult } from "./Adult";
 
-function DriverBody({ game, index }: { game: Game; index: number }) {
+function DriverBody({ game, index, rider }: { rider?: AdultLook; game: Game; index: number }) {
   const root = useRef<THREE.Group>(null!);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
   const body = useRef<THREE.Group>(null!);
@@ -19,6 +20,21 @@ function DriverBody({ game, index }: { game: Game; index: number }) {
   useFrame((_, dt) => {
     const d = game.drivers[index];
     const now = performance.now();
+    const seated = !!rider && (!d || !driverOut(d));
+    state.current.riding = seated;
+    if (seated) {
+      const vehicle = game.traffic[index-1];
+      const p = pose.current;
+      root.current.visible = !!vehicle && vehicle.buffer.sample(now-INTERP_DELAY_MS,p);
+      if (!root.current.visible) return;
+      root.current.position.set(p.x,0,p.z);
+      root.current.rotation.y = p.yaw;
+      body.current.position.set(0,-0.21,0.38);
+      body.current.rotation.x = lean.current = chaseStride.current = scold.current = 0;
+      state.current.anim = Anim.Idle;
+      state.current.dive = state.current.kick = 0;
+      return;
+    }
     const known = d !== undefined && driverOut(d) && d.buffer.sample(now - INTERP_DELAY_MS, pose.current);
     root.current.visible = known;
     if (!d || !known) { chaseStride.current = scold.current = lean.current = 0; return; }
@@ -55,19 +71,26 @@ function DriverBody({ game, index }: { game: Game; index: number }) {
     <group ref={root} visible={false}>
       <group ref={body}>
         <Suspense fallback={null}>
-          <Adult id={index} state={state} />
+          <Adult look={rider} id={index} state={state} />
         </Suspense>
       </group>
     </group>
   );
 }
 
-/** The drivers who are out of their vehicles. Nothing is drawn, or loaded, for one in his seat. */
+/** Keep the same rider mounted across dismount, chase and return. Driver zero owns the car. */
 export function Drivers({ game }: { game: Game }) {
+  const suits = useMemo(()=>{
+    let n = 0;
+    return trafficPlan(game.world).map(v=>v.kind==="snowmobile" ? riders[n++%riders.length] : undefined);
+  },[game.world]);
   const [out, setOut] = useState<number[]>([]);
   const key = useRef("");
   useFrame(() => {
-    const now = game.drivers.flatMap((d, i) => (driverOut(d) ? [i] : []));
+    const now = game.drivers.flatMap((d, i) => driverOut(d) ? [i] : []);
+    suits.forEach((suit,i)=>{
+      if (suit && !now.includes(i+1)) now.push(i+1);
+    });
     if (now.join() === key.current) return;
     key.current = now.join();
     setOut(now);
@@ -75,7 +98,7 @@ export function Drivers({ game }: { game: Game }) {
   return (
     <>
       {out.map((i) => (
-        <DriverBody key={i} game={game} index={i} />
+        <DriverBody key={i} game={game} index={i} rider={suits[i-1]} />
       ))}
     </>
   );

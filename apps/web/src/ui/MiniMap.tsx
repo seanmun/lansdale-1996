@@ -1,3 +1,4 @@
+import { SoloRoom } from "../net/solo";
 import { useEffect, useRef, useState } from "react";
 import { boxesIn, huntOn } from "@lansdale/shared";
 import type { Game } from "../game/Game";
@@ -133,6 +134,31 @@ export function MiniMap({ game }: { game: Game }) {
         ctx.fillStyle = "#1a1206";
         ctx.font = `800 ${9 * dpr}px system-ui, sans-serif`;
         ctx.fillText("JAIL", jx, jy + 0.5 * dpr);
+      }
+
+      if (game.room instanceof SoloRoom && game.room.activity.guests.length) {
+        const court = game.room.activity.guests[0]!;
+        ctx.save();
+        ctx.translate(sx(court.x,court.z),sy(court.x,court.z));
+        ctx.scale(dpr,dpr);
+        ctx.fillStyle="#ee8632";
+        ctx.strokeStyle="#382516";
+        ctx.lineWidth=1.2;
+        ctx.beginPath();
+        ctx.arc(0,0,6,0,Math.PI*2);
+        ctx.fill();
+        ctx.moveTo(-6,0); ctx.lineTo(6,0);
+        ctx.moveTo(0,-6); ctx.lineTo(0,6);
+        ctx.stroke();
+        if (big) {
+          ctx.font="bold 12px system-ui";
+          ctx.textAlign="center";
+          ctx.fillStyle="white";
+          ctx.lineWidth=3;
+          ctx.strokeText("Miller & Stine",0,-12);
+          ctx.fillText("Miller & Stine",0,-12);
+        }
+        ctx.restore();
       }
 
       // The player: an arrow pointing where the camera looks.

@@ -18,11 +18,11 @@ function iceGrains() {
 export const grainRoughness = iceGrains();
 const clod = new THREE.IcosahedronGeometry(1, 0).getAttribute("position");
 
-export function pileGeometry(box: Pick<WorldBox, "x" | "z" | "hx" | "hy" | "hz">) {
+export function pileGeometry(box: Pick<WorldBox, "x" | "z" | "hx" | "hy" | "hz"> & { id?: string }) {
   const { positions, indices, colors, seed, width } = pileSurface(box);
   const surfaceCount = indices.length;
   // Append the faceted pieces to the same mesh, partially buried in the pavement.
-  const count = 18 + Math.floor(hash(seed, 5) * 14);
+  const count = box.id === "pool-sled-hill" ? 0 : 18 + Math.floor(hash(seed, 5) * 14);
   for (let n = 0; n < count; n++) {
     const random = (key: number) => hash(seed + n, 100 + key);
     const angle = (n + random(0)) * Math.PI * 2 / count;

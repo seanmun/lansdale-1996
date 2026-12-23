@@ -48,6 +48,8 @@ interface HudState {
   carrying: boolean;
   /** What the player is hiding in, and what is close enough to hide in ("" for nothing). */
   hiding: HideKind | "";
+  sledding: boolean;
+  nearSled: boolean;
   nearSpot: HideKind | "";
   /** Whole seconds until the driver who caught the player lets go (0 when free), and the vehicle of the one after them ("" for none). */
   caughtSeconds: number;
@@ -103,6 +105,8 @@ export const useHud = create<HudState>((set) => ({
   rink: 0,
   carrying: false,
   hiding: "",
+  sledding: false,
+  nearSled: false,
   nearSpot: "",
   caughtSeconds: 0,
   pig: "",

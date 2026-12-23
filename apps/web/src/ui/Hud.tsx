@@ -109,6 +109,7 @@ function HidePrompt({ game }: { game: Game }) {
   const hiding = useHud((s) => s.hiding);
   const near = useHud((s) => s.nearSpot);
   const seeking = useHud((s) => s.hunt && s.fightPhase === FightPhase.Playing && s.roster.find((p) => p.self)?.team === s.seekers);
+  if (useHud(s => s.nearSled)) return <><HideKey game={game} /> Ride sled</>;
   if (hiding) return <>{HIDDEN[hiding]} <HideKey game={game} /> get out</>;
   if (near) return <><HideKey game={game} /> {(seeking ? LOOK_IN : GET_IN)[near]}</>;
   return null;
@@ -145,12 +146,13 @@ function HockeyPrompt({ game }: { game: Game }) {
 
 function Prompt({ game }: { game: Game }) {
   const hockey = useHud((s) => s.hockey && (s.fightPhase === FightPhase.Countdown || s.fightPhase === FightPhase.Playing));
-  const hide = useHud((s) => s.hiding !== "" || (s.nearSpot !== "" && s.snow === SnowState.None));
+  const hide = useHud((s) => s.nearSled || s.hiding !== "" || (s.nearSpot !== "" && s.snow === SnowState.None));
   const jailed = useHud((s) => s.roster.find((p) => p.self)?.jailed);
   const caught = useHud((s) => s.caughtSeconds);
   const chasedBy = useHud((s) => s.chasedBy);
   const pig = useHud((s) => s.pig);
   const knowsSnow = useHud((s) => s.knowsSnow);
+  if (useHud(s => s.sledding)) return null;
   if (caught) return <>The driver tackled you. You&rsquo;re out for {caught} more {caught === 1 ? "second" : "seconds"}, then it&rsquo;s back home.</>;
   if (chasedBy) return <>The {chasedBy} driver is after you. Run, hide or get over a fence!</>;
   if (jailed) return <>You&rsquo;re in jail. If a teammate gets into the yard and touches you, everyone gets out.</>;

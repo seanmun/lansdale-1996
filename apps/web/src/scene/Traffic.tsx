@@ -15,7 +15,7 @@ const PAINT: Record<VehicleKind, string[]> = {
   jeep: ["#3f5a3a", "#b3261e", "#1f2a44", "#c9a227"],
   snowmobile: ["#d8b012", "#c2261d", "#1c5fa8"],
 };
-const JACKET = ["#b3261e", "#1f6b45", "#3a3f8f"];
+
 
 type Brake = RefObject<THREE.MeshStandardMaterial | null>;
 
@@ -70,8 +70,8 @@ function RoadTruck({ kind, color, brake }: { kind: "pickup" | "jeep"; color: str
   );
 }
 
-/** A snowmobile and its rider: skis out front, the track under the seat. */
-function Snowmobile({ color, jacket, brake }: { color: string; jacket: string; brake: Brake }) {
+/** A snowmobile (Drivers renders its rider): skis out front, the track under the seat. */
+function Snowmobile({ color, brake }: { color: string; brake: Brake }) {
   const { halfLength: hl } = VEHICLES.snowmobile;
   return (
     <>
@@ -119,29 +119,8 @@ function Snowmobile({ color, jacket, brake }: { color: string; jacket: string; b
         <boxGeometry args={[0.7, 0.05, 0.05]} />
         <meshStandardMaterial color="#111214" roughness={0.7} />
       </mesh>
-      <mesh position={[0, 1.08, 0.4]} rotation-x={-0.25} castShadow>
-        <boxGeometry args={[0.46, 0.68, 0.3]} />
-        <meshStandardMaterial color={jacket} roughness={0.85} />
-      </mesh>
-      {[-1, 1].map((sx) => (
-        <group key={sx}>
-          <mesh position={[sx * 0.3, 1.1, 0.05]} rotation-x={-1.15}>
-            <boxGeometry args={[0.13, 0.62, 0.13]} />
-            <meshStandardMaterial color={jacket} roughness={0.85} />
-          </mesh>
-          <mesh position={[sx * 0.26, 0.6, 0.25]} rotation-x={-0.9}>
-            <boxGeometry args={[0.17, 0.6, 0.17]} />
-            <meshStandardMaterial color="#2a2f3a" roughness={0.9} />
-          </mesh>
-        </group>
-      ))}
-      <mesh position={[0, 1.6, 0.26]} castShadow>
-        <sphereGeometry args={[0.2, 12, 10]} />
-        <meshStandardMaterial color="#15161a" roughness={0.3} />
-      </mesh>
-      <mesh position={[0, 1.6, 0.1]}>
-        <boxGeometry args={[0.26, 0.11, 0.1]} />
-        <meshStandardMaterial color="#8fb3c9" roughness={0.2} />
+      <mesh position={[0,0.78,-0.14]} rotation-x={-0.36}>
+        <cylinderGeometry args={[0.025,0.036,0.36,8]}/><meshStandardMaterial color={CHROME}/>
       </mesh>
       <mesh position={[0, 0.72, -1.22]} rotation-x={-0.22}>
         <boxGeometry args={[0.3, 0.12, 0.05]} />
@@ -176,7 +155,7 @@ function Vehicle({ game, index, kind }: { game: Game; index: number; kind: Vehic
       {kind !== "snowmobile" ? (
         <RoadTruck kind={kind} color={color} brake={brake} />
       ) : (
-        <Snowmobile color={color} jacket={JACKET[index % JACKET.length]!} brake={brake} />
+        <Snowmobile color={color} brake={brake} />
       )}
     </group>
   );

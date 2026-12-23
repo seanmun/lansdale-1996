@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CarMode, DRIVER, DriverMode, FIGHT, FightPhase, HUNT, SNOW, SnowState, driverOut, type DriverNews, type PlayerInput } from "@lansdale/shared";
+import { PLAYER, TICK_RATE, CarMode, DRIVER, DriverMode, FIGHT, FightPhase, HUNT, SNOW, SnowState, driverOut, type DriverNews, type PlayerInput } from "@lansdale/shared";
 import { testStreet } from "@lansdale/world";
 import { GameSim } from "../src/sim/GameSim";
 
@@ -186,4 +186,45 @@ describe("angry drivers", () => {
     run(120);
     expect(d.mode).toBe(DriverMode.Inside);
   });
+});
+
+it("a dismounted snowmobile rider closes on a sprinter while a truck driver falls behind",()=>{
+  const sim = new GameSim({...testStreet,trafficRoutes:[testStreet.carRoute]});
+  const target = sim.addPlayer("kid","Kid");
+  put(target,0,12);
+  for (const kind of ["pickup","snowmobile"]) {
+    const index = sim.vehicles.findIndex(v=>v.kind===kind)+1;
+    expect(index).toBeGreaterThan(0);
+    const d = sim.drivers[index]!;
+    put(d,0,4);
+    Object.assign(d,{mode:DriverMode.Chasing,target:"kid",seenX:0,seenZ:12,until:1000});
+    sim.step();
+    const speed = (d.state.z-4)*TICK_RATE;
+    if (kind==="pickup") expect(speed).toBeLessThan(PLAYER.runSpeed);
+    else expect(speed).toBeGreaterThan(PLAYER.runSpeed);
+    d.mode = DriverMode.Inside;
+  }
+});
+
+it("only a second thrower can knock a pursuing rider down",()=>{
+  for (const shooter of ["kid","friend"]) {
+    const sim = new GameSim({...testStreet,trafficRoutes:[testStreet.carRoute]});
+    const kid = sim.addPlayer("kid","Kid");
+    const friend = sim.addPlayer("friend","Friend");
+    put(kid,shooter==="kid"?6:14,12);
+    put(friend,shooter==="friend"?6:14,12);
+    const index = sim.vehicles.findIndex(v=>v.kind==="snowmobile")+1;
+    const rider = sim.drivers[index]!;
+    put(rider,0,12);
+    Object.assign(rider,{mode:DriverMode.Chasing,target:"kid",seenX:kid.state.x,seenZ:12,until:1000});
+    sim.players.get(shooter)!.snow=SnowState.Holding;
+    expect(sim.requestThrow(shooter,Math.PI/2,0)).toBeNull();
+    const hits = [];
+    for (let i=0;i<10;i++) {
+      sim.step();
+      hits.push(...sim.events);
+    }
+    expect(hits.some(h=>h.target==="driver-"+(index+1))).toBe(true);
+    expect(rider.mode).toBe(shooter==="kid"?DriverMode.Chasing:DriverMode.Floored);
+  }
 });

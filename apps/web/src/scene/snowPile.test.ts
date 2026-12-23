@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
-import { DT, canPackAt, pileHeight, stepPlayer, type WorldManifest } from "@lansdale/shared";
+import { hill, rideDuration, sledX, DT, canPackAt, pileHeight, stepPlayer, type WorldManifest } from "@lansdale/shared";
 import { lansdale } from "@lansdale/world";
 import { pileGeometry } from "./snowPile";
 
@@ -47,4 +47,26 @@ test.each([false, true])("jump lands on the pool bank slope and allows packing (
   expect(player.y).toBeLessThan(b.hy * 2 - 0.1);
   expect(player.y).toBeCloseTo(pileHeight(b, player.x, player.z), 5);
   expect(canPackAt(lansdale, [], player.x, player.z, player.y)).toBe(true);
+});
+
+test("pool sled track descends for 3–4 seconds and can be climbed again", () => {
+  const bank = lansdale.boxes.find(b => b.id === hill.id)!;
+  expect(rideDuration).toBeGreaterThan(3);
+  expect(rideDuration).toBeLessThan(4);
+  let y = hill.height, x = hill.x;
+  for (let t = 0; t <= rideDuration + DT; t += DT) {
+    const nextX = sledX(t);
+    const nextY = pileHeight(bank,nextX,hill.z);
+    expect(nextY).toBeLessThanOrEqual(y + 0.001);
+    expect(nextX).toBeGreaterThanOrEqual(x);
+    x = nextX;
+    y = nextY;
+  }
+  expect(y).toBe(0);
+  const player = {x,y,z:hill.z,vy:0,grounded:true};
+  for (let seq=0; seq<180 && player.x>hill.x; seq++) {
+    stepPlayer(player,{seq,mx:0,mz:1,yaw:Math.PI/2,sprint:false,jump:false},lansdale,DT);
+  }
+  expect(player.x).toBeLessThanOrEqual(hill.x);
+  expect(player.y).toBeCloseTo(hill.height,1);
 });
