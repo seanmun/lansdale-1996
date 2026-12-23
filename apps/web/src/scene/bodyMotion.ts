@@ -15,13 +15,18 @@ export function bodyMotion(root: Object3D) {
   const hips = bones.get("Hips");
   const parent = new Quaternion(), target = new Quaternion();
   const from = new Vector3(), to = new Vector3();
-  function point(name: string, end: string, x: number, y: number, z: number, weight: number) {
+  function point(name: string, end: string, x: number, y: number, z: number, weight: number, keepSwing = false) {
     const b = bones.get(name), child = bones.get(end);
     if (!b || !child || weight < 0.001) return;
     parent.identity();
     for (let p = b.parent; p && p !== root; p = p.parent) parent.premultiply(p.quaternion);
     from.copy(child.position).normalize().applyQuaternion(b.quaternion);
-    to.set(x, y, z).normalize().applyQuaternion(parent.invert());
+    if (keepSwing) {
+      // Limit outward spread without replacing the stride's forward/back swing.
+      to.copy(from).applyQuaternion(parent);
+      to.x = x * Math.hypot(to.y, to.z);
+    } else to.set(x,y,z);
+    to.normalize().applyQuaternion(parent.invert());
     target.setFromUnitVectors(from, to).multiply(b.quaternion);
     b.quaternion.slerp(target, weight);
   }
@@ -57,7 +62,12 @@ export function bodyMotion(root: Object3D) {
     hips.position.y = originalY;
     applied = false;
   }
-  function pose(s: AvatarState, dt: number, boy: boolean) {
+  const hands = ["Left", "Right"].map(side => {
+    const bone = bones.get(side+"Hand");
+    return {side, bone, rest:bone?.quaternion.clone()};
+  });
+  const phase = Math.random()*Math.PI*2;
+  function pose(s: AvatarState, dt: number, boy: boolean, idle: number) {
     if (!hips) return;
     time += dt;
     const down = s.down ?? 0, dive = s.dive ?? 0, kick = s.kick ?? 0;
@@ -69,11 +79,46 @@ export function bodyMotion(root: Object3D) {
     const holding = boy && s.snow === SnowState.Holding && !throwing;
     carry = damp(carry, holding ? 1 : 0, 16, dt);
     wind = damp(wind, holding && s.aiming ? 1 : 0, 12, dt);
-    if (!s.chat && !s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
+    const moving = s.anim === Anim.Walk || s.anim === Anim.Run;
+    const free = !s.greeting && !s.shovel && !down && !dive && !kick &&
+      s.sinceHit >= 0.7 && s.sinceThrow >= 0.55 && s.snow === SnowState.None;
+    if (!boy && s.sinceThrow < 0.55) idle = 0;
+    if (!idle && !(moving && free) && !s.dribble && !s.chat && !s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
     originalY = hips.position.y;
     for (const { b, q } of saved) q.copy(b.quaternion);
     applied = true;
     const spine = bones.get("Spine2");
+    if (moving && free && idle<1) {
+      for (const {side} of hands) {
+        const sign = side==="Left" ? 1 : -1;
+        const run = s.anim===Anim.Run;
+        point(side+"Arm",side+"ForeArm",sign*(run?0.31:0.26),0,0,0.8*(1-idle),true);
+        point(side+"ForeArm",side+"Hand",sign*(run?-0.19:0.01),0,0,0.75*(1-idle),true);
+      }
+    }
+    if (idle && !s.shovel && !down && !dive && !kick) {
+      const breath = Math.sin(phase+time*1.9);
+      const lean = Math.sin(phase+time*0.93)*idle;
+      spine?.rotateX(-0.019*breath*idle);
+      bones.get("Spine")?.rotateZ(0.026*lean);
+      bones.get("Head")?.rotateZ(-0.018*lean);
+      for (const {side} of hands) {
+        const sign = side==="Left" ? 1 : -1;
+        if (!boy && side==="Right" && s.snow===SnowState.Holding) continue;
+        point(side+"Arm",side+"ForeArm",sign*0.27,-1,-0.12,idle);
+        point(side+"ForeArm",side+"Hand",sign*0.015,-1,0.22+0.02*breath,idle);
+      }
+    }
+    if (free && (moving || idle)) {
+      for (const {bone,rest} of hands) {
+        if (bone && rest) bone.quaternion.slerp(rest,moving ? 0.85 : idle);
+      }
+    }
+    if (s.dribble) {
+      spine?.rotateX(0.09);
+      grip("Right",s.dribble);
+      return;
+    }
     if (s.chat) {
       const {gesture,nod} = s.chat;
       spine?.rotateY(gesture*0.18);

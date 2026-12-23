@@ -39,7 +39,7 @@ type ActionName = "idle" | "walk" | "run" | "air" | "climb" | "collect" | "throw
  * at 30 fps. The combined "crouch, pick up, throw" clip supplies three actions.
  */
 const CLIPS: Record<ActionName, { source: string[]; from?: number; to?: number; seconds?: number; loop: boolean }> = {
-  idle: { source: ["Female_Crouch_Pick_Throw_Forward"], from: 0, to: 2, loop: false },
+  idle: { source: [], loop: true },
   walk: { source: ["Walking"], loop: true },
   run: { source: ["Running"], loop: true },
   air: { source: ["run_fast_2_inplace"], loop: true },
@@ -66,7 +66,12 @@ function buildClips(source: THREE.AnimationClip[], madeAt: number, root: THREE.O
   const fit = madeAt > 0 && hips > 0 ? hips / madeAt : 1;
   for (const name of Object.keys(CLIPS) as ActionName[]) {
     if (!lisa && (name === "collect" || name === "throw")) continue;
-    const def = !lisa && name === "idle" ? { ...CLIPS.idle, source: ["Big_Wave_Hello"] } : CLIPS[name];
+    // Crossfade back to the model's own skeleton. bodyMotion supplies the resting pose.
+    if (name === "idle") {
+      out.idle = { clip: new THREE.AnimationClip("idle", 1, []), timeScale: 1 };
+      continue;
+    }
+    const def = CLIPS[name];
     const sources = lisa && name === "walk" ? ["Walking_Woman", ...def.source] : def.source;
     const src = sources.map((wanted) => source.find((c) => c.name === wanted)).find(Boolean);
     if (!src) continue;
@@ -305,7 +310,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
     body.reset();
     if (motion) motion(mixer, s, dt);
     else mixer.update(dt);
-    body.pose(s, dt, !lisaWalk);
+    body.pose(s, dt, !lisaWalk, actions.idle?.isRunning() ? actions.idle.getEffectiveWeight() : 0);
     ball.visible = s.snow === SnowState.Holding && s.sinceThrow > 0.55;
   });
 

@@ -108,7 +108,8 @@ export class SoloRoom {
     if (new URLSearchParams(location.search).has("samhouse")) me.yaw = -Math.PI / 2;
     if (town) this.updateActivity();
     else this.activity = { neighbors: [], guests: [], poolFight: false };
-    const guest = this.activity.guests[0];
+    const range = (g: {x:number; z:number}) => Math.hypot(me.state.x-g.x,me.state.z-g.z);
+    const guest = [...this.activity.guests].sort((a,b)=>range(a)-range(b))[0];
     if (guest) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
     this.timer = setInterval(() => this.pump(), 1000 / 60);
   }

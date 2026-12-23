@@ -12,7 +12,7 @@ test("Lansdale neighbors stagger shifts and stop at sunset", () => {
   expect(winter("16:50").neighbors).toHaveLength(0);
 });
 
-test("Miller arrives later and the kids stay through twilight", () => {
+test("Miller and Stine arrive later and the kids stay through twilight", () => {
   expect(winter("09:59").poolFight).toBe(false);
   expect(winter("10:00")).toMatchObject({poolFight:true, guests:[]});
   expect(winter("11:00").guests).toEqual(visitors);

@@ -2,7 +2,7 @@ import type { WorldBox } from "@lansdale/shared";
 import { easternMinutes, sunVector } from "./sun";
 
 // Guest appearances are independent of the playable cast and lobby slots.
-// One spot per court. Keep the basketball player clear of the hockey goal mouth.
+// Keep both basketball players clear of the hockey goal mouth.
 export const basketballCourts = {
   fourthStreetPool: { x: 16, y: 0, z: 706.5, yaw: 0 },
 };
@@ -10,6 +10,9 @@ export const basketballCourts = {
 export const visitors = [{
   id: "guest-miller", name: "Miller", character: "miller", url: "/models/miller-meshy.glb",
   ...basketballCourts.fourthStreetPool,
+}, {
+  id: "guest-stine", name: "Stine", character: "stine", url: "/models/stine-meshy.glb",
+  ...basketballCourts.fourthStreetPool, x: 13, yaw: -Math.PI/4,
 }];
 
 export function soloVisitors(world: string) {
