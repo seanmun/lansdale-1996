@@ -38,6 +38,16 @@ const net = (id: string, x: number, variant: string): WorldBox => box(id, { minX
 const nets = [net("pool-net-w", MID.x - 10.2, "hockey-net-e"), net("pool-net-e", MID.x + 10.2, "hockey-net-w")] as const;
 const rectOf = (b: WorldBox): Rect => ({ minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz });
 
+// Snow pushed to the edges of the 58 x 28 m lot. Leave the Fourth Street
+// driveway, gaps between pushes and the walk beside the pool fence open.
+export const poolLotBanks = [
+  ...bank("pool-lot-n", -110, -89, (a,b,d) => ({ minX:a, maxX:b, minZ:637.1, maxZ:637.1+d })),
+  ...bank("pool-lot-n2", -82, -61, (a,b,d) => ({ minX:a, maxX:b, minZ:637.2, maxZ:637.2+d })),
+  ...bank("pool-lot-e", 640, 661, (a,b,d) => ({ minX:-55.2-d, maxX:-55.2, minZ:a, maxZ:b })),
+  ...bank("pool-lot-s", -98, -73, (a,b,d) => ({ minX:a, maxX:b, minZ:665.6-d, maxZ:665.6 })),
+  ...bank("pool-lot-w", 640, 653, (a,b,d) => ({ minX:-113.8, maxX:-113.8+d, minZ:a, maxZ:b })),
+];
+
 export const poolRinkBoxes: WorldBox[] = [
   ...nets,
   ...bank("court-pile-n", FENCE + 0.2, COURT.maxX + 0.1, (a, b, d) => ({ minX: a, maxX: b, minZ: COURT.minZ - 0.1 - d, maxZ: COURT.minZ - 0.1 })),

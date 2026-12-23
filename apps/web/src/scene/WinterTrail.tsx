@@ -71,6 +71,7 @@ function trail() {
     next: 0,
     last: new THREE.Vector3(),
     stride: 0,
+    nextSound: 0,
     cloud: new THREE.Vector3(),
     direction: new THREE.Vector3(),
     exhale: -10,
@@ -121,6 +122,7 @@ export function WinterTrail({
     const running = anim === Anim.Run;
     const dist = p.distanceTo(t.last);
     const walking = active && (running || anim === Anim.Walk) && dist < 2;
+    if (!walking) t.nextSound = 0;
     t.stride = walking ? t.stride + dist : 0;
     const step = running ? 0.88 : 0.62;
     while (dist > 0 && t.stride >= step) {
@@ -134,7 +136,12 @@ export function WinterTrail({
         t.normal.copy(UP);
         const y = street ? 0.018 : printSurface(game.world, x, z, t.normal);
         if (y >= 0 && Math.abs(y - p.y) < 0.34 && (!street || !isPlowed(game.world, game.plows, x, z))) {
-          if (entry.self) sfx.footstep(running);
+          // The game moves much faster than a natural walking pace.
+          // Keep the prints dense without playing eight crunch sounds a second.
+          if (entry.self && now >= t.nextSound) {
+            sfx.footstep(running);
+            t.nextSound = now + (running ? 0.27 : 0.4);
+          }
           const index = t.next++ % COUNT;
           t.born[index] = now;
           t.rotation.setFromUnitVectors(UP, t.normal);

@@ -1,4 +1,6 @@
-import { soloVisitors } from "../game/visitors";
+import { currentSkyDate, setPoolAfternoon } from "../game/sun";
+import { PoolFight, poolFightView } from "./poolFight";
+import { soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
 import { DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
@@ -62,24 +64,47 @@ export class SoloRoom {
   readonly sessionId = SELF;
   readonly solo = true;
 
+  activity!: ReturnType<typeof neighborhoodAt>;
+  private readonly guests: ReturnType<typeof soloVisitors>;
+  private nextCheck = 0;
+
+  private updateActivity() {
+    this.nextCheck = performance.now() + 1000;
+    const next = neighborhoodAt(currentSkyDate(), this.guests);
+    const prev = this.activity;
+    if (prev && prev.poolFight === next.poolFight && prev.guests.length === next.guests.length &&
+        prev.neighbors.length === next.neighbors.length && prev.neighbors.every((h,i) => h === next.neighbors[i])) return;
+    this.activity = next;
+    this.sim.visitors = [...next.guests, ...next.neighbors];
+  }
+
   private sim: GameSim;
+  private poolFight = new PoolFight();
   private onState: ((state: StateView) => void) | null = null;
   private handlers = new Map<string, Handler>();
   private timer: ReturnType<typeof setInterval>;
   private last = performance.now();
   private acc = 0;
 
-  constructor(name: string, world: string | null, character?: string) {
+  constructor(name: string, world: string | null, character?: string, poolStart = false) {
     this.sim = new GameSim(getWorld(world && hasWorld(world) ? world : DEFAULT_WORLD_ID));
-    this.sim.visitors = soloVisitors(this.sim.world.id);
+    this.guests = soloVisitors(this.sim.world.id);
+    const town = this.sim.world.id === "lansdale";
+    setPoolAfternoon(poolStart);
+    if (town) this.updateActivity();
+    else this.activity = { neighbors: [], guests: [], poolFight: false };
     const me = this.sim.addPlayer(SELF, name, character);
-    const start = startPoint(this.sim.world, new URLSearchParams(location.search).get("at"));
+    const at = poolStart ? "poolfight" : new URLSearchParams(location.search).get("at");
+    const start = town && at === "poolfight" ? poolFightView
+      : town && at === "shovel" ? shovelView : startPoint(this.sim.world, at);
+    if (start === poolFightView) me.yaw = poolFightView.yaw;
+    if (start === shovelView) me.yaw = shovelView.yaw;
     if (start) {
       me.state.x = start.x;
       me.state.z = start.z;
     }
     if (new URLSearchParams(location.search).has("samhouse")) me.yaw = -Math.PI / 2;
-    const guest = this.sim.visitors[0];
+    const guest = this.activity.guests[0];
     if (guest) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
     this.timer = setInterval(() => this.pump(), 1000 / 60);
   }
@@ -100,6 +125,7 @@ export class SoloRoom {
   }
   async leave(): Promise<void> {
     clearInterval(this.timer);
+    setPoolAfternoon(false);
   }
 
   send(type: string, payload?: unknown): void {
@@ -127,10 +153,12 @@ export class SoloRoom {
 
   private pump(): void {
     const now = performance.now();
+    if (now >= this.nextCheck && this.sim.world.id === "lansdale") this.updateActivity();
     this.acc = Math.min(this.acc + (now - this.last) / 1000, DT * 5);
     this.last = now;
     while (this.acc >= DT) {
       this.acc -= DT;
+      this.poolFight.step(this.sim, this.sim.players.get(SELF)!, this.activity.poolFight);
       this.sim.step();
       this.emit();
       for (const ev of this.sim.events) this.handlers.get(Msg.SnowballImpact)?.({ ...ev });
@@ -143,7 +171,7 @@ export class SoloRoom {
     if (!this.onState) return;
     const { sim } = this;
     const players = new Map<string, PlayerView>();
-    for (const p of sim.players.values()) players.set(p.id, view(p));
+    for (const p of sim.players.values()) players.set(p.id, { ...view(p), aiming: this.poolFight.aiming(p.id) });
     const snowballs = new Map<string, SnowballView>();
     for (const sb of sim.snowballs.values()) snowballs.set(String(sb.id), { ...sb });
     this.onState({

@@ -34,7 +34,11 @@ function indexOf(world: WorldManifest): Index {
   if (!index) {
     index = { boxes: new Map(), ground: new Map() };
     // Filed in manifest order, so a cell's list keeps the order collisions are resolved in.
-    for (const b of world.boxes) file(index.boxes, b, b.x - b.hx - MARGIN, b.x + b.hx + MARGIN, b.z - b.hz - MARGIN, b.z + b.hz + MARGIN);
+    for (const b of world.boxes) {
+      const scale = b.variant === "snowpile" ? 2 : 1;
+      const x = b.hx * scale + MARGIN, z = b.hz * scale + MARGIN;
+      file(index.boxes, b, b.x - x, b.x + x, b.z - z, b.z + z);
+    }
     for (const r of [...world.roads, ...world.sidewalks, ...(world.paved ?? [])]) file(index.ground, r, r.minX, r.maxX, r.minZ, r.maxZ);
     cache.set(world, index);
   }

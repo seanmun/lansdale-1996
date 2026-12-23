@@ -3,7 +3,7 @@ import { VRButton, VRRig } from "./VR";
 import type { WebGLRenderer } from "three";
 import { light, viewDistance } from "./renderQuality";
 import { useEffect, useRef, useState } from "react";
-import { boxesIn, hideSpots, type WorldBox } from "@lansdale/shared";
+import { boxesIn, pileHeight, hideSpots, type WorldBox } from "@lansdale/shared";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { Game } from "../game/Game";
 import { useHud } from "../game/store";
@@ -35,6 +35,17 @@ function clearDistance(
 ): number {
   let best = max;
   for (const b of boxes) {
+    if (b.variant === "snowpile") {
+      if (Math.abs(ox-b.x) > best + 2*b.hx || Math.abs(oz-b.z) > best + 2*b.hz) continue;
+      for (let t = 0; t < best; t += 0.12) {
+        const height = pileHeight(b, ox + dx*t, oz + dz*t);
+        if (height > 0 && oy + dy*t < height + CAMERA_PAD) {
+          best = t;
+          break;
+        }
+      }
+      continue;
+    }
     // Slab test against the box grown by a small margin.
     let t0 = 0;
     let t1 = best;

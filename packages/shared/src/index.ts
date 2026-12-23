@@ -11,3 +11,5 @@ export * from "./pig";
 export * from "./protocol";
 export * from "./prediction";
 export * from "./sim";
+export { hash as snowHash, noise as snowNoise, smooth as snowSmooth } from "./snowNoise";
+export * from "./pileSurface";

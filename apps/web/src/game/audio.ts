@@ -1,6 +1,13 @@
-/** Tiny synthesized sound effects: no audio files to ship or license. */
+import { chasePosition, steps } from "./footsteps";
+
+const FOOTSTEP_GAIN = 0.64;
+
+/** Recorded snow steps with synthesized fallback and gameplay effects. */
 class Sfx {
   private ctx: AudioContext | null = null;
+  private steps?: AudioBuffer;
+  private fetching = false;
+  private lastStep = { walk: -1, run: -1, chase: -1 };
   private noise: AudioBuffer | null = null;
 
   /** Must be called from a user gesture (the Join button) before anything is audible. */
@@ -8,6 +15,15 @@ class Sfx {
     try {
       this.ctx ??= new AudioContext();
       void this.ctx.resume();
+      const ctx = this.ctx;
+      if (!this.steps && !this.fetching) {
+        this.fetching = true;
+        void fetch("/audio/steps.mp3?v=2").then(r => r.arrayBuffer())
+          .then(data => ctx.decodeAudioData(data))
+          .then(buffer => { this.steps = buffer; })
+          .catch(() => { /* Offline or unsupported codec. */ })
+          .finally(() => { this.fetching = false; });
+      }
     } catch {
       this.ctx = null; // No audio available: the game stays silent.
     }
@@ -53,9 +69,41 @@ class Sfx {
     this.burst("bandpass", 1800, 0.14, this.gainFor(distance, 0.3));
   }
 
+  private playStep(kind: keyof typeof steps, volume: number, point?: ReturnType<typeof chasePosition>) {
+    const ctx = this.ctx;
+    if (!ctx || !this.steps || ctx.state !== "running") return false;
+    const { start, length } = steps[kind];
+    const last = this.lastStep[kind];
+    const index = last < 0 ? Math.floor(Math.random() * 6) : (last + 1 + Math.floor(Math.random() * 5)) % 6;
+    this.lastStep[kind] = index;
+    const src = ctx.createBufferSource();
+    src.buffer = this.steps;
+    src.playbackRate.value = (point ? 0.9 : 0.97) + Math.random() * 0.06;
+    const gain = ctx.createGain();
+    gain.gain.value = volume * FOOTSTEP_GAIN;
+    src.connect(gain);
+    if (point) {
+      const pan = ctx.createPanner();
+      pan.panningModel = "HRTF";
+      pan.rolloffFactor = 0; // Distance is already applied in chasePosition.
+      pan.positionX.value = point.x;
+      pan.positionY.value = point.y;
+      pan.positionZ.value = point.z;
+      gain.connect(pan).connect(ctx.destination);
+    } else gain.connect(ctx.destination);
+    src.start(0, start + index * length, length);
+    return true;
+  }
+
+  chaseStep(dx: number, dy: number, dz: number, yaw: number) {
+    const p = chasePosition(dx, dy, dz, yaw);
+    if (p.gain > 0.004) this.playStep("chase", p.gain, p);
+  }
+
   footstep(running: boolean): void {
-    this.burst("lowpass", 520, 0.13, running ? 0.36 : 0.22);
-    this.burst("bandpass", 1600 + Math.random() * 600, 0.14, 0.08, 0.015);
+    if (this.playStep(running ? "run" : "walk", running ? 0.42 : 0.32)) return;
+    this.burst("lowpass", 520, 0.13, (running ? 0.36 : 0.22) * FOOTSTEP_GAIN);
+    this.burst("bandpass", 1600 + Math.random() * 600, 0.14, 0.08 * FOOTSTEP_GAIN, 0.015);
   }
 
   /** Crunch of snow being packed. */

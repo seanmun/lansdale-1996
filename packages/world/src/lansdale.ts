@@ -1,4 +1,4 @@
-import { poolRink, poolRinkBoxes } from "./poolRink";
+import { poolLotBanks, poolRink, poolRinkBoxes } from "./poolRink";
 import type { HuntGround, PavedRect, Rect, RoadRect, WorldBox, WorldManifest } from "@lansdale/shared";
 import { lansdaleGenerated as town } from "./lansdaleGenerated";
 import { pncBlock } from "./pncBlock";
@@ -169,7 +169,7 @@ const town1996: WorldManifest = {
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
   paved: [...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2), ...(pool560 ? [pool560.walk] : [])],
   lines: [...(pncBlock.lines ?? []), ...town.lines],
-  boxes: [...bankBoxes, ...poolRinkBoxes, ...buildings.filter(notTom).filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...(tom?.boxes ?? []), ...(pool560?.boxes ?? []), ...grounds.flatMap((g) => g.boxes), ...(giulianos?.boxes ?? []), ...(twins?.boxes ?? []), ...terrain.filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
+  boxes: [...bankBoxes, ...poolLotBanks, ...poolRinkBoxes, ...buildings.filter(notTom).filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...(tom?.boxes ?? []), ...(pool560?.boxes ?? []), ...grounds.flatMap((g) => g.boxes), ...(giulianos?.boxes ?? []), ...(twins?.boxes ?? []), ...terrain.filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
   decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...(twins ? [twins.look] : []), ...(pool560 ? [pool560.look] : []), ...grounds.map((g) => g.look), ...fairview.decor, ...garden.decor],
   spawns: pncBlock.spawns,
   hunt,

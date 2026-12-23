@@ -1,4 +1,4 @@
-import { visitors } from "./visitors";
+import { visitors, shovelers } from "./visitors";
 import type { Room } from "@colyseus/sdk";
 import {
   wrapAngle,
@@ -52,6 +52,7 @@ import { learn, useHud, type RosterEntry } from "./store";
 
 /** Client-side views of the replicated state (see apps/server/src/rooms/schema.ts). */
 export interface PlayerView {
+  aiming?: boolean;
   name: string;
   character: string;
   slot: number;
@@ -757,7 +758,9 @@ export class Game {
       const fighting = this.phase === FightPhase.Playing && !this.huntState.hunt && !this.huntState.hockey;
       const friendly = useHud.getState().fightTeams && this.teamOf(ev.by) === this.teamOf(ev.target);
       const points = ev.score === undefined ? (fighting ? (friendly ? " Same team: no point." : " No point: too soon.") : "") : ` ${ev.score} ${ev.score === 1 ? "point" : "points"}.`;
-      if (ev.target.startsWith("driver-")) {
+      if (shovelers.some(h => h.id === ev.target)) {
+        if (ev.by === this.selfId) this.toast("Hey! I just cleared that!");
+      } else if (ev.target.startsWith("driver-")) {
         if (ev.by === this.selfId) this.toast("Right in the driver's face! He's flat on his back for 10 seconds. Run!");
       } else if (ev.target === this.selfId) this.toast(`${this.nameOf(ev.by)} got you!`);
       else if (ev.by === this.selfId) this.toast(`You got ${this.nameOf(ev.target)}!${points}`);

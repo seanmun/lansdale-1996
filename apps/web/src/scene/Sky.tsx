@@ -3,23 +3,17 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Game } from "../game/Game";
-import { huntMinutes, parseClock, skyDate, sunVector } from "../game/sun";
+import { bedtimeProgress, easternMinutes, currentSkyDate, sunVector } from "../game/sun";
 
 /** Shared with anything that reacts to the time of day (street lamps, windows). */
 export const daylight = {
   /** 0 in daylight, 1 when it is dark enough for the street lamps. */
   night: 0,
+  bedtime: 0,
+  tvNight: false,
   /** Degrees of sun above the horizon. */
   elevation: 45,
 };
-
-/** ?time=21:30 (Eastern) pins the sky to a time of day, and so does a man hunt; otherwise it follows the real clock. */
-export function forcedMinutes(): number | null {
-  return parseClock(new URLSearchParams(location.search).get("time")) ?? huntMinutes();
-}
-export function currentSkyDate(): Date {
-  return skyDate(new Date(), forcedMinutes());
-}
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -76,7 +70,11 @@ export function DayNight({ game }: { game: Game }) {
     if (clock.elapsedTime < nextUpdate.current) return;
     nextUpdate.current = clock.elapsedTime + 2; // the sun moves slowly
 
-    const s = sunVector(currentSkyDate());
+    const date = currentSkyDate();
+    const minutes = easternMinutes(date);
+    daylight.bedtime = bedtimeProgress(minutes);
+    daylight.tvNight = minutes >= 22 * 60 || minutes < 2 * 60;
+    const s = sunVector(date);
     const el = s.elevation;
     const day = smooth(-6, 8, el);
     daylight.elevation = el;

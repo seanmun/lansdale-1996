@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockLabel, easternMinutes, parseClock, skyDate, sunVector } from "./sun";
+import { bedtimeProgress, homeLights, clockLabel, easternMinutes, parseClock, skyDate, sunVector } from "./sun";
 
 describe("sun over Lansdale", () => {
   it("is low in the south at midday in late November", () => {
@@ -36,4 +36,16 @@ describe("Eastern clock", () => {
     const forced = skyDate(new Date("2026-11-28T17:30:00Z"), 1290);
     expect(easternMinutes(forced)).toBe(1290);
   });
+});
+
+it("staggered window shutoff continues past midnight and holds until morning", () => {
+  const times = ["19:59", "21:59", "22:00", "23:59", "00:00", "02:00", "04:59", "06:00", "07:00", "14:00"];
+  expect(times.map(t => bedtimeProgress(parseClock(t)!))).toEqual([0, 0, 0, 119, 120, 240, 240, 120, 0, 0]);
+});
+
+it("downstairs goes dark first and even late TVs shut off by 2 AM", () => {
+  expect(homeLights(() => 0)).toEqual({ downstairs: 1, upstairs: 31, tvEnd: 46 });
+  expect(homeLights(() => 0.999)).toEqual({ downstairs: 165, upstairs: 240, tvEnd: 0 });
+  const draws = [0.999, 0.999, 0.1];
+  expect(homeLights(() => draws.shift()!).tvEnd).toBe(240);
 });

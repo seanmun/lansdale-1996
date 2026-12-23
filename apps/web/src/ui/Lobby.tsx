@@ -9,7 +9,7 @@ interface Props {
   busy: boolean;
   error: string;
   /** `code` is a room code, null for a new room, or undefined to play alone. */
-  onJoin: (name: string, character: string, code: string | null | undefined) => void;
+  onJoin: (name: string, character: string, code: string | null | undefined, poolStart?: boolean) => void;
 }
 
 const NAME_KEY = "lansdale.name";
@@ -59,13 +59,13 @@ export function Lobby({ initialCode, busy, error, onJoin }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [turn]);
 
-  const go = (target: string | null | undefined) => {
+  const go = (target: string | null | undefined, poolStart = false) => {
     if (busy) return;
     // With no name typed, you go by your character's.
     const clean = name.trim() ? sanitizeName(name) : current.name;
     if (name.trim()) remember(NAME_KEY, clean);
     remember(CHARACTER_KEY, character);
-    onJoin(clean, character, target);
+    onJoin(clean, character, target, poolStart);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -125,6 +125,9 @@ export function Lobby({ initialCode, busy, error, onJoin }: Props) {
           </label>
           <button type="button" className="primary" disabled={busy} onClick={() => go(undefined)} data-testid="solo">
             {busy ? "Starting..." : "Play solo"}
+          </button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined, true)} data-testid="pool-fight">
+            Solo snowball fight · 4th Street Pool · 2 PM
           </button>
           <div className="or">or play with friends</div>
           <label>

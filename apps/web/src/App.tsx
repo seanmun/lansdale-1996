@@ -45,7 +45,7 @@ export function App() {
 
   const join = useCallback(
     // `code` is a room code, null for a new room, or undefined to play alone in the browser.
-    async (name: string, character: string, code: string | null | undefined) => {
+    async (name: string, character: string, code: string | null | undefined, poolStart = false) => {
       sfx.resume(); // browsers only allow audio to start from a user gesture
       const solo = code === undefined;
       setLoading({ step: solo ? "world" : "room", character });
@@ -53,7 +53,7 @@ export function App() {
       try {
         const world = new URLSearchParams(location.search).get("world");
         await painted();
-        const room = solo ? new SoloRoom(name, world, character) : await joinRoom(name, character, code, world);
+        const room = solo ? new SoloRoom(name, poolStart ? "lansdale" : world, character, poolStart) : await joinRoom(name, character, code, world);
         const next = new Game(room as unknown as ConstructorParameters<typeof Game>[0]);
         next.onClosed = (message) => leave(message);
         await next.ready;

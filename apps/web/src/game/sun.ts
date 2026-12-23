@@ -82,3 +82,30 @@ export function setHuntNight(on: boolean): void {
 export function huntMinutes(): number | null {
   return huntNight ? HUNT_MINUTES : null;
 }
+
+let poolAfternoon = false;
+export function setPoolAfternoon(on: boolean) {
+  poolAfternoon = on;
+}
+
+/** ?time=21:30 (Eastern) pins the sky to a time of day, and so does a man hunt; otherwise it follows the real clock. */
+export function forcedMinutes(): number | null {
+  return parseClock(new URLSearchParams(location.search).get("time")) ?? huntMinutes() ?? (poolAfternoon ? 14 * 60 : null);
+}
+export function currentSkyDate(): Date {
+  return skyDate(new Date(), forcedMinutes());
+}
+
+/** Minutes into lights-out. Reverse the schedule for the 5–7 AM wake-up. */
+export function bedtimeProgress(minutes: number): number {
+  if (minutes >= 22 * 60) return minutes - 22 * 60;
+  if (minutes < 2 * 60) return minutes + 2 * 60;
+  return Math.min(240, Math.max(0, (7 * 60 - minutes) * 2));
+}
+
+export function homeLights(random: () => number) {
+  const downstairs = 1 + Math.floor(random() * 165);
+  const upstairs = downstairs + 30 + Math.floor(random() * 46);
+  const tvEnd = random() < 0.3 ? Math.min(240, upstairs + 15) : 0;
+  return { downstairs, upstairs, tvEnd };
+}

@@ -8,3 +8,6 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 .vercel
+
+# Original field recordings and download metadata
+/assets/audio/freesound/

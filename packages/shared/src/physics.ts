@@ -1,3 +1,4 @@
+import { pileHeight } from "./pileSurface";
 import { PLAYER } from "./constants";
 import { boxesAt } from "./spatial";
 import type { Rect, WorldManifest } from "./world";
@@ -74,6 +75,17 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   let hold = false;
   for (let pass = 0; pass < 2; pass++) {
     for (const b of near) {
+      if (b.variant === "snowpile") {
+        // Reject a steep uphill step without pushing the player back to
+        // the rectangular bounds. Jumping still lets them climb the face.
+        const surface = pileHeight(b, nx, nz);
+        if (surface > s.y + reach && surface > pileHeight(b, s.x, s.z)) {
+          hold = true;
+          nx = s.x;
+          nz = s.z;
+        }
+        continue;
+      }
       const top = b.y + b.hy;
       const bottom = b.y - b.hy;
       if (s.y >= top - reach || s.y + PLAYER.height <= bottom) continue;
@@ -114,9 +126,13 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   }
 
   // Highest surface under the player: the ground, or a box top they are above.
-  let floor = 0;
+  let floor = 0, snow = 0;
   const sr = r * SUPPORT;
   for (const b of near) {
+    if (b.variant === "snowpile") {
+      snow = Math.max(snow, pileHeight(b, nx, nz));
+      continue;
+    }
     const top = b.y + b.hy;
     if (top <= floor || s.y < top - reach) continue;
     const px = clamp(nx, b.x - b.hx, b.x + b.hx);
@@ -126,6 +142,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
     if (dx * dx + dz * dz < sr * sr) floor = top;
   }
 
+  floor = Math.max(floor, snow);
   let y = s.y;
   let vy = s.vy;
   let grounded = s.grounded;
@@ -134,7 +151,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   if (grounded && inp.jump) {
     vy = PLAYER.jumpSpeed;
     grounded = false;
-  } else if (grounded && y > floor + TOP_EPS) {
+  } else if (grounded && y > floor + (snow > 0 && snow === floor ? reach : TOP_EPS)) {
     grounded = false; // walked off an edge
   }
   if (grounded) {

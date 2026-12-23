@@ -36,7 +36,7 @@ function box(
   };
 }
 
-/** A mound of plowed snow. Collides as a box; drawn as a lumpy heap. */
+/** A mound of plowed snow. The terrain mesh supports players on the slopes. */
 const pile = (id: string, footprint: [number, number, number, number], height: number): WorldBox =>
   box(id, "prop", footprint, height, { variant: "snowpile" });
 

@@ -1,11 +1,12 @@
-import { Suspense, useRef } from "react";
+import { Shovelers } from "./Shovelers";
+import { Suspense, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Anim, SnowState } from "@lansdale/shared";
 import type { Group } from "three";
 import type { Game } from "../game/Game";
 import type { AvatarState } from "./Avatar";
 import { CharacterModel } from "./CharacterModel";
-import { soloVisitors, type visitors } from "../game/visitors";
+import { type visitors } from "../game/visitors";
 import { SoloRoom } from "../net/solo";
 
 function Visitor({ game, guest }: { game: Game; guest: typeof visitors[number] }) {
@@ -29,7 +30,16 @@ function Visitor({ game, guest }: { game: Game; guest: typeof visitors[number] }
 
 export function Visitors({ game }: { game: Game }) {
   if (!(game.room instanceof SoloRoom)) return null;
+  return <Neighborhood game={game} room={game.room} />;
+}
+
+function Neighborhood({game, room}: {game: Game; room: SoloRoom}) {
+  const [activity, setActivity] = useState(room.activity);
+  useFrame(() => {
+    if (activity !== room.activity) setActivity(room.activity);
+  });
   return <Suspense fallback={null}>
-    {soloVisitors(game.world.id).map(guest => <Visitor key={guest.id} guest={guest} game={game} />)}
+    {activity.neighbors.length > 0 && <Shovelers game={game} homes={activity.neighbors} />}
+    {activity.guests.map(guest => <Visitor key={guest.id} guest={guest} game={game} />)}
   </Suspense>;
 }

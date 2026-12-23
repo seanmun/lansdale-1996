@@ -1,3 +1,4 @@
+import { bodyMotion } from "./bodyMotion";
 import { faceController } from "./seanFace";
 import { winterGear } from "./winterGear";
 import { enhancedSean, finishSean, seanMotion } from "./sean";
@@ -62,7 +63,8 @@ function buildClips(source: THREE.AnimationClip[], madeAt: number, root: THREE.O
   const hips = hipsHeight(root);
   const fit = madeAt > 0 && hips > 0 ? hips / madeAt : 1;
   for (const name of Object.keys(CLIPS) as ActionName[]) {
-    const def = CLIPS[name];
+    if (!lisa && (name === "collect" || name === "throw")) continue;
+    const def = !lisa && name === "idle" ? { ...CLIPS.idle, source: ["Big_Wave_Hello"] } : CLIPS[name];
     const sources = lisa && name === "walk" ? ["Walking_Woman", ...def.source] : def.source;
     const src = sources.map((wanted) => source.find((c) => c.name === wanted)).find(Boolean);
     if (!src) continue;
@@ -189,7 +191,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
   const face = useMemo(() => enhanced || (prototype && !meshy) ? faceController() : null, [enhanced, prototype, meshy]);
   const gltf = useModel(variant !== "default" ? seanModels[variant] : url ?? characterUrl(character, updated));
   const shared = useModel(ANIMATIONS_URL);
-  const lisaWalk = updated && character === "lisa";
+  const lisaWalk = character === "lisa";
   const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene, lisaWalk), [shared, gltf, lisaWalk]);
 
   const { scene, mixer, actions, ball, scale, motion } = useMemo(() => {
@@ -256,7 +258,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
       actions[name] = action;
     }
     const source = shared.animations.find(c => c.name === CLIPS.throw.source[0]);
-    const motion = (enhanced || prototype) && source ? seanMotion(scene, source) : undefined;
+    const motion = lisaWalk && (enhanced || prototype) && source ? seanMotion(scene, source) : undefined;
     if (enhanced || prototype) {
       if (actions.walk) actions.walk.timeScale = 1.25;
       if (actions.run) actions.run.timeScale = 1.12;
@@ -317,10 +319,11 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
     };
   }, [scene, face, prototype]);
 
+  const body = useMemo(() => bodyMotion(scene), [scene]);
   const current = useRef<ActionName | null>(null);
   useFrame((_, dt) => {
     const s = state.current;
-    let want = wantedAction(s, !!motion);
+    let want = wantedAction(s, !lisaWalk || !!motion);
     if (!actions[want]) want = actions.idle ? "idle" : want;
     const next = actions[want];
     if (next && current.current !== want) {
@@ -335,8 +338,10 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
         expressionPreview === "Focus" ? 1 : 0, expressionPreview === "Smile" ? 1 : 0);
     }
     driveFace?.();
+    body.reset();
     if (motion) motion(mixer, s, dt);
     else mixer.update(dt);
+    body.pose(s, dt, !lisaWalk);
     ball.visible = s.snow === SnowState.Holding && s.sinceThrow > 0.55;
   });
 

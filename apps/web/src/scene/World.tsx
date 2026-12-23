@@ -1,3 +1,4 @@
+import { homeLights } from "../game/sun";
 import { viewDistance } from "./renderQuality";
 import { vehicleBody } from "./vehicleBody";
 import { curbBanks, roadMaterial, roadSurface, type StreetPiece } from "./winterRoad";
@@ -82,6 +83,26 @@ interface Pane {
 
 /** Collects many small coloured shapes and merges them into one mesh's geometry. */
 class Mesher {
+  constructor(public bedtime?: ReturnType<typeof homeLights> | null) {}
+
+  private finishPart(g: THREE.BufferGeometry, color: string, y: number) {
+    // Only the glow batch carries schedules. 241 keeps exterior fixtures on.
+    if (this.bedtime !== undefined) {
+      const home = color === GLASS ? this.bedtime : null;
+      // Raised row-house first floors reach 3.65 m. Upper panes start around 4.4 m.
+      const lower = y < 4;
+      const cutoff = home ? (lower ? home.downstairs : home.upstairs) : 241;
+      const tvEnd = home && lower ? home.tvEnd : 0;
+      const data = new Uint8Array(g.attributes.position!.count * 2);
+      for (let i = 0; i < data.length; i += 2) {
+        data[i] = cutoff;
+        data[i+1] = tvEnd;
+      }
+      g.setAttribute("bedtime", new THREE.BufferAttribute(data, 2));
+    }
+    this.parts.push(g);
+  }
+
   private parts: THREE.BufferGeometry[] = [];
   /** The window panes among them. */
   readonly panes: Pane[] = [];
@@ -99,7 +120,7 @@ class Mesher {
       data[i * 3 + 2] = c.b;
     }
     g.setAttribute("color", new THREE.BufferAttribute(data, 3));
-    this.parts.push(g);
+    this.finishPart(g, color, y);
   }
 
   box(color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number): void {
@@ -115,7 +136,7 @@ class Mesher {
     const data = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) c.toArray(data, i * 3);
     g.setAttribute("color", new THREE.BufferAttribute(data, 3));
-    this.parts.push(g);
+    this.finishPart(g, color, matrix.elements[13]);
   }
 
   private notePane(shape: THREE.BufferGeometry, matrix: THREE.Matrix4, scale: THREE.Vector3): void {
@@ -1615,6 +1636,33 @@ interface SectionData extends Rect {
 const sectionOf = (v: number) => Math.floor(v / SECTION);
 const isSpecial = (b: WorldBox) => b.variant === "snowpile" || (b.variant?.startsWith("hockey-net") ?? false) || Boolean(b.label);
 
+// A shovel leaves a cleaner swath with narrow ragged ridges along the blade.
+// Batch these into the pavement, with the streaks pointing toward each heap.
+function shovelMarks(flats: Mesher, b: WorldBox) {
+  const random = seeded(b.id);
+  const axis = b.id.slice("pool-lot-".length)[0];
+  const angle = axis === "n" ? 0 : axis === "s" ? Math.PI : axis === "e" ? -Math.PI / 2 : Math.PI / 2;
+  const alongX = axis === "n" || axis === "s";
+  const span = alongX ? b.hx : b.hz, depth = alongX ? b.hz : b.hx;
+  for (let offset = -span + 0.3; offset < span; offset += 0.48 + random()*0.15) {
+    const yaw = angle + (random()-0.5)*0.24;
+    const length = 1.1 + random()*2.9;
+    const x = b.x + offset*Math.cos(angle), z = b.z - offset*Math.sin(angle);
+    const streak = (side: number, start: number, width: number, size: number, color: string, y: number) => {
+      const d = depth + start + size/2;
+      flats.add(UNIT_PLANE, color, x + d*Math.sin(yaw) + side*Math.cos(yaw), y,
+        z + d*Math.cos(yaw) - side*Math.sin(yaw), width, 1, size, 0, yaw, 0);
+    };
+    streak(0, 0, 0.46, length, random() < 0.5 ? "#51565e" : "#555a62", 0.045);
+    for (let k = 0; k < 5; k++) {
+      const side = k === 0 ? -0.23 : random()*0.45 - 0.22;
+      streak(side, random()*length*0.4, k === 0 ? 0.035 : 0.012, length*(0.18+random()*0.42),
+        k === 0 ? "#a8b1bc" : "#767e87", 0.048 + k*0.0004);
+    }
+    if (random() < 0.55) streak(0, length, 0.31, 0.035, "#858f9a", 0.052);
+  }
+}
+
 function cutIntoSections(world: WorldManifest): SectionData[] {
   const map = new Map<string, SectionData>();
   const at = (x: number, z: number): SectionData => {
@@ -1800,7 +1848,7 @@ function buildSection(data: SectionData): Built {
     for (const bank of curbBanks(piece)) flats.append(bank);
   }
   const solid = new Mesher();
-  const glow = new Mesher();
+  const glow = new Mesher(null);
   const text = new Lettering();
   const numbers = new Lettering();
   const wire = new Wire();
@@ -1814,7 +1862,9 @@ function buildSection(data: SectionData): Built {
   for (const [x1, z1, x2, z2] of data.lines) {
     flats.add(UNIT_PLANE, "#e8e8e2", (x1 + x2) / 2, 0.045, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1), 1, 0.12, 0, Math.atan2(-(z2 - z1), x2 - x1), 0);
   }
+  const bedtimeFor = (id: string) => homeLights(seeded(id + "/bedtime"));
   for (const b of data.decor) {
+    glow.bedtime = b.variant?.startsWith("tom-") || b.variant === "twin-e" ? bedtimeFor(b.id) : null;
     if (b.variant?.startsWith("tom-")) {
       tomsHouse(solid, glow, numbers, b);
       tomsLights(bulbs, b);
@@ -1833,15 +1883,20 @@ function buildSection(data: SectionData): Built {
   }
   for (const b of data.boxes) {
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
+    if (b.id.startsWith("pool-lot-")) shovelMarks(flats, b);
     if (b.id === "b0418-porch") samFront(solid, numbers);
     if (b.variant === "sam-part" || b.id === "b0418-porch" || b.id === "b0419-porch") continue;
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
     if (b.kind === "house") {
+      glow.bedtime = bedtimeFor(b.id);
       house(solid, glow, numbers, b, walls);
       if (b.id !== "b0418" && b.id !== "b0419") trimHouse(bulbs, b);
     } else if (b.variant?.startsWith("xmas-deer")) lightDeer(solid, bulbs, pools, b);
     else if (b.variant?.startsWith("xmas-santa")) plasticSanta(lit, pools, b);
-    else if (b.kind === "building") building(solid, glow, numbers, b);
+    else if (b.kind === "building") {
+      glow.bedtime = null;
+      building(solid, glow, numbers, b);
+    }
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
     else if (b.kind === "fence") fence(solid, b);
     else if (b.kind === "tree" && b.variant === "bare") bareTree(solid, b);
@@ -1972,13 +2027,37 @@ export function World({ game }: { game: Game }) {
   const materials = useMemo<Materials>(
     () => {
       const atlas = makeGlyphAtlas();
+      const glow = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 });
+      glow.onBeforeCompile = shader => {
+        shader.uniforms.uBedtime = { get value() { return daylight.bedtime; } };
+        shader.uniforms.uTvTime = { get value() { return daylight.tvNight ? performance.now() / 1000 : -1; } };
+        shader.vertexShader = `
+          attribute vec2 bedtime;
+          uniform float uBedtime, uTvTime;
+          varying vec2 vWindowLight;
+        ` + shader.vertexShader.replace("#include <begin_vertex>", `
+          #include <begin_vertex>
+          vWindowLight = vec2(step(uBedtime + 0.5, bedtime.x), 0.);
+          if (uTvTime >= 0. && uBedtime >= bedtime.x && uBedtime < bedtime.y) {
+            // Gentle changes in screen brightness, out of phase across houses.
+            float t = uTvTime + bedtime.x * 7.3;
+            float level = 0.15 + 0.04 * sin(t * 2.3) + 0.025 * sin(t * 5.7) + 0.03 * sin(t * 0.83);
+            vWindowLight = vec2(0., level);
+          }
+        `);
+        shader.fragmentShader = "varying vec2 vWindowLight;\n" +
+          shader.fragmentShader.replace("#include <emissivemap_fragment>", `
+            #include <emissivemap_fragment>
+            totalEmissiveRadiance = totalEmissiveRadiance * vWindowLight.x + vec3(0.18, 0.48, 1.) * vWindowLight.y;
+          `);
+      };
       return {
         streets: roadMaterial(),
         flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
         brick: wallMaterial(true, seeded("brick")),
         siding: wallMaterial(false, seeded("siding")),
         solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
-        glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 }),
+        glow,
         wire: new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }),
         numbers: new THREE.MeshStandardMaterial({ map: atlas, color: "#d6c9ac", roughness: 1, alphaTest: 0.35 }),
         text: new THREE.MeshBasicMaterial({ map: atlas, transparent: true, alphaTest: 0.35 }),

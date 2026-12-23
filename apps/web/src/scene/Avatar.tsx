@@ -17,6 +17,10 @@ export interface AvatarState {
   sinceHit: number;
   aiming: boolean;
   power?: number;
+  down?: number;
+  dive?: number;
+  kick?: number;
+  shovel?: { grip: THREE.Vector3; shaft: THREE.Vector3; bend: number; turn: number };
   /** Waving hello (the lobby), if the character has a wave. */
   greeting?: boolean;
 }
@@ -95,8 +99,11 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     // Tackled by a driver: face down in the snow until he lets them up.
     const tackled = (view?.caughtUntil ?? 0) > 0;
     down.current += ((tackled ? 1 : 0) - down.current) * Math.min(1, dt * (tackled ? 14 : 5));
-    body.current.rotation.x = -down.current * 1.45;
-    body.current.position.y = down.current * 0.14;
+    s.down = down.current;
+    body.current.rotation.x = -down.current * 1.52;
+    body.current.rotation.z = down.current * 0.13 * Math.sin(now * 0.008);
+    body.current.position.z = down.current * 0.57;
+    body.current.position.y = down.current * 0.19 + 0.16 * Math.sin(Math.PI * down.current);
     if (entry.self) {
       if (!game.self) return;
       pose.current.x = game.selfPos.x;
@@ -117,7 +124,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
       if (!remote || !known) return;
       s.anim = remote.view.anim;
       s.snow = remote.view.snow;
-      s.aiming = false;
+      s.aiming = !!remote.view.aiming;
     }
     s.sinceThrow = (now - (game.throwAt.get(entry.id) ?? -1e12)) / 1000;
     s.sinceHit = (now - (game.hitAt.get(entry.id) ?? -1e12)) / 1000;

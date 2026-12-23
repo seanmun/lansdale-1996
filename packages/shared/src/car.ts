@@ -1,3 +1,4 @@
+import { pileHeight } from "./pileSurface";
 import { CAR, CarMode, PLAYER, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
 import { boxesAt } from "./spatial";
 import { isOnSnow, isOnStreet, type WorldBox, type WorldManifest } from "./world";
@@ -160,7 +161,9 @@ const HEAP_REACH = 0.6;
 export function canPackAt(world: WorldManifest, plows: readonly { odo: number }[], x: number, z: number, y = 0): boolean {
   const near = boxesAt(world, x, z);
   for (const b of near) {
-    if (!isHeap(b) || y > b.y + b.hy || y < b.y - b.hy - 0.3) continue;
+    if (!isHeap(b) || y < b.y - b.hy - 0.3) continue;
+    if (b.variant === "snowpile" && y > 0 && Math.abs(y - pileHeight(b, x, z)) < 0.06) return true;
+    if (y > b.y + b.hy) continue;
     const reach = PLAYER.radius + HEAP_REACH;
     if (Math.hypot(Math.max(Math.abs(x - b.x) - b.hx, 0), Math.max(Math.abs(z - b.z) - b.hz, 0)) < reach) return true;
   }

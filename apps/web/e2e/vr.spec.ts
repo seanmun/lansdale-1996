@@ -157,6 +157,14 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   const y = Number(await page.evaluate("window.__lansdale.selfPos.y"));
   await page.evaluate("window.right.buttons[4].pressed=true; window.left.axes[3]=-0.6");
   await page.waitForFunction(`window.__lansdale.selfPos.y > ${y}+0.1`);
+  await page.evaluate(`{
+    const game = window.__lansdale;
+    const frame = game.frame.bind(game);
+    game.frame = (...args) => { frame(...args); game.self.caughtUntil = 999999; };
+  }`);
+  await page.waitForFunction("window.pulses.filter(v => v === 0.94).length===2");
+  await page.waitForTimeout(600);
+  expect(await page.evaluate("window.pulses.filter(v => v === 0.94).length")).toBe(2);
   await page.evaluate("window.session.end()");
   await expect(enter).toBeVisible();
   expect(await page.evaluate("window.__lansdale.input.axes().jump")).toBe(false);

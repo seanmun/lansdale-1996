@@ -1,3 +1,4 @@
+import { pileHeight } from "./pileSurface";
 import { CAR, PLAYER, PLOW, SNOW, VEHICLES, type VehicleKind } from "./constants";
 import { toCarLocal } from "./car";
 import { boxesAt } from "./spatial";
@@ -123,6 +124,11 @@ export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: Tra
     }
 
     for (const box of boxesAt(world, p.x, p.z)) {
+      if (box.variant === "snowpile") {
+        const top = pileHeight(box, p.x, p.z);
+        if (top > 0 && p.y <= top + r) return { kind: "object", target: box.id, x: p.x, y: p.y, z: p.z };
+        continue;
+      }
       if (
         Math.abs(p.x - box.x) < box.hx + r &&
         Math.abs(p.y - box.y) < box.hy + r &&

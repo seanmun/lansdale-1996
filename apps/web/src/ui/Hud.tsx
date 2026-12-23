@@ -6,8 +6,7 @@ import { useHud, type RosterEntry } from "../game/store";
 import { MiniMap } from "./MiniMap";
 import { usePanel } from "./usePanel";
 import { TouchControls, isTouch } from "./Touch";
-import { clockLabel } from "../game/sun";
-import { currentSkyDate } from "../scene/Sky";
+import { clockLabel, currentSkyDate } from "../game/sun";
 
 /** One per player slot. */
 const DOTS = ["#d64545", "#3b7dd8", "#3fa35c", "#e39a2d", "#a05bd6", "#35b7b0", "#e56aa5", "#b7c43a", "#8a6a4f", "#c9d2de"];
@@ -611,6 +610,7 @@ export function Hud({ game, onLeave }: { game: Game; onLeave: () => void }) {
 )}
         <div className="row">
           {!isTouch && <button onClick={() => set({ showHelp: !showHelp })}>Controls ({keyLabel(game.input.bindings.help)})</button>}
+          <a href="/audio/credits.txt" style={{ color: "inherit" }} target="_blank" rel="noreferrer">Sound credits</a>
           {!solo && <button onClick={onLeave}>Leave</button>}
         </div>
       </div>

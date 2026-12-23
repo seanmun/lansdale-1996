@@ -84,9 +84,11 @@ export function VRRig({ game }: { game: Game }) {
   const left = useRef<Group>(null!);
   const right = useRef<Group>(null!);
   const ball = useRef<Mesh>(null!);
+  const blink = useRef<Mesh>(null!);
   const meter = useRef<Group>(null!);
   const fill = useRef<Mesh>(null!);
   const [state] = useState(() => ({
+    caught: false, blinkTime: 1, reduce: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     grab: false, pigTrigger: false,
     snow: SnowState.None as number, packTime: 0, lastHit: 0, lastThrow: 0,
     palm: new Vector3(),
@@ -234,6 +236,23 @@ export function VRRig({ game }: { game: Game }) {
       pulse(leftPad, 0.68, 115);
       pulse(rightPad, 0.68, 115);
     }
+    const caught = (game.self?.caughtUntil ?? 0) > 0;
+    if (caught && !state.caught) {
+      pulse(leftPad, 0.94, 190);
+      pulse(rightPad, 0.94, 190);
+      state.blinkTime = 0;
+    }
+    state.caught = caught;
+    state.blinkTime += dt;
+    // One soft eyelid dip. Never move the player's head or obscure tracking.
+    blink.current.visible = !!pose && !state.reduce && state.blinkTime < 0.48;
+    if (pose && blink.current.visible) {
+      blink.current.position.copy(pose.transform.position);
+      blink.current.quaternion.copy(pose.transform.orientation);
+      blink.current.translateZ(-0.15);
+      const mat = blink.current.material;
+      if (!Array.isArray(mat)) mat.opacity = 0.64 * Math.sin(Math.PI * state.blinkTime / 0.48) ** 2;
+    }
     state.lastHit = hit;
     state.lastThrow = thrown;
     state.snow = snow;
@@ -267,6 +286,10 @@ export function VRRig({ game }: { game: Game }) {
     } else mirror.current?.hide();
   });
   return <group ref={rig} visible={false}>
+    <mesh ref={blink} visible={false} renderOrder={10000} frustumCulled={false}>
+      <planeGeometry args={[2, 2]} />
+      <meshBasicMaterial transparent depthTest={false} depthWrite={false} color="black" toneMapped={false} />
+    </mesh>
     <group ref={left}><Mitten side={1} /></group>
     <group ref={right}><Mitten side={-1} /></group>
     <mesh ref={ball}>
