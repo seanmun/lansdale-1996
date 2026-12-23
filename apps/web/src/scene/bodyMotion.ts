@@ -84,11 +84,17 @@ export function bodyMotion(root: Object3D) {
     const free = !s.greeting && !s.shovel && !down && !dive && !kick &&
       s.sinceHit >= 0.7 && s.sinceThrow >= 0.55 && s.snow === SnowState.None;
     if (!boy && s.sinceThrow < 0.55) idle = 0;
-    if (!s.sledding && !s.riding && !idle && !(moving && free) && !s.dribble && !s.chat && !s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
+    if (!s.carrySled && !s.duck && !s.sledding && !s.riding && !idle && !(moving && free) && !s.dribble && !s.chat && !s.shovel && !throwing && Math.max(scoop, down, dive, kick, carry, wind) < 0.001) return;
     originalY = hips.position.y;
     for (const { b, q } of saved) q.copy(b.quaternion);
     applied = true;
     const spine = bones.get("Spine2");
+    if (s.carrySled) {
+      point("RightArm","RightForeArm",-0.38,-1,-0.14,1);
+      point("RightForeArm","RightHand",0.08,-1,0.4,1);
+      bones.get("Spine")?.rotateX(0.13);
+      return;
+    }
     if (s.sledding) {
       bones.get("Spine")?.rotateX(0.16);
       for (const {side} of hands) {
@@ -161,7 +167,10 @@ export function bodyMotion(root: Object3D) {
     if (down || dive || kick) {
       const rock = Math.sin(time * 8);
       spine?.rotateY(0.22 * down * rock);
-      spine?.rotateX(0.25 * kick);
+      spine?.rotateX(0.25 * kick + 0.22*dive);
+      bones.get("Head")?.rotateX(-0.43*dive + 0.28*down);
+      hips.rotateZ(0.14*down*rock);
+      hips.rotateY(-0.19*dive);
       for (const side of [-1, 1]) {
         const p = side > 0 ? "Left" : "Right";
         const bend = down * (0.48 + side * 0.36 * rock);
@@ -172,6 +181,20 @@ export function bodyMotion(root: Object3D) {
       // A short, playful boot flick toward the snow at the catch.
       point("RightUpLeg", "RightLeg", -0.24, -0.68, 0.66, kick);
       point("RightLeg", "RightFoot", -0.1, -0.65, 0.78, kick);
+      return;
+    }
+    if (s.duck) {
+      const k = s.duck;
+      hips.position.y *= 1 - 0.51*k;
+      hips.rotateX(0.89*k);
+      spine?.rotateX(0.42*k);
+      for (const {side} of hands) {
+        const sign = side === "Left" ? 1 : -1;
+        point(side+"UpLeg",side+"Leg",sign*0.36,-0.16,1,k);
+        point(side+"Leg",side+"Foot",-sign*0.13,-0.6,-0.8,k);
+        point(side+"Arm",side+"ForeArm",sign*0.55,-0.35,1,k);
+        point(side+"ForeArm",side+"Hand",-sign*0.32,1,0.25,k);
+      }
       return;
     }
     if (scoop) {
@@ -188,14 +211,19 @@ export function bodyMotion(root: Object3D) {
       }
       return;
     }
-    const reach = smoothstep(t, 0, 0.09), follow = smoothstep(t, 0.08, 0.32);
+    const reach = smoothstep(t, 0, 0.075), follow = smoothstep(t, 0.065, 0.36);
     const stroke = throwing ? 1 - smoothstep(t, 0.24, 0.55) : 0;
     const load = throwing ? (1 - reach) * stroke : wind;
     const drive = reach * stroke;
     spine?.rotateY(0.61 * drive - 0.46 * load);
     spine?.rotateX(0.31 * follow * stroke);
     bones.get("Head")?.rotateY(0.4 * load - 0.48 * drive);
-    if (s.anim === Anim.Idle) hips.rotateY(0.19 * (drive - load));
+    if (s.anim === Anim.Idle) {
+      hips.rotateY(0.32 * (drive - load));
+      hips.rotateZ(0.12 * load - 0.15 * follow * stroke);
+      hips.position.y *= 1 - 0.065 * follow * stroke;
+      point("RightLeg","RightFoot",-0.12,-1,-0.58,follow*stroke);
+    }
     point("RightArm", "RightForeArm", -0.3, -1, 0.22, carry);
     point("RightForeArm", "RightHand", 0.52, 0.25, 1, carry);
     point("RightArm", "RightForeArm", -1, 0.15, -0.55, load);

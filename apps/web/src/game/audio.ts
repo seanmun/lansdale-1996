@@ -59,7 +59,30 @@ class Sfx {
   }
 
   /** Soft "pff" of a snowball bursting. */
-  impact(distance: number): void {
+  impact(distance: number, surface: "snow"|"coat"|"metal"|"face" = "snow"): void {
+    const volume = this.gainFor(distance,1);
+    if (surface === "coat") {
+      this.burst("lowpass",520,0.16,volume*1.25);
+      this.burst("bandpass",1650,0.12,volume*0.4,0.025);
+      return;
+    }
+    if (surface === "face") {
+      this.burst("bandpass",1250,0.08,volume*1.2);
+      this.burst("highpass",3600,0.12,volume*0.21,0.02);
+      return;
+    }
+    if (surface === "metal" && this.ctx && volume > 0.01) {
+      const ctx = this.ctx;
+      for (const hz of [172,453]) {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.frequency.value = hz;
+        gain.gain.setValueAtTime(volume*0.12,ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.21);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime+0.22);
+      }
+    }
     this.burst("lowpass", 1100, 0.22, this.gainFor(distance, 0.9));
     this.burst("highpass", 3000, 0.08, this.gainFor(distance, 0.25));
   }

@@ -56,6 +56,8 @@ export const PlowState = schema(
     speed: t.float32(),
     mode: t.uint8(),
     odo: t.float64(),
+    dryUntil: t.float64(),
+    coveredUntil: t.float64(),
   },
   "PlowState",
 );

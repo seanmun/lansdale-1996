@@ -21,6 +21,8 @@ export interface AvatarState {
   dive?: number;
   kick?: number;
   chat?: { gesture: number; nod: number };
+  duck?: number;
+  carrySled?: boolean;
   sledding?: boolean;
   riding?: boolean;
   dribble?: THREE.Vector3;
@@ -83,6 +85,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   const stick = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null!);
   const down = useRef(0);
+  const patch = useRef<THREE.Group>(null!);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
   const state = useRef<AvatarState>({ anim: Anim.Idle, snow: SnowState.None, sinceThrow: 1e9, sinceHit: 1e9, aiming: false });
 
@@ -104,6 +107,15 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     const tackled = (view?.caughtUntil ?? 0) > 0;
     down.current += ((tackled ? 1 : 0) - down.current) * Math.min(1, dt * (tackled ? 14 : 5));
     s.down = down.current;
+    const duck = (s.duck ?? 0) + ((view?.ducking ? 1 : 0)-(s.duck ?? 0))*Math.min(1,dt*18);
+    s.duck = duck < 0.01 ? 0 : duck;
+    const hit = game.jacketHits.get(entry.id);
+    patch.current.visible = !!hit && now-hit.time < 8500 && !tackled && !s.duck;
+    if (hit && patch.current.visible) {
+      const size = CHARACTER_SIZE[entry.character] ?? 1;
+      patch.current.position.set(0,0.98*size,(hit.back ? 0.15 : -0.16)*size);
+      patch.current.scale.setScalar(size*Math.min(1,(8500-now+hit.time)/3000));
+    }
     body.current.rotation.x = -down.current * 1.52;
     body.current.rotation.z = down.current * 0.13 * Math.sin(now * 0.008);
     body.current.position.z = down.current * 0.57;
@@ -145,6 +157,12 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     <>
     <group ref={root}>
       <group ref={body}>
+        <group ref={patch} visible={false}>
+          {[[0,0,0.115],[0.09,0.09,0.048],[-0.1,0.04,0.056],[0.06,-0.12,0.038]].map(([x,y,r],i) =>
+            <mesh key={i} position={[x!,y!,0]} scale={[r!,r!*0.8,0.064]}>
+              <icosahedronGeometry args={[1,1]}/><meshStandardMaterial color="#f5fbff"/>
+            </mesh>)}
+        </group>
         <ModelBoundary fallback={placeholder} onFail={() => entry.self && (game.modelFailed = true)}>
           <Suspense fallback={placeholder}>
             <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => entry.self && (game.modelReady = true)} />

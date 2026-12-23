@@ -6,10 +6,10 @@ import { daylight } from "./Sky";
 import { CharacterModel } from "./CharacterModel";
 import type { AvatarState } from "./Avatar";
 
-function Builder({character}: {character: string}) {
+function Builder({character,fort=false}: {character: string; fort?:boolean}) {
   const state = useRef<AvatarState>({anim: Anim.Idle, snow: SnowState.None, sinceThrow: 100, sinceHit: 100, aiming: false});
   useFrame(({clock}) => {
-    const phase = clock.elapsedTime % 7;
+    const phase = (clock.elapsedTime+(fort?2:0)) % (fort?4.5:7);
     state.current.snow = phase < SNOW.collectTicks / 30 ? SnowState.Collecting : SnowState.None;
   });
   return <group position={[0,0,0.86]}>
@@ -27,7 +27,13 @@ export function Snowman({game}: {game: Game}) {
     if (stage !== next) setStage(next);
   });
   if (!stage) return null;
-  return <group position={[-116,0,672]} rotation-y={-Math.PI/2}>
+  return <>
+    {stage===2 && <Suspense fallback={null}>
+      <group position={[-115.36,0,680.52]}>
+        <Builder fort character={game.self?.character==="gerry"?"hanna":"gerry"}/>
+      </group>
+    </Suspense>}
+    <group position={[-116,0,672]} rotation-y={-Math.PI/2}>
     {[[0.4,0.47],[0.97,0.35],[1.43,0.245]].map(([y,r]) =>
       <mesh key={y} position-y={y}><icosahedronGeometry args={[r,2]}/><meshStandardMaterial color="#edf6ff"/></mesh>)}
     <mesh position-y={1.24}><cylinderGeometry args={[0.24,0.29,0.11,16]}/><meshStandardMaterial color="#b42021"/></mesh>
@@ -39,5 +45,5 @@ export function Snowman({game}: {game: Game}) {
     </group>)}
     <mesh position={[0,1.42,0.30]} rotation-x={Math.PI/2}><coneGeometry args={[0.045,0.19,8]}/><meshStandardMaterial color="#ff7718"/></mesh>
     {stage === 2 && <Suspense fallback={null}><Builder character={game.self?.character === "tommy" ? "jason" : "tommy"}/></Suspense>}
-  </group>;
+  </group></>;
 }

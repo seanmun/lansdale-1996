@@ -1,4 +1,4 @@
-import type { WorldBox } from "@lansdale/shared";
+import type { WorldBox, WorldManifest } from "@lansdale/shared";
 import { easternMinutes, sunVector } from "./sun";
 
 // Guest appearances are independent of the playable cast and lobby slots.
@@ -29,6 +29,24 @@ export const shovelers: Neighbor[] = [
   { id: "neighbor-fourth", x: -123.45, y: 0, z: 58.5, yaw: -Math.PI/2, start: 10, end: 17, period: 4.6 },
 ];
 
+/** Work outward from the garage door, leaving space for the shovel swing. */
+export function drivewayCrews(world: WorldManifest): Neighbor[] {
+  const crews: Neighbor[] = [];
+  for (const b of world.boxes) {
+    if (!b.variant?.startsWith("garage-")) continue;
+    const side = b.variant.slice(-1);
+    const dx = side==="e"?1:side==="w"?-1:0;
+    const dz = side==="s"?1:side==="n"?-1:0;
+    const x = b.x+dx*(b.hx+1.5), z = b.z+dz*(b.hz+1.5);
+    if (world.boxes.some(o=>Math.abs(x-o.x)<o.hx+1.3 && Math.abs(z-o.z)<o.hz+1.3)) continue;
+    if (world.roads.some(r=>x>r.minX-1.5 && x<r.maxX+1.5 && z>r.minZ-1.5 && z<r.maxZ+1.5)) continue;
+    if (crews.some(h=>Math.hypot(h.x-x,h.z-z)<35)) continue;
+    const start = [12,14,10,13,12,15][crews.length%6]!;
+    crews.push({id:"drive-"+b.id,x,y:0,z,yaw:Math.atan2(-dx,-dz),start,end:start+2,period:3.4+0.32*(crews.length%4)});
+  }
+  return crews;
+}
+
 export const shovelView = { x: -117.95, z: 651, yaw: 0.197 };
 
 /** Each crew works a short daylight shift, clustered around the afternoon. */
@@ -48,6 +66,7 @@ export function carDiggers(boxes: readonly WorldBox[]) {
 /** Paired listeners face one another, with a slight turn toward the street. */
 export function conversations(): Neighbor[] {
   const places = [
+    ["pool-walk",-122,0,686,12,16],
     ["fairview-porch",64.2,1.75,72.05,12,16],
     ["fourth-porch",-139.2,1.75,68.05,11,15],
     ["fairview-walk",57,0,86,13,17],

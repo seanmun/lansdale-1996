@@ -1,9 +1,35 @@
 import { pileHeight } from "./pileSurface";
-import { CAR, CarMode, PLAYER, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
+import { TICK_RATE, CAR, CarMode, PLAYER, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
 import { boxesAt } from "./spatial";
 import { isOnSnow, isOnStreet, type WorldBox, type WorldManifest } from "./world";
 
-export interface CarSimState {
+export interface PlowTrack {
+  odo: number;
+  dryUntil?: number;
+  coveredUntil?: number;
+}
+
+// Oldest odometer positions still under fresh asphalt and partial snow.
+// Interpolate five-second samples so even a stopped truck loses its trail.
+export function ageTrack(track: PlowTrack, samples: number[], tick: number) {
+  const interval = 5 * TICK_RATE;
+  const fraction = (tick % interval) / interval;
+  if (!fraction) {
+    samples.unshift(track.odo);
+    samples.length = Math.min(25, samples.length);
+  }
+  const past = (n: number) => (samples[n] ?? 0) * (1-fraction) + (samples[n-1] ?? 0) * fraction;
+  track.dryUntil = past(6);
+  track.coveredUntil = past(24);
+}
+
+export function trailBands(p: PlowTrack) {
+  const dry = Math.min(p.odo, p.dryUntil === undefined ? PLOW.trail-PLOW.fade : p.odo-p.dryUntil);
+  const length = Math.min(p.odo, p.coveredUntil === undefined ? PLOW.trail : p.odo-p.coveredUntil);
+  return { dry, length };
+}
+
+export interface CarSimState extends PlowTrack {
   x: number;
   z: number;
   /** Same convention as players: yaw 0 faces -Z. */
@@ -105,7 +131,7 @@ const plowRoutes = new WeakMap<WorldManifest, { at: number[]; total: number; sta
  * behind one of them. `plows` are in the order the simulation keeps them. The far end of each
  * cleared stretch, where it is snowing over again, already counts as snow.
  */
-export function isPlowed(world: WorldManifest, plows: readonly { odo: number }[], x: number, z: number): boolean {
+export function isPlowed(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number): boolean {
   const route = world.plowRoute;
   if (!route || route.length < 2 || !plows.length) return false;
   let info = plowRoutes.get(world);
@@ -114,7 +140,8 @@ export function isPlowed(world: WorldManifest, plows: readonly { odo: number }[]
   for (const [n, plow] of plows.entries()) {
     const start = info.starts[n];
     if (start === undefined) break;
-    let left = Math.min(PLOW.trail - PLOW.fade / 2, plow.odo);
+    const {dry,length} = trailBands(plow);
+    let left = (dry + length) / 2;
     const head = (info.at[start]! + plow.odo) % info.total;
     // The stretch of route the plow is on, then back along the route from there.
     let seg = 0;
@@ -158,7 +185,7 @@ const HEAP_REACH = 0.6;
  * Snow that can be packed by someone whose feet are at height `y`: deep snow anywhere, the thin layer on a
  * street no plow has cleared, the top of anything snow has piled up on, or a heap within arm's reach.
  */
-export function canPackAt(world: WorldManifest, plows: readonly { odo: number }[], x: number, z: number, y = 0): boolean {
+export function canPackAt(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number, y = 0): boolean {
   const near = boxesAt(world, x, z);
   for (const b of near) {
     if (!isHeap(b) || y < b.y - b.hy - 0.3) continue;

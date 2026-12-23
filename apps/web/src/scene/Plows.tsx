@@ -2,7 +2,7 @@ import { truckBody } from "./vehicleBody";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { CarMode, INTERP_DELAY_MS, PLOW, plowStarts, routeLengths } from "@lansdale/shared";
+import { trailBands, type PlowTrack, isPlowed, CarMode, INTERP_DELAY_MS, PLOW, plowStarts, routeLengths } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { dotTexture } from "./Effects";
@@ -14,7 +14,26 @@ const TRUCK = "#e3a51c";
 /** The longest stretch one quad of cleared road covers, so the fade at the tail is gradual. */
 const PIECE = 18;
 const MAX_QUADS = Math.ceil(PLOW.trail / PIECE) + 120;
-const SPRAY = 150;
+const SPRAY = 240;
+
+// Soft, uneven billows. Bake overlapping lobes once, then share the
+// particle positions with the denser spray instead of simulating twice.
+function powderTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 96;
+  const ctx = canvas.getContext("2d")!;
+  for (let i=0; i<25; i++) {
+    const a = i*2.4;
+    const r = 22*Math.sqrt(i/25);
+    const x = 48+r*Math.cos(a), y = 48+r*Math.sin(a);
+    const g = ctx.createRadialGradient(x,y,0,x,y,25-i%9);
+    g.addColorStop(0,"rgba(255,255,255,0.56)");
+    g.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,96,96);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
 const tint = new THREE.Color();
 
 interface RouteInfo {
@@ -28,11 +47,12 @@ interface RouteInfo {
  * The lane a plow has cleared: dark road from the truck back along its route, fading into the
  * snow again at the far end. Rebuilt from how far the plow has driven, so every client agrees.
  */
-function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: number, odo: number): void {
+function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: number, track: PlowTrack): void {
   const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
   const col = geometry.getAttribute("color") as THREE.BufferAttribute;
   const { route, at, total } = info;
-  const length = Math.min(PLOW.trail, odo);
+  const {odo} = track;
+  const {dry,length} = trailBands(track);
   const head = (at[start]! + odo) % total;
   // The stretch of route the head is on.
   let seg = 0;
@@ -45,7 +65,8 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
   let quads = 0;
   let behind = 0; // meters back from the truck
   let from = head - at[seg]!; // meters along this stretch, counting down
-  const shade = (d: number) => tint.copy(ASPHALT).lerp(SNOWED, 1 - Math.min(1, Math.max(0, (PLOW.trail - d) / PLOW.fade)));
+  const shade = (d: number) => tint.copy(ASPHALT).lerp(SNOWED,
+    THREE.MathUtils.clamp((d-dry)/Math.max(0.001,length-dry),0,1));
   while (behind < length && quads < MAX_QUADS) {
     const a = route[seg]!;
     const b = route[(seg + 1) % route.length]!;
@@ -132,9 +153,13 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
     const position = new Float32Array(SPRAY * 3);
     for (let i = 1; i < position.length; i += 3) position[i] = -100;
     g.setAttribute("position", new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage));
-    return { geometry: g, velocity: new Float32Array(SPRAY * 3), life: new Float32Array(SPRAY), next: 0, owed: 0 };
+    const mist = new THREE.BufferGeometry();
+    mist.setAttribute("position",g.getAttribute("position"));
+    mist.setIndex(Array.from({length:SPRAY/3},(_,i)=>i*3+1));
+    return { mist, geometry: g, velocity: new Float32Array(SPRAY * 3), life: new Float32Array(SPRAY), next: 0, owed: 0 };
   }, []);
   const dot = useMemo(dotTexture, []);
+  const powderMap = useMemo(powderTexture, []);
 
   useFrame((_, delta) => {
     const plow = game.plows[index];
@@ -150,7 +175,7 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
     const now = performance.now() / 1000;
     if (beacon.current) beacon.current.emissiveIntensity = (now * 1.6 + index * 0.37) % 1 < 0.5 ? 3.2 : 0.15;
     if (brake.current) brake.current.emissiveIntensity = plow.mode === CarMode.Driving ? 0.2 : 2.5;
-    writeTrail(trail, info, info.starts[index]!, plow.odo);
+    writeTrail(trail, info, info.starts[index]!, plow);
 
     // Snow off the kerb end of the blade: thrown ahead and to the right, then it falls.
     const dt = Math.min(delta, 0.05);
@@ -160,27 +185,35 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
     const cos = Math.cos(yaw);
     // Local axes in the world: forward is (-sin, -cos), right is (cos, -sin).
     const power = Math.min(1, plow.speed / PLOW.cruiseSpeed);
-    spray.owed += power * 110 * dt;
+    const nearby = Math.hypot(game.selfPos.x-x,game.selfPos.z-z) < 65;
+    const loaded = nearby && power > 0 && !isPlowed(game.world,game.plows,x-sin*4,z-cos*4);
+    spray.owed += nearby ? power * (loaded ? 210 : 24) * dt : 0;
     while (spray.owed >= 1) {
       spray.owed -= 1;
       const i = spray.next;
       spray.next = (spray.next + 1) % SPRAY;
-      const along = 0.4 + Math.random() * 1.5; // meters right of the centre, along the blade
+      const powder = i % 3 !== 0;
+      const along = powder ? 1.45 + Math.random()*0.36 : Math.random()*1.8 - 0.35; // meters right of the centre, along the blade
       const ahead = 3.5 - along * 0.36;
       p[i * 3] = x + cos * along - sin * ahead;
-      p[i * 3 + 1] = 0.25 + Math.random() * 0.7;
+      p[i * 3 + 1] = 0.14 + Math.random() * 0.46;
       p[i * 3 + 2] = z - sin * along - cos * ahead;
-      const out = (2.2 + Math.random() * 2.6) * power;
+      const out = (powder ? 1.8 + Math.random()*2 : 3.3 + Math.random()*2.4) * power;
       const fwd = (1 + Math.random() * 1.6) * power + plow.speed * 0.5;
       spray.velocity[i * 3] = cos * out - sin * fwd + (Math.random() - 0.5) * 0.8;
-      spray.velocity[i * 3 + 1] = 1.6 + Math.random() * 2.4;
+      spray.velocity[i * 3 + 1] = power * (powder ? 1.3 + Math.random()*3.1 : 0.5 + Math.random()*1.8);
       spray.velocity[i * 3 + 2] = -sin * out - cos * fwd + (Math.random() - 0.5) * 0.8;
       spray.life[i] = 0.7 + Math.random() * 0.5;
     }
     for (let i = 0; i < SPRAY; i++) {
       if (spray.life[i]! <= 0) continue;
       spray.life[i]! -= dt;
-      spray.velocity[i * 3 + 1]! -= 9 * dt;
+      if (i % 3) {
+        const drag = Math.exp(-1.6 * dt);
+        spray.velocity[i*3]! *= drag;
+        spray.velocity[i*3+2]! *= drag;
+      }
+      spray.velocity[i * 3 + 1]! -= (i%3 ? 7 : 10) * dt;
       p[i * 3]! += spray.velocity[i * 3]! * dt;
       p[i * 3 + 1]! += spray.velocity[i * 3 + 1]! * dt;
       p[i * 3 + 2]! += spray.velocity[i * 3 + 2]! * dt;
@@ -201,7 +234,10 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
         <Truck beacon={beacon} brake={brake} />
       </group>
       <points geometry={spray.geometry} frustumCulled={false}>
-        <pointsMaterial map={dot} color="#ffffff" size={0.55} sizeAttenuation transparent opacity={0.9} depthWrite={false} />
+        <pointsMaterial map={dot} color="#ffffff" size={0.11} sizeAttenuation transparent opacity={0.65} depthWrite={false} />
+      </points>
+      <points geometry={spray.mist} frustumCulled={false}>
+        <pointsMaterial map={powderMap} color="#e1ebf5" size={1.38} transparent opacity={0.26} depthWrite={false}/>
       </points>
     </>
   );

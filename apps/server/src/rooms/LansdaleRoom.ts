@@ -273,6 +273,8 @@ export class LansdaleRoom extends Room<{ state: GameState }> {
       ps.speed = plow.speed;
       ps.mode = plow.mode;
       ps.odo = plow.odo;
+      ps.dryUntil = plow.dryUntil ?? 0;
+      ps.coveredUntil = plow.coveredUntil ?? 0;
     }
     for (const [i, v] of sim.vehicles.entries()) {
       const vs = state.traffic[i]!;

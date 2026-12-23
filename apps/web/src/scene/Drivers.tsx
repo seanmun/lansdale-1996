@@ -30,7 +30,7 @@ function DriverBody({ game, index, rider }: { rider?: AdultLook; game: Game; ind
       root.current.position.set(p.x,0,p.z);
       root.current.rotation.y = p.yaw;
       body.current.position.set(0,-0.21,0.38);
-      body.current.rotation.x = lean.current = chaseStride.current = scold.current = 0;
+      body.current.rotation.z = body.current.rotation.x = lean.current = chaseStride.current = scold.current = 0;
       state.current.anim = Anim.Idle;
       state.current.dive = state.current.kick = 0;
       return;
@@ -60,7 +60,9 @@ function DriverBody({ game, index, rider }: { rider?: AdultLook; game: Game; ind
     const beat = scold.current - 0.55;
     state.current.kick = beat > 0 && beat < 1.4 ? Math.sin(beat * Math.PI / 0.7) ** 4 : 0;
     state.current.dive = Math.max(0, lean.current);
+    const arc = Math.sin(Math.abs(lean.current)*Math.PI);
     body.current.rotation.x = -lean.current * 1.45;
+    body.current.rotation.z = arc * 0.22 * Math.sign(lean.current);
     body.current.position.z = lean.current * 0.66;
     body.current.position.y = Math.abs(lean.current) * 0.23 + Math.sin(Math.abs(lean.current) * Math.PI) * 0.23;
     state.current.sinceHit = (now - (game.hitAt.get(`driver-${index + 1}`) ?? -1e12)) / 1000;

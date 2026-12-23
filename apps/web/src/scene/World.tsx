@@ -1930,6 +1930,23 @@ function buildSection(data: SectionData): Built {
     else if (b.kind === "fence") fence(solid, b);
     else if (b.kind === "tree" && b.variant === "bare") bareTree(solid, b);
     else if (b.kind === "tree") pine(solid, b);
+    else if (b.variant === "snow-fort") {
+      const across = b.hx > b.hz;
+      const rows = across ? 3 : 2;
+      const half = Math.max(b.hx,b.hz);
+      for (let row=0; row<rows; row++) {
+        const count = (across ? 5 : 3) + row%2;
+        const width = half*2/count;
+        for (let n=0; n<count; n++) {
+          const offset = -half+(n+0.5)*width;
+          const x = b.x+(across?offset:0), z = b.z+(across?0:offset);
+          solid.box((n+row)%2 ? "#d8e6f2" : "#e5eef6",x,0.155+row*0.31,z,
+            across?width-0.013:0.5,0.304,across?0.51:width-0.013);
+          if (row===rows-1) solid.add(SNOW_CLUMP,SNOW_COLOR,x,b.hy*2,z,
+            across?width*0.57:0.28,0.065,across?0.28:width*0.57);
+        }
+      }
+    }
     else if (b.variant === "trashcan") trashCan(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) {

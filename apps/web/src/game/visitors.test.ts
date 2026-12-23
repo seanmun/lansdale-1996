@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { neighborhoodAt, porchChance, visitors } from "./visitors";
+import { lansdale } from "@lansdale/world";
+import { drivewayCrews, neighborhoodAt, porchChance, visitors } from "./visitors";
 
 const winter = (time: string) => neighborhoodAt(new Date("1996-12-22T" + time + ":00-05:00"), visitors);
 
@@ -23,4 +24,12 @@ test("Miller and Stine arrive later and the kids stay through twilight", () => {
 test("porch activity peaks noon to four, then winds down", () => {
   expect([2, 7, 8, 12, 15, 16, 18, 20, 21, 23].map(h => porchChance(h*60)))
     .toEqual([0, 0, 0.2, 1, 1, 1, 0.6, 0.2, 0, 0]);
+});
+
+test("driveway shovelers peak in the afternoon and go home before dark", () => {
+  const crews = drivewayCrews(lansdale);
+  const count = (hour:string) => neighborhoodAt(new Date("1996-12-22T"+hour+":00:00-05:00"),[],crews).neighbors.length;
+  expect(count("13")).toBeGreaterThan(count("10"));
+  expect(count("15")).toBeGreaterThan(count("16"));
+  expect(count("18")).toBe(0);
 });

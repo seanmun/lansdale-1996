@@ -43,6 +43,9 @@ const rectOf = (b: WorldBox): Rect => ({ minX: b.x - b.hx, maxX: b.x + b.hx, min
 // driveway, gaps between pushes and the walk beside the pool fence open.
 export const poolLotBanks = [
   box(hill.id, hill, hill.height, "snowpile"),
+  box("fort-front",{minX:-117.6,maxX:-114.4,minZ:680,maxZ:680.52},0.94,"snow-fort"),
+  ...[-117.35,-114.65].map((x,i) => box("fort-wing-"+i,
+    {minX:x-0.25,maxX:x+0.25,minZ:680.52,maxZ:682.14},0.62,"snow-fort")),
   ...bank("pool-lot-n", -110, -89, (a,b,d) => ({ minX:a, maxX:b, minZ:637.1, maxZ:637.1+d })),
   ...bank("pool-lot-n2", -80, -73, (a,b,d) => ({ minX:a, maxX:b, minZ:637.2, maxZ:637.2+d })),
   box("pool-lot-e-crest", {minX:-70.6,maxX:-55.4,minZ:641.3,maxZ:660.7}, 3.65, "snowpile"),

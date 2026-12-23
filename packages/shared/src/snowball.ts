@@ -65,7 +65,7 @@ export interface TraceTargets {
   plows?: readonly { x: number; z: number; yaw: number }[];
   /** The rest of the traffic, in the simulation's order. */
   traffic?: readonly { kind: VehicleKind; x: number; z: number; yaw: number }[];
-  players: Iterable<{ id: string; x: number; y: number; z: number }>;
+  players: Iterable<{ ducking?: boolean; id: string; x: number; y: number; z: number }>;
 }
 
 const a: Vec3 = { x: 0, y: 0, z: 0 };
@@ -89,7 +89,7 @@ export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: Tra
     for (const pl of targets.players) {
       if (pl.id === sb.owner) continue;
       // A little taller than the collision capsule: the avatars have big heads.
-      if (p.y < pl.y - r || p.y > pl.y + PLAYER.height + 0.35) continue;
+      if (p.y < pl.y - r || p.y > pl.y + (pl.ducking ? 0.98 : PLAYER.height + 0.35)) continue;
       const dx = p.x - pl.x;
       const dz = p.z - pl.z;
       const pr = PLAYER.radius + 0.1 + r;

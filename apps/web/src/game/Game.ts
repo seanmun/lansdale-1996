@@ -2,7 +2,7 @@ import { SoloRoom } from "../net/solo";
 import { visitors, shovelers } from "./visitors";
 import type { Room } from "@colyseus/sdk";
 import {
-  wrapAngle,
+  CHARACTER_SIZE, PLAYER, wrapAngle,
   Anim,
   DT,
   DriverMode,
@@ -53,6 +53,7 @@ import { learn, useHud, type RosterEntry } from "./store";
 
 /** Client-side views of the replicated state (see apps/server/src/rooms/schema.ts). */
 export interface PlayerView {
+  ducking?: boolean;
   aiming?: boolean;
   name: string;
   character: string;
@@ -98,6 +99,8 @@ export interface SnowballView {
   spawnTick: number;
 }
 export interface PlowView {
+  dryUntil?: number;
+  coveredUntil?: number;
   x: number;
   z: number;
   yaw: number;
@@ -166,7 +169,7 @@ export class Game {
   readonly carBuffer = new SnapshotBuffer();
   carMode = 0;
   /** Snow plows, in the order the server lists them. */
-  readonly plows: { buffer: SnapshotBuffer; odo: number; speed: number; mode: number }[] = [];
+  readonly plows: { buffer: SnapshotBuffer; dryUntil?: number; coveredUntil?: number; odo: number; speed: number; mode: number }[] = [];
   /** Pickups, Jeeps and snowmobiles, in the order of trafficPlan(world). */
   readonly traffic: { buffer: SnapshotBuffer; speed: number; mode: number }[] = [];
   /** The drivers, in the server's order: the car's, then the traffic's. */
@@ -188,6 +191,7 @@ export class Game {
   /** When each player last started a throw, for the arm animation (performance.now ms). */
   readonly throwAt = new Map<string, number>();
   /** When each player was last hit by a snowball, for the flinch animation. */
+  readonly jacketHits = new Map<string, {time:number; back:boolean}>();
   readonly hitAt = new Map<string, number>();
   /** Set once the local player's character model has loaded; or could not, and a stand-in is drawn. */
   modelReady = false;
@@ -565,6 +569,7 @@ export class Game {
         this.remotes.delete(id);
         this.throwAt.delete(id);
         this.hitAt.delete(id);
+        this.jacketHits.delete(id);
       }
     }
     roster.sort((a, b) => a.slot - b.slot);
@@ -617,6 +622,8 @@ export class Game {
       const plow = (this.plows[n++] ??= { buffer: new SnapshotBuffer(), odo: 0, speed: 0, mode: 0 });
       plow.buffer.push(now, p.x, 0, p.z, p.yaw);
       plow.odo = p.odo;
+      plow.dryUntil = p.dryUntil;
+      plow.coveredUntil = p.coveredUntil;
       plow.speed = p.speed;
       plow.mode = p.mode;
     }
@@ -759,7 +766,15 @@ export class Game {
     this.impactCount++;
     this.lastImpact = ev;
     const d = this.distanceTo(ev.x, ev.z);
-    sfx.impact(d);
+    const victim = ev.kind === "player" ? (ev.target === this.selfId ? this.self : this.remotes.get(ev.target)?.view) : undefined;
+    const height = victim ? PLAYER.height * (CHARACTER_SIZE[victim.character] ?? 1) : 1.8;
+    const above = ev.y - (victim?.y ?? 0);
+    const face = above > height * 0.79;
+    if (victim && !face && above > 0.4*height) {
+      const back = (ev.x-victim.x)*Math.sin(victim.yaw) + (ev.z-victim.z)*Math.cos(victim.yaw) > 0;
+      this.jacketHits.set(ev.target,{time:performance.now(),back});
+    }
+    sfx.impact(d,ev.kind === "player" ? face ? "face" : "coat" : ev.kind === "car" ? "metal" : "snow");
     if (ev.kind === "car") sfx.honk(d);
     if (ev.kind === "player") {
       this.hitAt.set(ev.target, performance.now());
@@ -771,7 +786,7 @@ export class Game {
         if (ev.by === this.selfId) this.toast(ev.target.startsWith("chat-") ? "We’re talking here!" : "I just cleared that windshield!");
       } else if (ev.target.startsWith("digger-")) {
         if (ev.by === this.selfId) this.toast("Hey! I just dug that out!");
-      } else if (shovelers.some(h => h.id === ev.target)) {
+      } else if (ev.target.startsWith("drive-") || shovelers.some(h => h.id === ev.target)) {
         if (ev.by === this.selfId) this.toast("Hey! I just cleared that!");
       } else if (ev.target.startsWith("driver-")) {
         if (ev.by === this.selfId) {

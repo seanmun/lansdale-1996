@@ -22,6 +22,7 @@ class Kid {
   private ready = 0;
   private throws = 0;
   private recoverUntil = 0;
+  private duckUntil = 0;
   private dodgeUntil = 0;
   private dodge = 0;
   private lastThreat = -1;
@@ -48,6 +49,7 @@ class Kid {
   step(sim: GameSim, kids: Kid[], me: SimPlayer) {
     const p = this.player, lane = lanes[this.index]!, tick = sim.tick;
     this.aiming = false;
+    p.ducking = false;
     if (sim.events.some(e => e.by === me.id && e.target === p.id)) this.engagedUntil = tick + 360;
     if (p.caughtUntil) {
       this.waypoint = 2;
@@ -70,10 +72,23 @@ class Kid {
       if (distance(near, p.state) > 2 || near.y < 0 || near.y > 2.6) continue;
       this.lastThreat = sb.id;
       if (sb.owner === me.id) this.engagedUntil = tick + 360;
-      if (packed && this.waypoint === 3 && (sb.id + this.index) % 3 === 0) {
+      if (near.y > 1.16 && distance(near,p.state) < 0.85 && t-age > 0.14 &&
+          (sb.id + this.index) % 2 === 0 && tick >= this.recoverUntil && packed && !retreat) {
+        this.duckUntil = tick + Math.ceil((t-age)/DT) + 5;
+      } else if (packed && this.waypoint === 3 && (sb.id + this.index) % 3 === 0) {
         this.dodgeUntil = tick + 6;
         this.dodge = sb.id % 2 ? 1 : -1;
       }
+    }
+    if (!retreat && tick < this.duckUntil) {
+      p.ducking = true;
+      this.move(sim,p.state);
+      return;
+    }
+    // Between volleys the kids take a breather, unless the player joins in.
+    if (!retreat && tick >= this.engagedUntil && tick % 1500 > 1230) {
+      this.move(sim,p.state);
+      return;
     }
     // Hold the release direction until the arm finishes its follow-through.
     if (!retreat && tick < this.recoverUntil) {

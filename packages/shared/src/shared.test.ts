@@ -3,7 +3,7 @@ import {
   CAR,
   CarMode,
   PLOW,
-  canPackAt,
+  ageTrack, trailBands, canPackAt,
   isPlowed,
   createVehicle,
   stepVehicle,
@@ -228,6 +228,17 @@ function fly(sb: Snowball, targets: Parameters<typeof traceSnowball>[3]) {
 }
 
 describe("snowballs", () => {
+  it("a duck evades a high throw but still takes a low shot", () => {
+    const throwAt = (y:number,ducking:boolean) => {
+      const shot = ball({x:30,y:0,z:20},0,0);
+      shot.oy = y;
+      return fly(shot,{world,car:null,players:[{id:"kid",x:shot.ox,y:0,z:17,ducking}]});
+    };
+    expect(throwAt(1.6,false)?.target).toBe("kid");
+    expect(throwAt(1.6,true)?.target).not.toBe("kid");
+    expect(throwAt(0.85,true)?.target).toBe("kid");
+  });
+
   it("follows a parabola", () => {
     const sb = ball({ x: 0, y: 0, z: 0 }, 0, 0.3);
     const p = snowballAt(sb, 0.5, { x: 0, y: 0, z: 0 });
@@ -531,6 +542,19 @@ describe("plowed lanes", () => {
     expect(pack(1.8, 0)).toBe(true);
     expect(pack(2.6, 0)).toBe(false);
     expect(pack(21.5, 0)).toBe(false);
+  });
+
+  it("snow returns to the lane even when the plow has stopped", () => {
+    const track = {odo: 0}, history = [0];
+    for (let tick = 1; tick <= 190*30; tick++) {
+      track.odo = Math.min(350, 5*tick/30);
+      ageTrack(track,history,tick);
+      if (tick === 75*30) expect(canPackAt(town,[track],0,0)).toBe(false);
+      if (tick === 106*30) expect(trailBands(track).dry).toBe(0);
+    }
+    expect(trailBands(track).length).toBe(0);
+    expect(canPackAt(town,[track],0,0)).toBe(true);
+    expect(history.length).toBeLessThanOrEqual(25);
   });
 
   it("a street can be packed until a plow has cleared the lane, and again once it snows over", () => {

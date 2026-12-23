@@ -1,6 +1,6 @@
 import { currentSkyDate, setPoolAfternoon } from "../game/sun";
 import { PoolFight, poolFightView } from "./poolFight";
-import { conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
+import { drivewayCrews, conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
 import { DriverMode, hill, rideDuration, sledX, pileHeight, SnowState, DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
@@ -116,7 +116,7 @@ export class SoloRoom {
     this.guests = soloVisitors(this.sim.world.id);
     const town = this.sim.world.id === "lansdale";
     setPoolAfternoon(!!poolStart);
-    this.workers = town ? [...shovelers, ...carDiggers(this.sim.world.boxes), ...brushCrews(this.sim.world.boxes), ...conversations()] : [];
+    this.workers = town ? [...shovelers, ...drivewayCrews(this.sim.world), ...carDiggers(this.sim.world.boxes), ...brushCrews(this.sim.world.boxes), ...conversations()] : [];
     const me = this.sim.addPlayer(SELF, name, character);
     const at = poolStart ?? new URLSearchParams(location.search).get("at");
     const start = town && at === "sled" ? hill : town && at === "poolfight" ? poolFightView
@@ -206,7 +206,7 @@ export class SoloRoom {
     if (!this.onState) return;
     const { sim } = this;
     const players = new Map<string, PlayerView>();
-    for (const p of sim.players.values()) players.set(p.id, { ...view(p), aiming: this.poolFight.aiming(p.id) });
+    for (const p of sim.players.values()) players.set(p.id, { ...view(p), ducking: p.ducking, aiming: this.poolFight.aiming(p.id) });
     const snowballs = new Map<string, SnowballView>();
     for (const sb of sim.snowballs.values()) snowballs.set(String(sb.id), { ...sb });
     this.onState({
@@ -214,7 +214,7 @@ export class SoloRoom {
       worldId: sim.world.id,
       players,
       car: { x: sim.car.x, z: sim.car.z, yaw: sim.car.yaw, speed: sim.car.speed, mode: sim.car.mode },
-      plows: sim.plows.map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, mode: p.mode, odo: p.odo })),
+      plows: sim.plows.map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, speed: p.speed, mode: p.mode, odo: p.odo, dryUntil: p.dryUntil, coveredUntil: p.coveredUntil })),
       traffic: sim.vehicles.map(({ state: v }) => ({ x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, mode: v.mode })),
       drivers: sim.drivers.map((d) => ({ x: d.state.x, y: d.state.y, z: d.state.z, yaw: d.yaw, mode: d.mode, target: d.target })),
       snowballs,

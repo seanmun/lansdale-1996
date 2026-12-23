@@ -35,7 +35,7 @@ import {
   SnowState,
   WINDOWS,
   createCar,
-  createPlows,
+  ageTrack, createPlows,
   createTraffic,
   VEHICLES,
   type VehicleKind,
@@ -67,6 +67,7 @@ import {
 } from "./index";
 
 export interface SimPlayer {
+  ducking?: boolean;
   id: string;
   name: string;
   /** Which kid they play as: an id from CHARACTERS. */
@@ -127,6 +128,7 @@ export class GameSim {
   readonly players = new Map<string, SimPlayer>();
   readonly snowballs = new Map<number, Snowball>();
   readonly car: CarSimState;
+  private readonly tracks: number[][];
   readonly plows: CarSimState[];
   /** The neighbours' pickups, Jeeps and snowmobiles. The nth is always the same kind: see trafficPlan. */
   readonly vehicles: { kind: VehicleKind; state: CarSimState }[];
@@ -180,6 +182,7 @@ export class GameSim {
     for (const b of world.boxes) if (b.kind === "house" || b.kind === "building") this.walls.add(b.id);
     this.car = createCar(world);
     this.plows = createPlows(world);
+    this.tracks = this.plows.map(() => [0]);
     const others = createTraffic(world);
     this.vehicles = others.map(({ kind, state }) => ({ kind, state }));
     this.traffic = [
@@ -800,6 +803,7 @@ export class GameSim {
 
     for (const v of this.traffic) stepVehicle(v, this.playerPositions(), this.traffic, DT);
 
+    this.plows.forEach((p,i) => ageTrack(p,this.tracks[i]!,this.tick));
     const traffic = this.vehicles.map((v) => ({ kind: v.kind, x: v.state.x, z: v.state.z, yaw: v.state.yaw }));
     const targets = { world: this.world, car: this.car, plows: this.plows, traffic, players: this.playerTargets() };
     for (const sb of this.snowballs.values()) {
@@ -893,13 +897,13 @@ export class GameSim {
   /** Local guest NPCs participate only in snowball collision. */
   visitors: readonly { id: string; x: number; y: number; z: number }[] = [];
 
-  private playerTargets(): { id: string; x: number; y: number; z: number }[] {
+  private playerTargets(): { ducking?: boolean; id: string; x: number; y: number; z: number }[] {
     const out = [];
     for (const p of this.players.values()) {
       // Nobody can be hit inside a trash can or a bush: the can or the bush is.
       const spot = p.hide ? hideSpots(this.world)[p.hide - 1]!.kind : undefined;
       if (spot === "trashcan" || spot === "bush") continue;
-      out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z });
+      out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z, ducking: p.ducking });
     }
     for (const guest of this.visitors) out.push(guest);
     // A driver on foot can be hit as well.
