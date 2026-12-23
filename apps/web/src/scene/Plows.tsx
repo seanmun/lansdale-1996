@@ -6,13 +6,13 @@ import { refill, trailBands, type PlowTrack, isPlowed, CarMode, INTERP_DELAY_MS,
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { dotTexture } from "./Effects";
-import { ROAD_SNOW } from "./World";
+import { noise } from "./snowNoise";
 
 const ASPHALT = new THREE.Color("#50555c");
-const SNOWED = new THREE.Color(ROAD_SNOW);
+const RIDGE = new THREE.Color("#dce6f1");
 const TRUCK = "#e3a51c";
 /** The longest stretch one quad of cleared road covers, so the fade at the tail is gradual. */
-const PIECE = 18;
+const PIECE = 1.5;
 const MAX_QUADS = Math.ceil(PLOW.trail / PIECE) + 120;
 const SPRAY = 240;
 
@@ -34,7 +34,7 @@ function powderTexture() {
   }
   return new THREE.CanvasTexture(canvas);
 }
-const tint = new THREE.Color();
+
 
 interface RouteInfo {
   route: { x: number; z: number }[];
@@ -65,8 +65,22 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
   let quads = 0;
   let behind = 0; // meters back from the truck
   let from = head - at[seg]!; // meters along this stretch, counting down
-  const shade = (d: number) => tint.copy(ASPHALT).lerp(SNOWED,
-    refill(d,dry,length));
+  // Fixed positions along each street keep the windrow still as the truck advances.
+  const row = (i: number, x: number, z: number, dx: number, dz: number, d: number) => {
+    const clear = 1 - refill(d, dry, length);
+    const lump = noise(x / 2, z / 2);
+    const width = 0.28 + 0.34 * lump;
+    const crest = (0.06 + 0.13 * lump + 0.07 * noise(x, z)) * clear;
+    const point = (k: number, across: number, height: number, c: THREE.Color, light: number) => {
+      pos.setXYZ(i+k, x-dz*across, 0.021+height, z+dx*across);
+      col.setXYZW(i+k, c.r*light, c.g*light, c.b*light, clear);
+    };
+    point(0, -half, 0, ASPHALT, 1);
+    point(1, half-0.12, 0, ASPHALT, 1);
+    point(2, half, 0, RIDGE, 0.54);
+    point(3, half+width*0.4, crest, RIDGE, 1);
+    point(4, half+width, 0, RIDGE, 0.82);
+  };
   while (behind < length && quads < MAX_QUADS) {
     const a = route[seg]!;
     const b = route[(seg + 1) % route.length]!;
@@ -74,16 +88,13 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
     if (len > 1e-6 && from > 0) {
       const dx = (b.x - a.x) / len;
       const dz = (b.z - a.z) / len;
-      const step = Math.min(from, PIECE, length - behind);
+      const step = Math.min(from % PIECE || PIECE, from, length - behind);
       // Run on a little past each corner, so the turns have no notches.
       const t1 = from + (from === len || behind === 0 ? half * 0.6 : 0);
       const t0 = from - step - (from - step <= 1e-6 ? half * 0.6 : 0);
-      const i = quads * 4;
-      for (const [k, t, side] of [[0, t0, -1], [1, t0, 1], [2, t1, -1], [3, t1, 1]] as const) {
-        pos.setXYZ(i + k, a.x + dx * t - dz * half * side, 0.021, a.z + dz * t + dx * half * side);
-        const c = shade(behind + (k < 2 ? step : 0));
-        col.setXYZ(i + k, c.r, c.g, c.b);
-      }
+      const i = quads * 10;
+      row(i, a.x+dx*t0, a.z+dz*t0, dx, dz, behind+step);
+      row(i+5, a.x+dx*t1, a.z+dz*t1, dx, dz, behind);
       quads++;
       behind += step;
       from -= step;
@@ -97,18 +108,23 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
   }
   pos.needsUpdate = true;
   col.needsUpdate = true;
-  geometry.setDrawRange(0, quads * 6);
+  geometry.setDrawRange(0, quads * 24);
 }
 
 function makeTrailGeometry(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 12), 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 12), 3).setUsage(THREE.DynamicDrawUsage));
-  const normal = new Float32Array(MAX_QUADS * 12);
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 30), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 40), 4).setUsage(THREE.DynamicDrawUsage));
+  const normal = new Float32Array(MAX_QUADS * 30);
   for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
   g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
   const index: number[] = [];
-  for (let q = 0; q < MAX_QUADS; q++) index.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4 + 2, q * 4 + 1, q * 4 + 3);
+  for (let q = 0; q < MAX_QUADS; q++) {
+    for (let k = 0; k < 4; k++) {
+      const i = q * 10 + k;
+      index.push(i, i+1, i+5, i+5, i+1, i+6);
+    }
+  }
   g.setIndex(index);
   g.setDrawRange(0, 0);
   return g;
@@ -148,6 +164,7 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
   const brake = useRef<THREE.MeshStandardMaterial>(null);
   const pose = useRef<Pose>({ x: 0, y: 0, z: 0, yaw: 0 });
   const trail = useMemo(makeTrailGeometry, []);
+  const lastTrail = useRef<PlowTrack>({ odo: -1 });
   const spray = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const position = new Float32Array(SPRAY * 3);
@@ -166,6 +183,7 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
     const ok = !!plow && plow.buffer.sample(performance.now() - INTERP_DELAY_MS, pose.current);
     root.current.visible = ok;
     if (!plow || !ok) {
+      lastTrail.current.odo = -1;
       trail.setDrawRange(0, 0);
       return;
     }
@@ -175,7 +193,13 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
     const now = performance.now() / 1000;
     if (beacon.current) beacon.current.emissiveIntensity = (now * 1.6 + index * 0.37) % 1 < 0.5 ? 3.2 : 0.15;
     if (brake.current) brake.current.emissiveIntensity = plow.mode === CarMode.Driving ? 0.2 : 2.5;
-    writeTrail(trail, info, info.starts[index]!, plow);
+    const last = lastTrail.current;
+    if (last.odo !== plow.odo || last.dryUntil !== plow.dryUntil || last.coveredUntil !== plow.coveredUntil) {
+      writeTrail(trail, info, info.starts[index]!, plow);
+      last.odo = plow.odo;
+      last.dryUntil = plow.dryUntil;
+      last.coveredUntil = plow.coveredUntil;
+    }
 
     // Snow off the kerb end of the blade: thrown ahead and to the right, then it falls.
     const dt = Math.min(delta, 0.05);
@@ -228,7 +252,7 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
   return (
     <>
       <mesh geometry={trail} frustumCulled={false} receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.95} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+        <meshStandardMaterial vertexColors transparent roughness={0.95} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
       </mesh>
       <group ref={root} visible={false}>
         <Truck beacon={beacon} brake={brake} />

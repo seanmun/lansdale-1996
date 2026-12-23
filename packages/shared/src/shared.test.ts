@@ -4,7 +4,7 @@ import {
   CarMode,
   PLOW,
   ageTrack, trailBands, roadSnowDepth, canPackAt,
-  isPlowed,
+  isPlowed, clearSight,
   createVehicle,
   stepVehicle,
   toCarLocal,
@@ -635,4 +635,14 @@ it("mirrors the throwing arm without changing speed or direction", () => {
   expect(left.origin.x).toBe(-right.origin.x);
   expect(left.velocity).toEqual(right.velocity);
   expect(parseThrow({ yaw: 0, pitch: 0.2, left: "false" })).toBeNull();
+});
+
+it("thin fences and parked cars break pursuit sight at the target's height", () => {
+  const box = {id:"cover", x:0.17, z:0, hx:0.04, hz:1, y:0.75, hy:0.75};
+  for (const cover of [{...box, kind:"fence" as const}, {...box, kind:"prop" as const, variant:"parked-car-n"}]) {
+    const street = {...world, boxes:[cover]};
+    expect(clearSight(street,-4,0,4,0)).toBe(false);
+    expect(clearSight(street,-4,0,4,0,2)).toBe(true);
+    expect(clearSight(street,-4,0,4,4)).toBe(true);
+  }
 });

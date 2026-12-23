@@ -73,14 +73,14 @@ export class VRGuide {
         try { localStorage.setItem(key,"done"); } catch {}
       }
     }
-    const {pig, nearSled} = useHud.getState();
-    this.panel.visible = this.active || this.reading || !!pig || nearSled;
+    const {pig, nearSled, nearDoor} = useHud.getState();
+    this.panel.visible = !game.self?.caughtUntil && (this.active || this.reading || !!pig || nearSled || nearDoor);
     if (!this.panel.visible) return;
     const index = steps.findIndex((_,i) => !this.done.has(i));
-    const id = this.reading ? "wrist" : nearSled ? "sled" : pig || String(index);
+    const id = this.reading ? "wrist" : nearDoor ? "door" : nearSled ? "sled" : pig || String(index);
     if (id !== this.previous) {
       this.previous = id;
-      this.paint(index, nearSled ? ["Y   Ride sled", "Look downhill toward the pool lot."] : pig ? pigHints[pig] : undefined);
+      this.paint(index, nearDoor ? ["Y   Knock", "Give them a moment to answer."] : nearSled ? ["Y   Ride sled", "Look downhill toward the pool lot."] : pig ? pigHints[pig] : undefined);
     }
     this.panel.quaternion.copy(orientation);
     if (this.reading) {
@@ -110,7 +110,7 @@ export class VRGuide {
       controls.forEach((line,i) => ctx.fillText(line,512,135+i*65,955));
     } else {
       const [title, hint] = pig ?? steps[index]!;
-      ctx.fillText(useHud.getState().nearSled ? "POOL HILL" : pig ? "POOL PIG     ·     Y   Grab / let go" : "VR TRAINING   ·   " + (index+1) + " / 6      X  Skip step",512,188);
+      ctx.fillText(useHud.getState().nearDoor ? "FRONT PORCH" : useHud.getState().nearSled ? "POOL HILL" : pig ? "POOL PIG     ·     Y   Grab / let go" : "VR TRAINING   ·   " + (index+1) + " / 6      X  Skip step",512,188);
       ctx.fillStyle = "white";
       ctx.font = "bold 54px sans-serif";
       ctx.fillText(title!,512,261);

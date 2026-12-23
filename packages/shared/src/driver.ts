@@ -46,17 +46,19 @@ export function doorOf(v: { x: number; z: number; yaw: number }, halfWidth: numb
   return { x: v.x - Math.cos(v.yaw) * out, z: v.z + Math.sin(v.yaw) * out };
 }
 
-/** Whether nothing as tall as a house stands between two points. Fences, cars and bushes can be seen over. */
-export function clearSight(world: WorldManifest, ax: number, az: number, bx: number, bz: number): boolean {
-  const dist = Math.hypot(bx - ax, bz - az);
-  const steps = Math.ceil(dist / 0.7);
-  for (let i = 1; i < steps; i++) {
-    const x = ax + ((bx - ax) * i) / steps;
-    const z = az + ((bz - az) * i) / steps;
-    for (const b of boxesAt(world, x, z)) {
-      if (b.kind !== "house" && b.kind !== "building") continue;
-      if (b.y + b.hy < 2.2) continue;
-      if (Math.abs(x - b.x) < b.hx && Math.abs(z - b.z) < b.hz) return false;
+/** Test the sight segment against nearby solids, including fences thinner than a step. */
+export function clearSight(world: WorldManifest, ax: number, az: number, bx: number, bz: number, eye = 1.3): boolean {
+  const dx = bx - ax, dz = bz - az;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 2));
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps;
+    for (const b of boxesAt(world, ax + dx*t, az + dz*t)) {
+      if (b.kind !== "house" && b.kind !== "building" && b.kind !== "fence" && !b.variant?.startsWith("parked-")) continue;
+      if (b.y + b.hy < eye || b.y - b.hy > eye) continue;
+      // Separating axes of a segment and an axis-aligned rectangle.
+      const x = ax + dx/2 - b.x, z = az + dz/2 - b.z;
+      if (Math.abs(x) > b.hx + Math.abs(dx)/2 || Math.abs(z) > b.hz + Math.abs(dz)/2) continue;
+      if (Math.abs(x*dz - z*dx) <= b.hx*Math.abs(dz) + b.hz*Math.abs(dx)) return false;
     }
   }
   return true;

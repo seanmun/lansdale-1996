@@ -7,7 +7,7 @@ import { Group, Mesh, Quaternion, Vector3, type WebGLRenderer } from "three";
 import { SnowState, SNOW, DT } from "@lansdale/shared";
 import { useHud } from "../game/store";
 import type { Game } from "../game/Game";
-import { release, snap, ThrowStroke } from "../game/vr";
+import { catchFlight, release, snap, ThrowStroke } from "../game/vr";
 
 export function VRButton({ gl }: { gl: WebGLRenderer }) {
   const [status, set] = useState("hidden");
@@ -88,7 +88,7 @@ export function VRRig({ game }: { game: Game }) {
   const meter = useRef<Group>(null!);
   const fill = useRef<Mesh>(null!);
   const [state] = useState(() => ({
-    caught: false, blinkTime: 1, reduce: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    caught: false, catchYaw: 0, respawnFade: 0, blinkTime: 1, reduce: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     grab: false, pigTrigger: false,
     snow: SnowState.None as number, packTime: 0, lastHit: 0, lastThrow: 0,
     palm: new Vector3(),
@@ -112,6 +112,8 @@ export function VRRig({ game }: { game: Game }) {
       camera.near = 0.1;
       camera.updateProjectionMatrix();
       state.calibrated = state.turn = state.throwing = false;
+      state.caught = false;
+      state.respawnFade = 0;
       state.grab = state.pigTrigger = false;
       state.stroke.clear();
       game.vrAim = undefined;
@@ -241,17 +243,23 @@ export function VRRig({ game }: { game: Game }) {
       pulse(leftPad, 0.94, 190);
       pulse(rightPad, 0.94, 190);
       state.blinkTime = 0;
+      state.catchYaw = input.yaw;
     }
+    if (!caught && state.caught && !state.reduce) state.respawnFade = 1;
     state.caught = caught;
     state.blinkTime += dt;
-    // One soft eyelid dip. Never move the player's head or obscure tracking.
-    blink.current.visible = !!pose && !state.reduce && state.blinkTime < 0.48;
+    const remaining = ((game.self?.caughtUntil ?? 0) - game.serverTick(performance.now())) * DT;
+    const flight = catchFlight(remaining, !caught || state.reduce);
+    const dip = !state.reduce && state.blinkTime < 0.48 ? 0.64 * Math.sin(Math.PI * state.blinkTime / 0.48) ** 2 : 0;
+    const opacity = Math.max(dip, flight.fade, state.respawnFade);
+    state.respawnFade = Math.max(0, state.respawnFade - dt / 0.65);
+    blink.current.visible = !!pose && opacity > 0;
     if (pose && blink.current.visible) {
       blink.current.position.copy(pose.transform.position);
       blink.current.quaternion.copy(pose.transform.orientation);
       blink.current.translateZ(-0.15);
       const mat = blink.current.material;
-      if (!Array.isArray(mat)) mat.opacity = 0.64 * Math.sin(Math.PI * state.blinkTime / 0.48) ** 2;
+      if (!Array.isArray(mat)) mat.opacity = opacity;
     }
     state.lastHit = hit;
     state.lastThrow = thrown;
@@ -278,6 +286,10 @@ export function VRRig({ game }: { game: Game }) {
         left.current, moving, jump, !!shot, skip);
     }
     root.position.copy(state.origin).applyQuaternion(root.quaternion).negate().add(game.selfPos);
+    root.position.y += flight.lift;
+    root.position.x += Math.sin(state.catchYaw) * flight.back;
+    root.position.z += Math.cos(state.catchYaw) * flight.back;
+    if (caught) left.current.visible = right.current.visible = meter.current.visible = false;
     ball.current.visible = hand.visible && (holding || game.self?.snow === SnowState.Collecting);
     ball.current.scale.setScalar(holding ? 1 : 0.22 + 0.78 * Math.min(1, state.packTime / (SNOW.collectTicks * DT)));
     if (peek && pose) {

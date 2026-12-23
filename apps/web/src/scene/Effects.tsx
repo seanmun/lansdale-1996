@@ -1,3 +1,4 @@
+import { daylight } from "./Sky";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -233,12 +234,13 @@ export function NearFlakes() {
   useFrame(({ camera }, dt) => {
     const pos = points.geometry.getAttribute("position") as THREE.BufferAttribute;
     const a = pos.array as Float32Array;
+    points.geometry.setDrawRange(0, Math.round(NEAR_FLAKES * daylight.weather.flakes));
     const half = NEAR_AREA / 2;
     const base = camera.position.y - NEAR_HEIGHT / 2;
     for (let i = 0; i < NEAR_FLAKES; i++) {
       const o = i * 3;
       a[o + 1]! -= (0.9 + (i % 5) * 0.18) * dt;
-      a[o]! += (0.35 + Math.sin(a[o + 1]! * 1.3 + i) * 0.25) * dt;
+      a[o]! += (daylight.weather.wind * 0.7 + Math.sin(a[o + 1]! * 1.3 + i) * 0.25) * dt;
       if (a[o + 1]! < base) a[o + 1]! += NEAR_HEIGHT;
       else if (a[o + 1]! > base + NEAR_HEIGHT) a[o + 1]! -= NEAR_HEIGHT;
       const dx = a[o]! - camera.position.x;
@@ -278,11 +280,12 @@ export function Snowfall() {
   useFrame(({ camera }, dt) => {
     const pos = points.geometry.getAttribute("position") as THREE.BufferAttribute;
     const a = pos.array as Float32Array;
+    points.geometry.setDrawRange(0, Math.round(FLAKES * daylight.weather.flakes));
     const half = AREA / 2;
     for (let i = 0; i < FLAKES; i++) {
       const o = i * 3;
       a[o + 1]! -= (1.6 + (i % 7) * 0.22) * dt;
-      a[o]! += 0.5 * dt;
+      a[o]! += daylight.weather.wind * dt;
       if (a[o + 1]! < 0) a[o + 1]! += HEIGHT;
       // Keep the volume centered on the camera by wrapping flakes that drift out of it.
       const dx = a[o]! - camera.matrixWorld.elements[12]!;

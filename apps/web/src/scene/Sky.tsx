@@ -1,3 +1,4 @@
+import { weatherAt } from "../game/weather";
 import { light, viewDistance } from "./renderQuality";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -9,6 +10,7 @@ import { bedtimeProgress, easternMinutes, currentSkyDate, sunVector } from "../g
 export const daylight = {
   /** 0 in daylight, 1 when it is dark enough for the street lamps. */
   night: 0,
+  weather: weatherAt(0,0),
   minutes: 0,
   bedtime: 0,
   tvNight: false,
@@ -68,6 +70,9 @@ export function DayNight({ game }: { game: Game }) {
     sun.current.target.position.set(p.x, 0, p.z);
     sun.current.target.updateMatrixWorld();
     sun.current.position.set(p.x + offset.x, offset.y, p.z + offset.z);
+    daylight.weather = weatherAt(game.serverTick(performance.now()), daylight.minutes);
+    fog.near = 22 - 17 * daylight.weather.haze;
+    fog.far = viewDistance + (35 - viewDistance) * daylight.weather.haze;
     if (clock.elapsedTime < nextUpdate.current) return;
     nextUpdate.current = clock.elapsedTime + 2; // the sun moves slowly
 

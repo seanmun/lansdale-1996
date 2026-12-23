@@ -1,4 +1,4 @@
-import { SNOW, type ThrowMessage } from "@lansdale/shared";
+import { DRIVER, DT, SNOW, type ThrowMessage } from "@lansdale/shared";
 
 export function snap(axis: number, latched: boolean) {
   if (Math.abs(axis) < 0.35) return { turn: 0, latched: false };
@@ -60,4 +60,12 @@ export class ThrowStroke {
     for (const stroke of this.strokes) if (!best || stroke.score > best.score) best = stroke;
     return best?.velocity ?? { x: 0, y: 0, z: 0 };
   }
+}
+
+// Move the XR origin only. The headset always controls the view direction.
+export function catchFlight(remaining: number, reduced: boolean) {
+  if (reduced || !Number.isFinite(remaining)) return { lift: 0, back: 0, fade: 0 };
+  const t = Math.max(0, Math.min(1, (DRIVER.caughtTicks * DT - remaining - 0.5) / 13));
+  const ease = t * t * (3 - 2 * t);
+  return { lift: 5 * ease, back: 2 * ease, fade: Math.max(0, Math.min(1, (0.85 - remaining) / 0.55)) };
 }

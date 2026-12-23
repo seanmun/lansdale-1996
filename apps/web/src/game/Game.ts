@@ -186,6 +186,7 @@ export class Game {
   aiming = false;
   /** How far the throw is wound up while aiming, 0 to 1; and when the wind-up began. */
   throwPower = 0;
+  readonly doors = new Map<string, {x:number; y:number; z:number; yaw:number; knock:()=>void; hit:()=>void}>();
   vrAim?: Required<ThrowMessage>;
   private aimSince = 0;
   /** When each player last started a throw, for the arm animation (performance.now ms). */
@@ -262,7 +263,7 @@ export class Game {
     });
 
     this.input.onLockChange = (locked) => useHud.getState().set({ pointerLocked: locked });
-    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hockey: false, carrying: false, hiding: "", nearSpot: "", caughtSeconds: 0, chasedBy: "", pig: "" });
+    useHud.getState().set({ roomCode: room.roomId, status: "connected", toast: "", showHelp: false, roster: [], fightPhase: FightPhase.Idle, fightSeconds: 0, fightTeams: false, teamScores: [0, 0], hunt: false, hockey: false, carrying: false, hiding: "", nearSpot: "", nearDoor: false, caughtSeconds: 0, chasedBy: "", pig: "" });
     setHuntNight(false);
   }
 
@@ -396,7 +397,7 @@ export class Game {
       while (this.acc >= DT) {
         this.acc -= DT;
         const axes = input.axes();
-        const moving = !this.sledding && (axes.mx !== 0 || axes.mz !== 0);
+        const moving = !p.frozen && !this.sledding && (axes.mx !== 0 || axes.mz !== 0);
         const squaringUp = input.aiming && (self.snow === SnowState.Holding || this.carrying);
         let { mx, mz } = axes;
         if (this.sledding) { mx = mz = 0; this.facing = -Math.PI / 2; }
@@ -442,8 +443,23 @@ export class Game {
     const holdingPig = this.pig.holders.includes(this.selfId);
     const pig = !this.world.pig || hiding ? "" : holdingPig ? (this.pig.mode === PigMode.Held ? "carry" : "wait") : pigInReach(this.pig, p.state.x, p.state.y, p.state.z) && this.pig.holders.length < PIG.hands ? "near" : "";
     if (hud.pig !== pig) hud.set({ pig });
-    if (input.consume("hide") || (input.consume("jump") && hiding) || (pigAction === "grab" && (pig || nearSled))) {
-      if (this.connected && (hiding || near || pig || nearSled)) this.room.send(Msg.Use);
+    let door;
+    let closest = 2.1;
+    if (!pig && !nearSled && !hiding && !near && !self.caughtUntil && !self.jailed) {
+      for (const entry of this.doors.values()) {
+        const dx = p.state.x-entry.x, dz = p.state.z-entry.z;
+        const distance = dx*dx + dz*dz;
+        if (distance < closest*closest && Math.abs(p.state.y-entry.y)<0.85 &&
+            dx*Math.sin(entry.yaw)+dz*Math.cos(entry.yaw)>-0.1) {
+          door = entry;
+          closest = Math.sqrt(distance);
+        }
+      }
+    }
+    if (hud.nearDoor !== !!door) hud.set({nearDoor:!!door});
+    if (input.consume("hide") || (input.consume("jump") && hiding) || (pigAction === "grab" && (pig || nearSled || door))) {
+      if (door) door.knock();
+      else if (this.connected && (hiding || near || pig || nearSled)) this.room.send(Msg.Use);
     }
 
     if (input.consume("help")) hud.set({ showHelp: !hud.showHelp });
@@ -699,6 +715,7 @@ export class Game {
           `Rider chasing ${this.nameOf(n.target)}! Hit him to help!`);
       } else this.toast(mine ? `${who} is coming after you. Run!` : `${who} is after ${this.nameOf(n.target)}!`);
       sfx.honk(mine ? 0 : 25);
+      if (mine) sfx.callOut(n.driver % 2 ? "Hey! Get back here!" : "I saw that! Stop right there!", 3);
     } else if (n.kind === "caught") {
       this.toast(mine ? `${who} tackled you!` : `${who} tackled ${this.nameOf(n.target)}.`);
       if (mine) sfx.impact(0);
@@ -778,6 +795,7 @@ export class Game {
       this.jacketHits.set(ev.target,{time:performance.now(),back});
     }
     sfx.impact(d,ev.kind === "player" ? face ? "face" : "coat" : ev.kind === "car" ? "metal" : "snow");
+    if (ev.kind === "object" && d < 48) this.doors.get(ev.target)?.hit();
     if (ev.kind === "car") sfx.honk(d);
     if (ev.kind === "player") {
       this.hitAt.set(ev.target, performance.now());

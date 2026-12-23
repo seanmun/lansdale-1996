@@ -100,13 +100,13 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
   useFrame(({ gl }, dt) => {
     const now = performance.now();
     const s = state.current;
-    if (entry.self && root.current) root.current.visible = !gl.xr.isPresenting;
     const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
     const spot = view?.hide ? hideSpots(game.world)[view.hide - 1]?.kind : undefined;
     if (stick.current) stick.current.visible = hockeyOn(game.huntState);
     // Tackled by a driver: face down in the snow until he lets them up.
     const tackled = (view?.caughtUntil ?? 0) > 0;
     down.current += ((tackled ? 1 : 0) - down.current) * Math.min(1, dt * (tackled ? 14 : 5));
+    if (entry.self && root.current) root.current.visible = !gl.xr.isPresenting || (tackled && down.current > 0.9);
     s.down = down.current;
     const duck = (s.duck ?? 0) + ((view?.ducking ? 1 : 0)-(s.duck ?? 0))*Math.min(1,dt*18);
     s.duck = duck < 0.01 ? 0 : duck;

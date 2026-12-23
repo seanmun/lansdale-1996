@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import type { Rect } from "@lansdale/shared";
+import { TICK_RATE, type Rect } from "@lansdale/shared";
 import { hash, noise, smooth } from "./snowNoise";
 
 const LENGTH = 32;
 
 // One shared tile for the neighbourhood. Sample along the street in world metres
 // so the tracks meet exactly where the renderer splits it into sections.
-export function roadMaterial() {
+export function roadMaterial(stormTick: () => number) {
   const width = 256, height = 1024;
   const paint = new Uint8Array(width * height * 4);
   const gloss = new Uint8Array(paint.length);
@@ -47,7 +47,26 @@ export function roadMaterial() {
     texture.anisotropy = 4;
     texture.needsUpdate = true;
   }
-  return new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1 });
+  const material = new THREE.MeshStandardMaterial({ map, roughnessMap, roughness: 1 });
+  // Fade old tire grooves and ice under fresh powder using the shared game clock.
+  material.onBeforeCompile = shader => {
+    shader.uniforms.freshSnow = {
+      get value() {
+        const tick = stormTick();
+        return Number.isFinite(tick) ? smooth(tick / (120 * TICK_RATE)) : 0;
+      },
+    };
+    shader.fragmentShader = "uniform float freshSnow;\n" + shader.fragmentShader
+      .replace("#include <map_fragment>", `
+        #include <map_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.79,0.85,0.92), freshSnow * 0.85);
+      `)
+      .replace("#include <roughnessmap_fragment>", `
+        #include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.97, freshSnow);
+      `);
+  };
+  return material;
 }
 
 export interface StreetPiece {

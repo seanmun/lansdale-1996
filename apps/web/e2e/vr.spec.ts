@@ -36,12 +36,22 @@ test.beforeEach(async ({page}) => {
       position:{x,y,z}, orientation:{x:0,y:0,z:0,w:1},
       matrix:[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1],
     });
+    const eye = (x:number) => {
+      const pose = transform(x,1.6,0);
+      const pitch = Number(Reflect.get(window,"headPitch") ?? 0);
+      pose.orientation.x = Math.sin(pitch/2);
+      pose.orientation.w = Math.cos(pitch/2);
+      pose.matrix[5] = pose.matrix[10] = Math.cos(pitch);
+      pose.matrix[6] = Math.sin(pitch);
+      pose.matrix[9] = -Math.sin(pitch);
+      return pose;
+    };
     const frame = {
       session,
       getViewerPose: () => ({
-        transform:transform(0,1.6,0),
+        transform:eye(0),
         views:[-1,1].map(i => ({
-          i, transform:transform(i*0.032,1.6,0),
+          i, transform:eye(i*0.032),
           projectionMatrix:[1,0,0,0, 0,1,0,0, 0,0,-1.001,-1, 0,0,-0.07,0],
         })),
       }),
@@ -170,4 +180,25 @@ test("VR enters, packs, releases a ball and exits", async ({page}) => {
   expect(await page.evaluate("window.__lansdale.input.axes().jump")).toBe(false);
   expect(await page.evaluate("window.__lansdale.input.axes().mz")).toBe(0);
 
+});
+
+test("VR player can look down during the catch and return to first person", async ({page}) => {
+  await page.goto("/?solo&quality=light&at=17.3,27.8&time=13:00");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.getByRole("button",{name:"Enter VR"}).click();
+  await page.waitForFunction("window.guide.labels.has('Look around')");
+  await page.evaluate(`{
+    const g=window.__lansdale, sim=g.room.sim;
+    const p=sim.players.get("solo");
+    p.caughtUntil=sim.tick+170;
+    window.headPitch=-1.22;
+  }`);
+  await page.waitForFunction("window.pulses.includes(0.94)");
+  await page.waitForTimeout(1100);
+  await page.screenshot({path:"test-results/flight.png"});
+  await page.waitForFunction("!window.__lansdale.self.caughtUntil",null,{timeout:20000});
+  await page.evaluate("window.headPitch=0");
+  await page.waitForTimeout(900);
+  expect(await page.evaluate("window.pulses.filter(v=>v===0.94).length")).toBe(2);
+  await page.evaluate("window.session.end()");
 });

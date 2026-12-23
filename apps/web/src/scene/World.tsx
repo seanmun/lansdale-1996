@@ -1,5 +1,5 @@
 import { ParishSign } from "./ParishSign";
-import { stStans } from "@lansdale/world";
+import { HOME_OF, stStans } from "@lansdale/world";
 import { ChimneySmoke } from "./ChimneySmoke";
 import { Homeowner, type Reaction, type Entry } from "./Homeowner";
 import { sfx } from "../game/audio";
@@ -2178,6 +2178,9 @@ interface Materials {
 /** How long after a hit a window breaking is still news: older ones were broken before this section was drawn. */
 const FRESH_TICKS = 45;
 
+// Family homes stay quiet until their own parents have models.
+const familyAddresses = new Set(Object.values(HOME_OF).map(h => h.address));
+
 function Section({ data, materials, lights, game }: { data: SectionData; materials: Materials; lights: LightMaterials; game: Game }) {
   const built = useMemo(() => buildSection(data), [data]);
   const holes = useRef<THREE.Mesh>(null);
@@ -2188,9 +2191,58 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   const responses = useRef(new Map<string, Reaction & { pane: number; light?: THREE.Mesh }>());
   const [residents, setResidents] = useState<Reaction[]>([]);
   const rooms = useRef<THREE.Group>(null);
+  const familyHomes = useMemo(() => new Set([...data.boxes, ...data.decor]
+    .filter(b => b.address && familyAddresses.has(b.address)).map(b => b.id)), [data]);
+  const gailHome = useMemo(() => [...data.boxes, ...data.decor].find(b =>
+    b.address === HOME_OF.sean!.address && built.entries.has(b.id))?.id, [data, built]);
+  const pending = useRef(new Map<string, "knock" | "hit">());
+  useEffect(() => {
+    for (const [home, door] of built.entries) {
+      if (familyHomes.has(home) && home !== gailHome) continue;
+      game.doors.set(home, {...door,
+        knock: () => pending.current.set(home, "knock"),
+        hit: () => { if (home !== gailHome) pending.current.set(home, "hit"); },
+      });
+    }
+    return () => { for (const home of built.entries.keys()) game.doors.delete(home); };
+  }, [game, built, familyHomes, gailHome]);
+  const porchLamp = useRef<THREE.Mesh>(null);
+  const nextDoorCheck = useRef(0);
   useFrame(({clock}) => {
     const time = clock.elapsedTime;
     let changed = false;
+    if (porchLamp.current && time >= nextDoorCheck.current) {
+      nextDoorCheck.current = time + 0.2;
+      const lamp = porchLamp.current;
+      lamp.visible = false;
+      const p = game.selfPos;
+      if (daylight.night > 0.5 && distanceTo(data,p.x,p.z) < 18) {
+        let best = 25;
+        for (const door of built.entries.values()) {
+          const d = (door.x-p.x)**2 + (door.z-p.z)**2;
+          if (d >= best) continue;
+          best = d;
+          lamp.visible = true;
+          lamp.position.set(door.x,door.y+2.24,door.z);
+        }
+      }
+    }
+    for (const [home, action] of pending.current) {
+      const previous = responses.current.get(home);
+      const hit = action === "hit";
+      if (previous && time-previous.start < 9 && (!hit || !previous.greeting)) continue;
+      if (hit && !porchChance(daylight.minutes)) continue;
+      if (!hit) sfx.knock();
+      previous?.light?.removeFromParent();
+      const late = daylight.minutes >= 1260 || daylight.minutes < 480;
+      const greeting = home === gailHome
+        ? (late ? "Time to come inside and warm up!" : "Make sure you have your gloves on!")
+        : late ? "It's late! You kids should be home!" : "Snow day! Have fun out there!";
+      responses.current.set(home, {home, parent:home === gailHome ? "gail" : undefined, door:built.entries.get(home), pane:-1, level:1,
+        greeting:hit ? undefined : greeting, delay:hit ? 0.45 : late ? 2.4 : 1.1, start:time});
+      changed = true;
+    }
+    pending.current.clear();
     for (const [id, response] of responses.current) {
       const age = time - response.start;
       if (age >= 12 || (!response.door && broken.current.has(response.pane))) {
@@ -2229,14 +2281,14 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
     // A resident switches on a nearby room after hearing the glass break.
     // Use the same facade and house ID so the response never crosses a party wall.
     for (const [hit, hitTick] of fresh) {
-      if (!hit.home || !rooms.current) continue;
+      if (!hit.home || familyHomes.has(hit.home) || !rooms.current) continue;
       const existing = responses.current.get(hit.home);
       const previous = strikes.current.get(hit.home);
       if (previous?.tick === hitTick) continue;
       const level = previous && time-previous.time<90 ? Math.min(3,previous.level+1) : 1;
       strikes.current.set(hit.home,{tick:hitTick,time,level});
       // Keep the same actor on the porch if another pane breaks mid-warning.
-      if (existing?.door && time >= existing.start+existing.delay && time < existing.start+existing.delay+4.8) {
+      if (existing?.door && !existing.greeting && time < existing.start+existing.delay+4.8) {
         existing.level = level;
         if (next.has(existing.pane)) {
           existing.light?.removeFromParent();
@@ -2309,6 +2361,10 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   );
   return (
     <group>
+      {built.entries.size > 0 && <mesh ref={porchLamp} visible={false}>
+        <sphereGeometry args={[0.085,8,6]}/>
+        <meshBasicMaterial color="#ffe098" toneMapped={false}/>
+      </mesh>}
       {built.streets && <mesh geometry={built.streets} material={materials.streets} receiveShadow />}
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
       {built.brick && <mesh geometry={built.brick} material={materials.brick} castShadow receiveShadow />}
@@ -2379,7 +2435,7 @@ export function World({ game }: { game: Game }) {
           `);
       };
       return {
-        streets: roadMaterial(),
+        streets: roadMaterial(() => game.world.plowRoute?.length ? game.serverTick(performance.now()) : 0),
         flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
         brick: wallMaterial(true, seeded("brick")),
         siding: wallMaterial(false, seeded("siding")),
@@ -2391,7 +2447,7 @@ export function World({ game }: { game: Game }) {
         text: new THREE.MeshBasicMaterial({ map: atlas, transparent: true, alphaTest: 0.35 }),
       };
     },
-    [],
+    [game],
   );
   const lights = useMemo(() => lightMaterials(), []);
   useEffect(() => () => lights.dispose(), [lights]);

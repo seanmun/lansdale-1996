@@ -157,7 +157,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
   const face = useMemo(() => enhanced || (prototype && !meshy) ? faceController() : null, [enhanced, prototype, meshy]);
   const gltf = useModel(variant !== "default" ? seanModels[variant] : url ?? characterUrl(character, updated));
   const shared = useModel(ANIMATIONS_URL);
-  const lisaWalk = character === "lisa" || adult?.rig === "lisa";
+  const lisaWalk = character === "lisa" || character === "gail" || adult?.rig === "lisa";
   const clips = useMemo(() => buildClips(shared.animations, hipsHeight(shared.scene), gltf.scene, lisaWalk), [shared, gltf, lisaWalk]);
 
   const { scene, mixer, actions, ball, scale, motion } = useMemo(() => {
@@ -230,7 +230,7 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
       if (actions.run) actions.run.timeScale = 1.12;
     }
     // Match the portrait height after the shared clips reposition the hips.
-    const fitScale = meshy ? 0.89 : 1;
+    const fitScale = meshy && character !== "gail" ? 0.89 : 1;
     // Measure the new crown after resizing the head, preserving the foot plane.
     if (adult) scene.updateMatrixWorld(true);
     const fittedHeight = adult ? new THREE.Box3().setFromObject(scene,true).getSize(new THREE.Vector3()).y : height;

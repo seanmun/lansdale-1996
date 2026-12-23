@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { SNOW } from "@lansdale/shared";
-import { release, snap, ThrowStroke } from "./vr";
+import { catchFlight, release, snap, ThrowStroke } from "./vr";
 
 const forward = { x: 0, y: 0, z: -1 };
 
@@ -54,4 +54,11 @@ it("rejects the backswing and expires old motion for a steady charged shot", () 
   for (let i=0;i<20;i++) v = stroke.sample({x:0,y:0,z:0}, forward, 0.01);
   expect(release(v, forward, 0, 1).power).toBe(1);
   expect(release(v, forward, 0, 1).pitch).toBeCloseTo(0.21);
+});
+
+it("rises gently after impact and fades before the respawn", () => {
+  expect(catchFlight(15, false).lift).toBe(0);
+  expect(catchFlight(8, false).lift).toBeCloseTo(2.5);
+  expect(catchFlight(0.2, false)).toEqual({lift:5, back:2, fade:1});
+  expect(catchFlight(0.2, true)).toEqual({lift:0, back:0, fade:0});
 });

@@ -1,7 +1,7 @@
 import { sfx } from "../game/audio";
 import { Suspense, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { Anim, DRIVER, DriverMode, INTERP_DELAY_MS, SnowState, driverOut, trafficPlan } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
@@ -55,7 +55,8 @@ function DriverBody({ game, index, rider }: { rider?: AdultLook; game: Game; ind
     const flat = d.mode === DriverMode.Tackling || d.mode === DriverMode.Down;
     state.current.anim = d.mode === DriverMode.Scolding || d.mode === DriverMode.Down || floored ? Anim.Idle : Anim.Run;
     // The dive: he goes over forwards, fast, and gets up slower.
-    lean.current += ((flat ? 1 : floored ? -1 : 0) - lean.current) * Math.min(1, dt * (flat || floored ? 14 : 5));
+    const targetLean = flat ? 1 : floored ? -1 : 0;
+    lean.current = THREE.MathUtils.damp(lean.current, targetLean, flat || floored ? 12 : 5, dt);
     scold.current = d.mode === DriverMode.Scolding ? scold.current + dt : 0;
     const beat = scold.current - 0.55;
     state.current.kick = beat > 0 && beat < 1.4 ? Math.sin(beat * Math.PI / 0.7) ** 4 : 0;

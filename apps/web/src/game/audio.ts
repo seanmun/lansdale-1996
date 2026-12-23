@@ -189,7 +189,10 @@ class Sfx {
     for (let i = 0; i < 3; i++) this.burst("bandpass", 2600, 0.07, 0.18, i * 0.22);
   }
 
-  /** A window going: a sharp crack, then the pieces ringing as they land. */
+  knock(): void {
+    for (const delay of [0, 0.14, 0.34]) this.burst("bandpass", 370, 0.075, 0.42, delay);
+  }
+
   door(distance: number, closing: boolean): void {
     const gain = this.gainFor(distance, 0.35);
     this.burst("bandpass", 1700, 0.055, gain * 0.5);

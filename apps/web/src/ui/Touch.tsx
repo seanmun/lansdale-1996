@@ -91,6 +91,7 @@ export function TouchControls({ game }: { game: Game }) {
   const onSnow = useHud((s) => s.onSnow);
   const hiding = useHud((s) => s.hiding);
   const nearSled = useHud(s => s.nearSled);
+  const nearDoor = useHud(s => s.nearDoor);
   const nearSpot = useHud((s) => s.nearSpot);
   const seeking = useHud((s) => s.hunt && s.fightPhase === FightPhase.Playing && s.roster.find((p) => p.self)?.team === s.seekers);
   const holding = snow === SnowState.Holding;
@@ -105,6 +106,7 @@ export function TouchControls({ game }: { game: Game }) {
           <HoldButton game={game} action="hide" label={pig === "near" ? "Grab pig" : "Let go"} className="hide ready" />
         ) : null}
         {nearSled && <HoldButton game={game} action="hide" label="Sled" className="hide ready" />}
+        {nearDoor && <HoldButton game={game} action="hide" label="Knock" className="hide ready" />}
         {(hiding || (nearSpot && !pig)) && <HoldButton game={game} action="hide" label={hiding ? "Get out" : seeking ? "Search" : nearSpot === "tree" || nearSpot === "pine" ? "Climb" : "Hide"} className="hide ready" />}
         <HoldButton game={game} action="lookBack" label="Look back" className="back" />
         <HoldButton game={game} action="jump" label="Jump" className="jump" />

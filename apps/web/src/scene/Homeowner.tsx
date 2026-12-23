@@ -1,3 +1,4 @@
+import { CharacterModel } from "./CharacterModel";
 import { Suspense, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Anim, SnowState } from "@lansdale/shared";
@@ -22,6 +23,8 @@ profile.closePath();
 export type Entry = { x: number; y: number; z: number; yaw: number };
 export type Reaction = {
   home: string;
+  parent?: "gail";
+  greeting?: string;
   level: number;
   delay: number;
   start: number;
@@ -59,8 +62,8 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
     if (phase.current !== cue) {
       phase.current = cue;
       if (stage === 2 && distance < 23) {
-        const message = reaction.level === 1 ? "Hey! Watch the windows!"
-          : reaction.level === 2 ? "Again? Knock it off!" : "That's enough! Go home!";
+        const message = reaction.greeting ?? (reaction.level === 1 ? "Hey! Watch the windows!"
+          : reaction.level === 2 ? "Again? Knock it off!" : "That's enough! Go home!");
         game.toast(message);
         sfx.callOut(message, distance);
       } else if (stage !== 2) sfx.door(distance, stage === 3);
@@ -69,11 +72,11 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
     hinge.current.rotation.y = -opening * 1.48;
     const step = MathUtils.smoothstep(age,0.5,1.6) * (1 - MathUtils.smoothstep(age,5.2,6.3));
     actor.current.visible = step > 0;
-    actor.current.position.z = -0.3 + step * 1.32;
+    actor.current.position.z = -0.3 + step * (reaction.greeting ? 0.56 : 1.32);
     const look = Math.atan2(dx,dz) - door.yaw - Math.PI;
     actor.current.rotation.y = Math.PI + MathUtils.clamp(Math.atan2(Math.sin(look),Math.cos(look)), -1, 1) * step
       + Math.PI * MathUtils.smoothstep(age,4.8,5.25);
-    actor.current.rotation.x = age > 1.6 && age < 4.8 ? -0.09 * Math.sin((age-1.6)*3)**2 : 0;
+    actor.current.rotation.x = !reaction.greeting && age > 1.6 && age < 4.8 ? -0.09 * Math.sin((age-1.6)*3)**2 : 0;
     state.current.anim = step > 0 && step < 1 ? Anim.Walk : Anim.Idle;
   });
 
@@ -104,7 +107,9 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
       </group>
       <group ref={actor} visible={false}>
         <Suspense fallback={null}>
-          <Adult id={reaction.home} state={state} />
+          {reaction.parent === "gail"
+            ? <CharacterModel character="gail" url="/models/gail-meshy.glb" height={1.65} faded={false} state={state} />
+            : <Adult id={reaction.home} state={state} />}
         </Suspense>
       </group>
     </group>}

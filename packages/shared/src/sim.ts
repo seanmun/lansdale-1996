@@ -23,7 +23,7 @@ import {
   stepFlyingPig,
   type Pig,
   type PigNews,
-  DT,
+  DT, TICK_RATE,
   FIGHT,
   FightPhase,
   HOCKEY,
@@ -1018,7 +1018,7 @@ export class GameSim {
         if ((this.tick + i) % DRIVER.sightEvery === 0) {
           const spot = target.hide ? hideSpots(this.world)[target.hide - 1]!.kind : undefined;
           // Up a bare tree they can be seen; in anything else they cannot.
-          if ((spot === undefined || spot === "tree") && clearSight(this.world, d.state.x, d.state.z, t.x, t.z)) {
+          if ((spot === undefined || spot === "tree") && clearSight(this.world, d.state.x, d.state.z, t.x, t.z, t.y + (target.ducking ? 0.85 : 1.3))) {
             d.seenTick = this.tick;
             d.seenX = t.x;
             d.seenZ = t.z;
@@ -1031,7 +1031,8 @@ export class GameSim {
           continue;
         }
         const gap = Math.hypot(t.x - d.state.x, t.z - d.state.z);
-        if (!target.hide && gap < DRIVER.tackleRange && Math.abs(t.y - d.state.y) < DRIVER.reachUp) {
+        if (!target.hide && gap < DRIVER.tackleRange && Math.abs(t.y - d.state.y) < DRIVER.reachUp &&
+            clearSight(this.world, d.state.x, d.state.z, t.x, t.z, t.y + 0.5)) {
           // Close enough: he throws himself at where they are.
           d.mode = DriverMode.Tackling;
           d.diveUntil = this.tick + DRIVER.tackleTicks;
@@ -1039,7 +1040,10 @@ export class GameSim {
           continue;
         }
         const speed = this.vehicles[i-1]?.kind === "snowmobile" ? DRIVER.riderSpeed : DRIVER.speed;
-        runToward(d, d.seenX, d.seenZ, speed, this.world);
+        // Sprinters gain early, then tire. Other drivers keep a steady pace.
+        const elapsed = this.tick - (d.until - DRIVER.chaseTicks);
+        const pace = speed === DRIVER.riderSpeed || i % 2 === 0 ? 1 : elapsed < 3*TICK_RATE ? 1.035 : 0.92;
+        runToward(d, d.seenX, d.seenZ, speed * pace, this.world);
       } else if (d.mode === DriverMode.Tackling) {
         if (!target || target.caughtUntil) {
           this.goBack(d);
@@ -1047,7 +1051,8 @@ export class GameSim {
         }
         dive(d, this.world);
         const t = target.state;
-        if (!target.hide && Math.hypot(t.x - d.state.x, t.z - d.state.z) < DRIVER.reach && Math.abs(t.y - d.state.y) < DRIVER.reachUp) this.grab(i, d, target);
+        if (!target.hide && Math.hypot(t.x - d.state.x, t.z - d.state.z) < DRIVER.reach && Math.abs(t.y - d.state.y) < DRIVER.reachUp &&
+            clearSight(this.world, d.state.x, d.state.z, t.x, t.z, t.y + 0.5)) this.grab(i, d, target);
         else if (this.tick >= d.diveUntil) {
           d.mode = DriverMode.Down;
           d.diveUntil = this.tick + DRIVER.downTicks;

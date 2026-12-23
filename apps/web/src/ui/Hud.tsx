@@ -146,6 +146,7 @@ function HockeyPrompt({ game }: { game: Game }) {
 
 function Prompt({ game }: { game: Game }) {
   const hockey = useHud((s) => s.hockey && (s.fightPhase === FightPhase.Countdown || s.fightPhase === FightPhase.Playing));
+  const door = useHud(s => s.nearDoor);
   const hide = useHud((s) => s.nearSled || s.hiding !== "" || (s.nearSpot !== "" && s.snow === SnowState.None));
   const jailed = useHud((s) => s.roster.find((p) => p.self)?.jailed);
   const caught = useHud((s) => s.caughtSeconds);
@@ -158,6 +159,7 @@ function Prompt({ game }: { game: Game }) {
   if (jailed) return <>You&rsquo;re in jail. If a teammate gets into the yard and touches you, everyone gets out.</>;
   if (hockey) return <HockeyPrompt game={game} />;
   if (pig) return <PigPrompt game={game} />;
+  if (door) return <><HideKey game={game} /> Knock on door</>;
   if (hide) return <HidePrompt game={game} />;
   // How to pack and throw is only worth saying until they have done it.
   return knowsSnow ? null : <SnowPrompt game={game} />;
