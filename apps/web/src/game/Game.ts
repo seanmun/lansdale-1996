@@ -428,7 +428,7 @@ export class Game {
     p.renderPosition(this.acc / DT, this.selfPos);
 
     const hud = useHud.getState();
-    const onSnow = p.state.grounded && canPackAt(this.world, this.plows, p.state.x, p.state.z, p.state.y);
+    const onSnow = p.state.grounded && canPackAt(this.world, this.plows, p.state.x, p.state.z, p.state.y, this.serverTick(performance.now()));
     if (hud.onSnow !== onSnow || hud.snow !== self.snow) hud.set({ onSnow, snow: self.snow });
 
     const spots = hideSpots(this.world);

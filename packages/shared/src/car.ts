@@ -1,7 +1,7 @@
 import { pileHeight } from "./pileSurface";
 import { TICK_RATE, CAR, CarMode, PLAYER, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
-import { boxesAt } from "./spatial";
-import { isOnSnow, isOnStreet, type WorldBox, type WorldManifest } from "./world";
+import { groundAt, boxesAt } from "./spatial";
+import { inRect, isOnSnow, isOnStreet, type WorldBox, type WorldManifest } from "./world";
 
 export interface PlowTrack {
   odo: number;
@@ -200,11 +200,21 @@ const isSnowy = (b: WorldBox) =>
 /** How far from the side of a heap you can be and still scoop snow off it. */
 const HEAP_REACH = 0.6;
 
+export function settledSnow(tick:number) {
+  return Math.min(1,Math.max(0,tick/(300*TICK_RATE)));
+}
+
+export function snowyWalk(world:WorldManifest,x:number,z:number,tick:number) {
+  return settledSnow(tick)>=0.6 && !isOnStreet(world,x,z) &&
+    groundAt(world,x,z).some(r=>inRect(r,x,z) && (("frontWalk" in r && r.frontWalk) ||
+      ("color" in r && r.color==="#a8afb5") || world.sidewalks.includes(r)));
+}
+
 /**
  * Snow that can be packed by someone whose feet are at height `y`: deep snow anywhere, the thin layer on a
  * street no plow has cleared, the top of anything snow has piled up on, or a heap within arm's reach.
  */
-export function canPackAt(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number, y = 0): boolean {
+export function canPackAt(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number, y = 0, tick = 0): boolean {
   const near = boxesAt(world, x, z);
   for (const b of near) {
     if (!isHeap(b) || y < b.y - b.hy - 0.3) continue;
@@ -217,7 +227,7 @@ export function canPackAt(world: WorldManifest, plows: readonly PlowTrack[], x: 
     // Up on something: it is the snow on that which counts, not the ground below.
     return near.some((b) => isSnowy(b) && Math.abs(b.y + b.hy - y) < 0.06 && Math.abs(x - b.x) < b.hx + PLAYER.radius && Math.abs(z - b.z) < b.hz + PLAYER.radius);
   }
-  return isOnSnow(world, x, z) || (isOnStreet(world, x, z) && !isPlowed(world, plows, x, z));
+  return isOnSnow(world, x, z) || snowyWalk(world,x,z,tick) || (isOnStreet(world, x, z) && !isPlowed(world, plows, x, z));
 }
 
 /** One vehicle among the traffic: its state, its size and the loop it drives. Earlier entries have right of way. */

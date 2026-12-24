@@ -1,3 +1,4 @@
+import { snowHit } from "./SnowResponse";
 import { daylight } from "./Sky";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -60,6 +61,7 @@ export function Bursts({ game }: { game: Game }) {
 
   useFrame((_, dt) => {
     for (const ev of game.takeImpacts()) {
+      snowHit(game,ev);
       for (let n = 0; n < PER_BURST; n++) {
         const p = parts[cursor.current]!;
         cursor.current = (cursor.current + 1) % MAX_PARTICLES;

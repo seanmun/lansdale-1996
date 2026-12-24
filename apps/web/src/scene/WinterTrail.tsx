@@ -4,13 +4,13 @@ import { sfx } from "../game/audio";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Anim, CHARACTER_SIZE, PLAYER, isOnSnow, isOnStreet, isPlowed } from "@lansdale/shared";
+import { Anim, CHARACTER_SIZE, PLAYER, isOnSnow, isOnStreet, snowyWalk, isPlowed } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { RosterEntry } from "../game/store";
 import type { AvatarState } from "./Avatar";
 import { printSurface } from "./Snow";
 
-const COUNT = 36;
+import { bladePass } from "./RunnerTracks";
 const UP = new THREE.Vector3(0, 1, 0);
 
 function texture(boot: boolean) {
@@ -49,13 +49,13 @@ function texture(boot: boolean) {
   return new THREE.CanvasTexture(canvas);
 }
 
-function trail() {
+function trail(count:number) {
   const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const positions = new THREE.BufferAttribute(new Float32Array(COUNT * 12), 3);
-  const colors = new THREE.BufferAttribute(new Float32Array(COUNT * 16), 4);
+  const positions = new THREE.BufferAttribute(new Float32Array(count * 12), 3);
+  const colors = new THREE.BufferAttribute(new Float32Array(count * 16), 4);
   const uv = [],
     indices = [];
-  for (let i = 0; i < COUNT; i++) {
+  for (let i = 0; i < count; i++) {
     uv.push(...g.attributes.uv!.array);
     for (const k of g.index!.array) indices.push(k + i * 4);
   }
@@ -69,7 +69,8 @@ function trail() {
     g,
     positions,
     colors,
-    born: new Float32Array(COUNT).fill(-100),
+    born: new Float32Array(count).fill(-1000),
+    weatherAge: 0, nextFade: 0,
     next: 0,
     last: new THREE.Vector3(),
     stride: 0,
@@ -96,7 +97,8 @@ export function WinterTrail({
   state: RefObject<AvatarState>;
 }) {
   const puff = useRef<THREE.Sprite>(null!);
-  const t = useMemo(trail, []);
+  const count=entry.self ? 2100 : 384;
+  const t=useMemo(()=>trail(count),[count]);
   const maps = useMemo(() => ({ boot: texture(true), breath: texture(false) }), []);
   useEffect(
     () => () => {
@@ -107,7 +109,8 @@ export function WinterTrail({
     },
     [maps, t],
   );
-  useFrame(({ clock, gl, camera }) => {
+  useFrame(({ clock, gl, camera },dt) => {
+    t.weatherAge += dt*(0.38+daylight.weather.flakes*1.25);
     const actor = root.current,
       now = clock.elapsedTime;
     const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
@@ -123,7 +126,7 @@ export function WinterTrail({
     const anim = state.current.anim;
     const running = anim === Anim.Run;
     const dist = p.distanceTo(t.last);
-    const walking = active && (running || anim === Anim.Walk) && dist < 2;
+    const walking = active && !(entry.self && game.sledding) && (running || anim === Anim.Walk) && dist < 2;
     if (!walking) t.nextSound = 0;
     t.stride = walking ? t.stride + dist : 0;
     const step = running ? 0.88 : 0.62;
@@ -134,9 +137,10 @@ export function WinterTrail({
       const x = p.x + (t.last.x - p.x) * fraction + Math.cos(yaw) * side,
         z = p.z + (t.last.z - p.z) * fraction - Math.sin(yaw) * side;
       const street = isOnStreet(game.world, x, z);
-      if (street || isOnSnow(game.world, x, z)) {
+      const walk=!street && snowyWalk(game.world,x,z,game.serverTick(performance.now()));
+      if (walk || street || isOnSnow(game.world, x, z)) {
         t.normal.copy(UP);
-        const y = street ? 0.018 : printSurface(game.world, x, z, t.normal);
+        const y = walk ? 0.047 : street ? 0.018 : printSurface(game.world, x, z, t.normal);
         if (y >= 0 && Math.abs(y - p.y) < 0.34 && (!street || !isPlowed(game.world, game.plows, x, z))) {
           // The game moves much faster than a natural walking pace.
           // Keep the prints dense without playing eight crunch sounds a second.
@@ -144,14 +148,16 @@ export function WinterTrail({
             sfx.footstep(running);
             t.nextSound = now + (running ? 0.27 : 0.4);
           }
-          const index = t.next++ % COUNT;
-          t.born[index] = now;
+          const index = t.next++ % count;
+          t.born[index] = t.weatherAge;
+          t.colors.needsUpdate=true;
           t.rotation.setFromUnitVectors(UP, t.normal);
           for (let k = 0; k < 4; k++) {
             const v = t.vertex.fromBufferAttribute(t.g.attributes.position!, k);
             v.x *= 0.21;
             v.z *= 0.305;
             v.applyAxisAngle(UP, yaw - side * 0.8).applyQuaternion(t.rotation);
+            t.colors.setXYZW(index*4+k,1,1,1,0.46);
             t.positions.setXYZ(index * 4 + k, x + v.x, y + v.y + 0.009, z + v.z);
           }
           t.positions.needsUpdate = true;
@@ -159,11 +165,18 @@ export function WinterTrail({
       }
     }
     t.last.copy(p);
-    for (let i = 0; i < COUNT; i++) {
-      const alpha = 0.46 * Math.max(0, 1 - (now - t.born[i]!) / 6);
-      for (let k = 0; k < 4; k++) t.colors.setXYZW(i * 4 + k, 1, 1, 1, alpha);
+    if (now>=t.nextFade) {
+      t.nextFade=now+0.24;
+      const swept=bladePass(game);
+      for (let i = 0; i < Math.min(count,t.next); i++) {
+        if (t.born[i]! < 0) continue;
+        if (t.positions.getY(4*i)<0.04 && swept(t.positions.getX(4*i),t.positions.getZ(4*i))) t.born[i]=-1000;
+        const alpha = 0.46 * Math.max(0, 1 - (t.weatherAge - t.born[i]!) / 180);
+        if (!alpha) t.born[i]=-1000;
+        for (let k = 0; k < 4; k++) t.colors.setXYZW(i * 4 + k, 1, 1, 1, alpha);
+      }
+      t.colors.needsUpdate = true;
     }
-    t.colors.needsUpdate = true;
     const mist = puff.current;
     const headset = entry.self && gl.xr.isPresenting;
     const exertion = running || (entry.self && !!useHud.getState().chasedBy);

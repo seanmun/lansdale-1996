@@ -1,3 +1,4 @@
+import { sfx } from "../game/audio";
 import { useFrame } from "@react-three/fiber";
 import { Anim, SnowState, TICK_RATE, snowballAt } from "@lansdale/shared";
 import { Suspense, useRef, useState } from "react";
@@ -47,10 +48,12 @@ function Shoveler({ game, home }: { game: Game; home: Neighbor }) {
     const delta = (watching ? m.look : home.yaw) - m.yaw;
     m.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1-Math.exp(-6*dt));
     actor.current.rotation.y = m.yaw;
+    const previous=m.phase;
     if (watching) m.phase = 0;
     else m.phase = (m.phase + dt/home.period) % 1;
 
     const t = m.phase;
+    if(previous<0.34 && t>=0.34) sfx.stroll(home.x-game.selfPos.x,home.z-game.selfPos.z,game.input.yaw);
     const ease = (a: number, b: number) => MathUtils.smoothstep(t,a,b);
     const shovel = ease(0,0.22) - ease(0.37,0.54);
     const fling = ease(0.37,0.54) - ease(0.57,0.81);

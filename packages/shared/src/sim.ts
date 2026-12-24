@@ -1,3 +1,4 @@
+import { boxesAt } from "./spatial";
 import {
   Anim,
   CAR,
@@ -273,7 +274,7 @@ export class GameSim {
     if (p.snow !== SnowState.None) return "already holding or packing a snowball";
     if (this.tick < p.dazedUntil) return "still shaking off that hit";
     if (!p.state.grounded) return "must be standing on the ground";
-    if (!canPackAt(this.world, this.plows, p.state.x, p.state.z, p.state.y)) return "no snow here";
+    if (!canPackAt(this.world, this.plows, p.state.x, p.state.z, p.state.y, this.tick)) return "no snow here";
     p.snow = SnowState.Collecting;
     p.collectEndTick = this.tick + SNOW.collectTicks;
     p.collectX = p.state.x;
@@ -827,7 +828,14 @@ export class GameSim {
           const braced = this.vehicles[index-1]?.kind === "snowmobile" && driver?.target === sb.owner;
           if (driver && !braced) this.pelt(driver, sb.owner);
         }
-        if (hit.kind === "object" && this.walls.has(hit.target)) this.recordWallHit(hit.x, hit.y, hit.z);
+        if (hit.kind === "object") {
+          if (this.walls.has(hit.target)) this.recordWallHit(hit.x, hit.y, hit.z);
+          const tree = boxesAt(this.world,hit.x,hit.z).find(b=>b.id===hit.target && b.kind==="tree" && b.variant!=="bare");
+          if (tree) for (const [i,d] of this.drivers.entries()) {
+            if (d.mode!==DriverMode.Chasing || this.vehicles[i-1]?.kind==="snowmobile" && d.target===sb.owner) continue;
+            if (Math.hypot(d.state.x-tree.x,d.state.z-tree.z)<1.55) this.pelt(d,sb.owner);
+          }
+        }
         const score = hit.kind === "player" ? this.scoreHit(sb.owner, hit.target) : undefined;
         this.events.push({
           eventId: this.nextEventId++,

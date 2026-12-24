@@ -124,6 +124,20 @@ export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: Tra
     }
 
     for (const box of boxesAt(world, p.x, p.z)) {
+      if (box.variant?.startsWith("porch-")) {
+        const side=box.variant.slice(-1);
+        const ns=side==="n" || side==="s";
+        const out=(ns?p.z-box.z:p.x-box.x)*(side==="n" || side==="w"?-1:1);
+        const u=ns?p.x-box.x:p.z-box.z;
+        const sam=box.id==="b0418-porch" || box.id==="b0419-porch";
+        const lip=sam?Math.max(4.61,5.52-0.43*Math.abs(p.z-50)):box.y+box.hy+2.46;
+        if(Math.abs(out-(ns?box.hz:box.hx)-0.38)<0.16+r && Math.abs(u)<(ns?box.hx:box.hz)+r &&
+          p.y>=lip-0.46-r && p.y<=lip+0.2+r)
+          return {kind:"object",target:box.id,x:p.x,y:p.y,z:p.z};
+      }
+      if(box.kind==="tree" && box.variant!=="bare" && p.y>box.y && p.y<box.y+box.hy &&
+        Math.hypot(p.x-box.x,p.z-box.z)<1.15)
+        return {kind:"object",target:box.id,x:p.x,y:p.y,z:p.z};
       if (box.variant === "snowpile") {
         const top = pileHeight(box, p.x, p.z);
         if (top > 0 && p.y <= top + r) return { kind: "object", target: box.id, x: p.x, y: p.y, z: p.z };

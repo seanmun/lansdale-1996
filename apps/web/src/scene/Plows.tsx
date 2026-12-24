@@ -69,8 +69,8 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
   const row = (i: number, x: number, z: number, dx: number, dz: number, d: number) => {
     const clear = 1 - refill(d, dry, length);
     const lump = noise(x / 2, z / 2);
-    const width = 0.28 + 0.34 * lump;
-    const crest = (0.06 + 0.13 * lump + 0.07 * noise(x, z)) * clear;
+    const width = 0.32 + 0.48 * lump;
+    const crest = (0.08 + 0.21 * lump + 0.07 * noise(x, z)) * clear;
     const point = (k: number, across: number, height: number, c: THREE.Color, light: number) => {
       pos.setXYZ(i+k, x-dz*across, 0.021+height, z+dx*across);
       col.setXYZW(i+k, c.r*light, c.g*light, c.b*light, clear);

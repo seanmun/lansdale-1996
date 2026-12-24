@@ -1,3 +1,4 @@
+import { leaveTrack } from "./RunnerTracks";
 import { playSchedule } from "../game/visitors";
 import { stStans } from "@lansdale/world";
 import { useFrame } from "@react-three/fiber";
@@ -24,6 +25,7 @@ export function Sled({game}: {game: Game}) {
     if (busy !== active) setActive(busy);
     sled.visible = Math.hypot(game.selfPos.x-x, game.selfPos.z-hill.z) < 60;
     if (!sled.visible) return;
+    if (game.sledding) leaveTrack(game,"player-sled",x,hill.z,slope);
     sled.position.set(x, pileHeight(slope,x,hill.z), hill.z);
     sled.rotation.z = Math.atan2(pileHeight(slope,x+0.4,hill.z)-pileHeight(slope,x-0.4,hill.z),0.8);
   });
@@ -53,6 +55,7 @@ function HillKid({game,mound=false}: {game: Game; mound?: boolean}) {
     const x = start+(end-start)*u;
     const z = mound ? stStans.mound.z+2 : hill.z-0.57;
     const ground = pileHeight(slope,x,z);
+    if (riding) leaveTrack(game,slope.id,x,z,slope);
     const walking = progress>0 && progress<1;
     state.current.anim = walking ? Anim.Walk : Anim.Idle;
     state.current.sledding = riding;

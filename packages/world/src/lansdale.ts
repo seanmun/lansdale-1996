@@ -1,3 +1,4 @@
+import { backyards } from "./backyards";
 import { frontWalks } from "./frontWalks";
 import { fourthWalk } from "./fourthWinter";
 import { campus } from "./stStans";
@@ -196,4 +197,10 @@ const dressed: WorldManifest = { ...hidden, boxes: [...hidden.boxes, ...lawnFigu
 
 /** And everyone starts outside their own house. */
 const occupied = { ...dressed, homes: homes(dressed) };
-export const lansdale: WorldManifest = { ...occupied, paved: [...(occupied.paved ?? []), ...frontWalks(occupied)], boxes: [...occupied.boxes, ...parkedCars(occupied)] };
+const parked: WorldManifest = { ...occupied, paved: [...(occupied.paved ?? []), ...frontWalks(occupied)], boxes: [...occupied.boxes, ...parkedCars(occupied)] };
+
+export const lansdale: WorldManifest = {
+  ...parked,
+  boxes:[...parked.boxes.map((b,i)=>b.kind==="fence" && !b.variant && i%4!==0?{...b,variant:"chainlink"}:b),
+    ...backyards(parked,hunt.yard)]
+};

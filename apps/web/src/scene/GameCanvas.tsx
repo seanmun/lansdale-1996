@@ -1,3 +1,5 @@
+import { SnowResponse } from "./SnowResponse";
+import { RunnerTracks } from "./RunnerTracks";
 import { Powder } from "./Powder";
 import { Visitors } from "./Visitors";
 import { VRButton, VRRig } from "./VR";
@@ -194,6 +196,8 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Shards game={game} />
       <AimArc game={game} />
       <Snowfall />
+      <SnowResponse game={game} />
+      <RunnerTracks game={game} />
       <Powder game={game} />
       {look !== "plain" && <NearFlakes />}
       {look !== "plain" && <Look level={look} />}

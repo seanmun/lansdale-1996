@@ -1,3 +1,4 @@
+import { leaveTrack } from "./RunnerTracks";
 import { truckBody } from "./vehicleBody";
 import { useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -147,6 +148,7 @@ function Vehicle({ game, index, kind }: { game: Game; index: number; kind: Vehic
     if (!v || !ok) return;
     root.current.position.set(pose.current.x, 0, pose.current.z);
     root.current.rotation.y = pose.current.yaw;
+    if (kind==="snowmobile") leaveTrack(game,"mobile-"+index,pose.current.x,pose.current.z);
     if (brake.current) brake.current.emissiveIntensity = v.mode === CarMode.Driving ? 0.2 : 2.5;
   });
 
