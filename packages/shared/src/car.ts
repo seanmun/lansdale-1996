@@ -1,3 +1,4 @@
+import { fairviewField } from "./sled";
 import { pileHeight } from "./pileSurface";
 import { TICK_RATE, CAR, CarMode, PLAYER, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
 import { groundAt, boxesAt } from "./spatial";
@@ -193,7 +194,7 @@ function laneCover(world: WorldManifest, plows: readonly PlowTrack[], x: number,
 }
 
 /** A heap of plowed or shovelled snow: enough of it to pack from while standing next to it. */
-const isHeap = (b: WorldBox) => b.variant === "snowpile" || b.id.startsWith("snow-");
+const isHeap = (b: WorldBox) => b.id!==fairviewField.id && (b.variant === "snowpile" || b.id.startsWith("snow-"));
 /** Things with snow lying on top of them: a heap, a banked-up yard, a shed roof, a bush. */
 const isSnowy = (b: WorldBox) =>
   isHeap(b) || b.variant === "yard" || (b.variant?.startsWith("shed") ?? false) || b.variant === "bush" || b.variant === "bigbush" || b.variant === "hidebush";
@@ -217,6 +218,12 @@ export function snowyWalk(world:WorldManifest,x:number,z:number,tick:number) {
 export function canPackAt(world: WorldManifest, plows: readonly PlowTrack[], x: number, z: number, y = 0, tick = 0): boolean {
   const near = boxesAt(world, x, z);
   for (const b of near) {
+    // The block footprint also contains cleared paths. Only its surface is packable.
+    if (b.id===fairviewField.id) {
+      const height=pileHeight(b,x,z);
+      if(height>0 && Math.abs(y-height)<0.06) return true;
+      continue;
+    }
     if (!isHeap(b) || y < b.y - b.hy - 0.3) continue;
     if (b.variant === "snowpile" && y > 0 && Math.abs(y - pileHeight(b, x, z)) < 0.06) return true;
     if (y > b.y + b.hy) continue;

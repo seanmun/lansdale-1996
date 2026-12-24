@@ -1,7 +1,8 @@
+import { runnerSurface } from "./Snow";
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { INTERP_DELAY_MS, PLOW, pileHeight, type WorldBox } from "@lansdale/shared";
+import { INTERP_DELAY_MS, PLOW, type WorldBox } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import { daylight } from "./Sky";
 
@@ -39,7 +40,7 @@ export function leaveTrack(game:Game, id:string, x:number,z:number, slope?:World
       const side=k%2===0?-width:width;
       const f=(i+(k<2?0:1))/steps;
       const px=prev.x+dx*f+side*dz/distance, pz=prev.z+dz*f-side*dx/distance;
-      position!.setXYZ(start*4+k,px,slope?pileHeight(slope,px,pz)+0.024:0.017,pz);
+      position!.setXYZ(start*4+k,px,slope?runnerSurface(game.world,slope,px,pz)+0.016:0.017,pz);
       uv!.setXY(start*4+k,(slope?0:0.5)+(k%2)*0.496,k<2?0:1);
     }
   }

@@ -103,3 +103,23 @@ test("a noon window hit brings the resident onto the porch", async ({page}) => {
   await page.screenshot({path:"test-results/returned.png"});
   expect(await page.pageErrors()).toEqual([]);
 });
+
+test("the field opposite 27 Fairview rises above the sidewalk",async({page})=>{
+  await page.setViewportSize({width:1200,height:750});
+  await page.goto("/?solo&at=53,63&time=13:30");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.evaluate("Object.assign(window.__lansdale.input,{yaw:1.52,pitch:-0.12,distance:3})");
+  await page.waitForTimeout(2000);
+  await page.screenshot({path:"test-results/fairview-field.png"});
+  await page.goto("/?solo&at=32,104&time=13:30");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.evaluate("Object.assign(window.__lansdale.input,{yaw:-Math.PI/2,pitch:-0.95,distance:63})");
+  await page.waitForTimeout(1800);
+  await page.screenshot({path:"test-results/fairview-overview.png"});
+  await page.goto("/?solo&at=0,68&time=13:30");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.evaluate("Object.assign(window.__lansdale.input,{yaw:-1.85,pitch:-0.12,distance:4})");
+  await page.waitForTimeout(1800);
+  await page.screenshot({path:"test-results/fifth-grade.png"});
+  expect(await page.pageErrors()).toEqual([]);
+});

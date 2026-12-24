@@ -186,7 +186,7 @@ export class Game {
   aiming = false;
   /** How far the throw is wound up while aiming, 0 to 1; and when the wind-up began. */
   throwPower = 0;
-  readonly doors = new Map<string, {x:number; y:number; z:number; yaw:number; knock:()=>void; hit:()=>void}>();
+  readonly doors = new Map<string, {x:number; y:number; z:number; yaw:number; knock:()=>void; hit:(event:ImpactEvent)=>void}>();
   vrAim?: Required<ThrowMessage>;
   private aimSince = 0;
   /** When each player last started a throw, for the arm animation (performance.now ms). */
@@ -356,10 +356,10 @@ export class Game {
     return out;
   }
 
-  toast(text: string): void {
+  toast(text: string, duration = 2600): void {
     useHud.getState().set({ toast: text });
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => useHud.getState().set({ toast: "" }), 2600);
+    this.toastTimer = setTimeout(() => useHud.getState().set({ toast: "" }), duration);
   }
 
   /** Ask the room to start a snowball fight. The server decides. */
@@ -383,6 +383,7 @@ export class Game {
   }
 
   /** Advance the local simulation. Called once per rendered frame. */
+  get activeRun() { return this.room instanceof SoloRoom && this.sledding ? this.room.sledRun : undefined; }
   get sledding() { return this.room instanceof SoloRoom && this.room.sledTime !== null; }
 
   frame(dt: number, shot?: ThrowMessage, vrAiming?: boolean, pigAction?: "grab" | "heave"): void {
@@ -400,7 +401,7 @@ export class Game {
         const moving = !p.frozen && !this.sledding && (axes.mx !== 0 || axes.mz !== 0);
         const squaringUp = input.aiming && (self.snow === SnowState.Holding || this.carrying);
         let { mx, mz } = axes;
-        if (this.sledding) { mx = mz = 0; this.facing = -Math.PI / 2; }
+        if (this.sledding) { mx = mz = 0; const run=this.activeRun!; this.facing = Math.atan2(-run.dx,-run.dz); }
         else if (squaringUp) {
           // Aiming: face where the camera looks and sidestep around it.
           this.facing = input.yaw;
@@ -795,7 +796,7 @@ export class Game {
       this.jacketHits.set(ev.target,{time:performance.now(),back});
     }
     sfx.impact(d,ev.kind === "player" ? face ? "face" : "coat" : ev.kind === "car" ? "metal" : "snow");
-    if (ev.kind === "object" && d < 48) this.doors.get(ev.target)?.hit();
+    if (ev.kind === "object" && d < 48) this.doors.get(ev.target)?.hit(ev);
     if (ev.kind === "car") sfx.honk(d);
     if (ev.kind === "player") {
       this.hitAt.set(ev.target, performance.now());

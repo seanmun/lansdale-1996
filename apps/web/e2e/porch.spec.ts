@@ -37,9 +37,9 @@ test("family doors stay reserved while a neighbor answers a snowball", async ({p
   expect(await page.pageErrors()).toEqual([]);
 });
 
-test("Gail answers Sean and Patrick's door", async ({page}) => {
-  test.setTimeout(35000);
-  await page.goto("/?solo&at=58,57&time=13:30");
+for (const character of ["sean","patrick","sam"]) test("Gail answers the door for "+character, async ({page}) => {
+  test.setTimeout(60000);
+  await page.goto("/?solo&at=58,57&time=13:30&character="+character);
   await page.waitForFunction("window.__lansdale?.modelReady && window.__lansdale.doors.has('b0272')");
   await page.evaluate(`{
     const g=window.__lansdale, sim=g.room.sim, door=g.doors.get('b0272');
@@ -52,7 +52,10 @@ test("Gail answers Sean and Patrick's door", async ({page}) => {
   const model=page.waitForResponse(r=>r.url().endsWith("/models/gail-meshy.glb"));
   await page.keyboard.press("q");
   expect((await model).ok()).toBe(true);
-  await expect(page.getByText("Make sure you have your gloves on!")).toBeVisible();
-  await page.screenshot({path:"test-results/gail.png"});
+  if(character==="sam"){
+    await expect(page.getByText("You: Can Sean and Pat come out to play?")).toBeVisible();
+    await expect(page.getByText(/Good luck finding them!/)).toBeVisible();
+  }else await expect(page.getByText("Gail: Come on in for some hot cocoa!")).toBeVisible();
+  await page.screenshot({path:"test-results/gail-"+character+".png"});
   expect(await page.pageErrors()).toEqual([]);
 });

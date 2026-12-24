@@ -16,6 +16,7 @@ const MULTI = [new THREE.Color("#ff2a1c"), new THREE.Color("#1fd44f"), WHITE];
 const GAP = 0.3;
 
 export class Bulbs {
+  elevation=0;
   private positions: number[] = [];
   private colors: number[] = [];
   private count = 0;
@@ -23,7 +24,7 @@ export class Bulbs {
   dot(strand: Strand, x: number, y: number, z: number): void {
     const c = strand === "white" ? WHITE : MULTI[this.count % MULTI.length]!;
     this.count++;
-    this.positions.push(x, y, z);
+    this.positions.push(x, y+this.elevation, z);
     this.colors.push(c.r, c.g, c.b);
   }
 

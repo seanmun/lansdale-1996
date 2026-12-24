@@ -4,7 +4,7 @@ import { smooth, noise } from "./snowNoise";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import type { Rect, WorldManifest } from "@lansdale/shared";
+import { fairviewField, pileHeight, sledRuns, type WorldBox, type Rect, type WorldManifest } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 
 /**
@@ -57,6 +57,7 @@ interface Yard extends Rect {
 }
 
 interface Terrain {
+  field?: WorldBox;
   /** Roads, sidewalks and lots: bare ground. */
   cleared: RectGrid<Rect>;
   /** Porches and stairs: no snow on them, but the ground under them keeps its height. */
@@ -73,7 +74,8 @@ function terrainOf(world: WorldManifest): Terrain {
   for (const r of [...world.roads, ...world.sidewalks, ...(world.paved ?? [])]) t.cleared.add(r);
   for (const b of world.boxes) {
     const rect = { minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz };
-    if (b.variant === "yard") t.yards.add({ ...rect, top: b.y + b.hy });
+    if (b.id===fairviewField.id) t.field=b;
+    else if (b.variant === "yard" && !b.id.includes("-yard-")) t.yards.add({ ...rect, top: b.y + b.hy });
     else if (b.variant === "stair" || b.variant?.startsWith("porch-")) t.swept.add(rect);
   }
   cache.set(world, t);
@@ -104,7 +106,9 @@ interface Sample {
 function sample(t: Terrain, x: number, z: number, cell: number, out: Sample): void {
   const ground = signed(t.cleared.at(x, z), x, z);
   const edge = Math.min(ground, signed(t.swept.at(x, z), x, z));
-  let base = 0;
+  const field=t.field;
+  const onBlock=field && Math.abs(x-field.x)<=field.hx && Math.abs(z-field.z)<=field.hz;
+  let base=onBlock ? pileHeight(field,x,z) : 0;
   for (const yard of t.yards.at(x, z)) {
     const d = Math.hypot(Math.max(yard.minX - x, 0, x - yard.maxX), Math.max(yard.minZ - z, 0, z - yard.maxZ));
     if (d < YARD_SLOPE) base = Math.max(base, yard.top * (1 - d / YARD_SLOPE));
@@ -116,9 +120,29 @@ function sample(t: Terrain, x: number, z: number, cell: number, out: Sample): vo
   if (edge > 0) {
     const open = smooth(edge / 1.2);
     const drift = (noise(x / 6, z / 6) - 0.5) * 0.13 + (noise(x / 1.7 + 40, z / 1.7 + 40) - 0.5) * 0.05;
-    const heap = HEAP * Math.exp(-(((edge - HEAP_AT) / 0.45) ** 2));
+    // Uneven shovel throws leave a scalloped lip and pockets of deeper powder.
+    const load=onBlock ? noise(x*0.81,z*0.81)-0.5 : 0;
+    const heap = HEAP*(1+load*1.4)*Math.exp(-(((edge-HEAP_AT-load*0.42)/0.45)**2));
     y += heap + drift * open;
     lift = Math.max(0, Math.min(1, 0.5 + (drift * open) / 0.12 + heap / HEAP / 2 - (1 - smooth(edge / 0.5)) * 0.5));
+    if(onBlock){
+      const ripple=(noise(x*0.64+z*0.21,z*1.65)-0.5)*open;
+      y+=ripple*0.032;
+      lift+=ripple*0.23;
+      // Broad packed paths under the sleds. The two narrow runner marks
+      // are laid down separately on each ride and fade with the weather.
+      for(const run of sledRuns){
+        if(run.id!==field.id) continue;
+        const along=(x-run.x)*run.dx+(z-run.z)*run.dz;
+        const across=Math.abs((x-run.x)*run.dz-(z-run.z)*run.dx);
+        if(across>1.15 || along< -1.6 || along>run.length+0.6) continue;
+        const worn=(1-smooth((across-0.3)/0.85))*smooth((along+1.6)/1.2)
+          *smooth((run.length+0.6-along)/0.9)*smooth(edge/0.45);
+        y+=(base+0.065-y)*worn;
+        lift+=(0.14-lift)*worn;
+      }
+      lift=Math.min(1,Math.max(0,lift));
+    }
   }
   out.y = y;
   out.lift = lift;
@@ -285,7 +309,7 @@ export function makeSnowMaterial(): THREE.MeshStandardMaterial {
 const TILE = 48;
 
 // Sample the same triangle as the nearby snow mesh, including its slope.
-export function printSurface(world: WorldManifest, x: number, z: number, normal: THREE.Vector3) {
+export function printSurface(world: WorldManifest, x: number, z: number, normal?: THREE.Vector3) {
   const terrain = terrainOf(world);
   const s: Sample = {y:0,lift:0,bare:false};
   const cell = 0.5;
@@ -299,8 +323,12 @@ export function printSurface(world: WorldManifest, x: number, z: number, normal:
   const sx=(s.y-y)/dx;
   sample(terrain,a,b+dx,cell,s);
   const sz=(s.y-y)/dx;
-  normal.set(-sx,1,-sz).normalize();
+  normal?.set(-sx,1,-sz).normalize();
   return y+sx*(x-a)+sz*(z-b);
+}
+export function runnerSurface(world:WorldManifest,slope:WorldBox,x:number,z:number){
+  const floor=pileHeight(slope,x,z);
+  return slope.id===fairviewField.id ? Math.max(floor,printSurface(world,x,z)) : floor;
 }
 const FINE_RADIUS = 40;
 const FINE_KEEP = 56;

@@ -1,5 +1,5 @@
 import { updateEaves } from "./SnowResponse";
-import { settledSnow } from "@lansdale/shared";
+import { settledSnow, fairviewField } from "@lansdale/shared";
 import { makeWindowAtlas, windowGlass } from "./windowGlass";
 import { fourthStair, fourthWalk } from "@lansdale/world";
 import { ParishSign } from "./ParishSign";
@@ -96,6 +96,7 @@ interface Pane {
 
 /** Collects many small coloured shapes and merges them into one mesh's geometry. */
 class Mesher {
+  elevation=0;
   readonly flues: THREE.Vector3[] = [];
   readonly entries = new Map<string, Entry>();
   home?: string;
@@ -124,6 +125,7 @@ class Mesher {
   readonly panes: Pane[] = [];
 
   add(shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0): void {
+    y+=this.elevation;
     const g = shape.clone();
     if(shape===ICE_TIP || ((shape===DRIFT || shape===CRUST) && y>2.3 && color===SNOW_COLOR))
       g.userData.loose={x,y,z};
@@ -157,6 +159,7 @@ class Mesher {
   place(shape: THREE.BufferGeometry, color: string, matrix: THREE.Matrix4): void {
     const g = shape.clone();
     g.applyMatrix4(matrix);
+    if(this.elevation) g.translate(0,this.elevation,0);
     const c = colorOf(color);
     const n = g.attributes.position!.count;
     const data = new Float32Array(n * 3);
@@ -229,12 +232,14 @@ function makeGlyphAtlas(): THREE.CanvasTexture {
 
 /** Lettering as flat quads, all in one mesh per section. */
 class Lettering {
+  elevation=0;
   private positions: number[] = [];
   private uvs: number[] = [];
   private indices: number[] = [];
 
   /** Write `text` centred on a point, on a surface whose outward side is `face`. */
   write(text: string, x: number, y: number, z: number, height: number, face: Facing): void {
+    y+=this.elevation;
     // "Right" as seen by someone reading the surface from outside.
     const [rx, rz] = face === "s" ? [1, 0] : face === "n" ? [-1, 0] : face === "e" ? [0, -1] : [0, 1];
     const step = height * ADVANCE;
@@ -378,12 +383,13 @@ function backWall(solid: Mesher, glow: Mesher, box: WorldBox, front: Facing, hom
     const off = Math.min(1.5, each * 0.24);
     // Which side the door is on alternates down the row, as mirrored floor plans do.
     const door = (i % 2 ? 1 : -1) * off;
-    panel(solid, box, face, "#4a3a31", mid + door, 1.05, 1, 2.1);
-    solid.box("#a8a399", ...stoop(box, face, mid + door), face === "n" || face === "s" ? 1.4 : 0.7, 0.16, face === "n" || face === "s" ? 0.7 : 1.4);
+    const rearGrade=up && box.x>14 && box.x<29 && box.z>73 && box.z<116 ? fairviewField.hy*2 : 0;
+    panel(solid, box, face, "#4a3a31", mid + door, 1.05+rearGrade, 1, 2.1);
+    solid.box("#a8a399", ...stoop(box, face, mid + door,rearGrade), face === "n" || face === "s" ? 1.4 : 0.7, 0.16, face === "n" || face === "s" ? 0.7 : 1.4);
     const wide = Math.min(1.2, each * 0.3);
     if (up > 0) {
       // Basement window beside the door, then the kitchen and bedroom windows above.
-      sash(solid, lit(0.25), box, face, mid - door, 1.35, Math.min(0.9, wide), 0.6);
+      if (!rearGrade) sash(solid, lit(0.25), box, face, mid - door, 1.35, Math.min(0.9, wide), 0.6);
       for (const side of [-off, off]) sash(solid, lit(0.6), box, face, mid + side, up + 1.9, wide, 1.3);
     } else {
       sash(solid, lit(0.6), box, face, mid - door, 1.9, wide, 1.3);
@@ -394,9 +400,9 @@ function backWall(solid: Mesher, glow: Mesher, box: WorldBox, front: Facing, hom
 }
 
 /** Where the slab outside a back door goes: its centre, just clear of the wall. */
-function stoop(box: WorldBox, face: Facing, along: number): [number, number, number] {
+function stoop(box: WorldBox, face: Facing, along: number, grade=0): [number, number, number] {
   const [ox, oz] = OUT[face];
-  return oz !== 0 ? [box.x + along, 0.08, box.z + oz * (box.hz + 0.35)] : [box.x + ox * (box.hx + 0.35), 0.08, box.z + along];
+  return oz !== 0 ? [box.x + along, grade+0.08, box.z + oz * (box.hz + 0.35)] : [box.x + ox * (box.hx + 0.35), grade+0.08, box.z + along];
 }
 
 const SIDES: Record<Facing, Facing[]> = { n: ["e", "w"], s: ["e", "w"], e: ["n", "s"], w: ["n", "s"] };
@@ -481,7 +487,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   roofAerial(solid,box,flat?h+0.2:h+rise);
   if (!flat) {
     const chimney = box.x + box.hx * 0.55;
-    if (seeded(box.id+"/fire")()<0.42) solid.flues.push(new THREE.Vector3(chimney,h+2.78,box.z));
+    if (seeded(box.id+"/fire")()<0.42) solid.flues.push(new THREE.Vector3(chimney,h+solid.elevation+2.78,box.z));
     solid.box("#7a4a3a", chimney, h + 1.6, box.z, 0.8, 2, 0.8);
     solid.box("#55453d", chimney, h + 2.59, box.z, 0.94, 0.14, 0.94);
     solid.box(SNOW_COLOR, chimney, h + 2.71, box.z, 0.96, 0.11, 0.96);
@@ -524,7 +530,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   const bead = white ? "#fffaf0" : "#80563e";
   solid.entries.set(box.id, {
     x: box.x + ox * (wall + 0.14), z: box.z + oz * (wall + 0.14),
-    y: up, yaw: Math.atan2(ox, oz),
+    y: up+solid.elevation, yaw: Math.atan2(ox, oz),
   });
   const doorPart = (color: string, x: number, y: number, w: number, height: number, depth: number) =>
     front(solid, UNIT_BOX, color, x, up + y, depth / 2, w, height, depth);
@@ -838,7 +844,7 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
     part(fv === undefined ? "#e2ded4" : "#6d372d", 0, (top - 0.12) / 2, 0, width, top - 0.12, depth);
     part("#8f8a82", 0, top - 0.06, 0.04, width, 0.12, depth + 0.08);
   } else {
-    part(box.color ?? "#8f8a82", 0, box.y, 0, width, box.hy * 2, depth);
+    part(box.color ?? "#8f8a82", 0, top/2, 0, width, top, depth);
     part("#a8a399", 0, top / 4, depth / 2 + 0.22, Math.min(1.5, width), top / 2, 0.44);
   }
 
@@ -885,6 +891,37 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
       part("#3877ad",u,top+0.06,edge-0.25,0.42,0.115,0.16);
       part("#e0d9c4",u+0.19,top+0.06,edge-0.25,0.065,0.097,0.135);
       part("#202e39",u,top+0.065,edge-0.25,0.014,0.12,0.17);
+    }
+    const winterLife=seeded(box.id+"/delivery");
+    if(item>=0.6 && winterLife()<0.72){
+      // Open blue recycling tub with a rim, bundled papers and two glass bottles.
+      const out=edge-0.37;
+      part("#295888",corner,top+0.17,out,0.56,0.34,0.4);
+      part("#457ab0",corner,top+0.34,out,0.59,0.045,0.43);
+      part("#193853",corner,top+0.365,out,0.51,0.012,0.36);
+      for(let i=0;i<4;i++) part(i%2?"#aaa89b":"#e3dac5",corner-0.09,top+0.38+i*0.021,out,0.29,0.02,0.29);
+      for(const v of [-0.08,0.07]){
+        part("#254d38",corner+0.17,top+0.42,out+v,0.082,0.115,0.08);
+        part("#376448",corner+0.17,top+0.51,out+v,0.039,0.07,0.04);
+      }
+    }
+    if(runs.length && winterLife()<0.42){
+      const paint=winterLife()<0.5?"#a22535":"#274581";
+      const hook=(corner>0?-1:1)*(gap+0.43);
+      for(const side of [-1,1]){
+        const u=hook+side*0.103;
+        part(paint,u,top+0.877,edge,0.123,0.057,0.18);
+        part(paint,u,top+0.778,edge+0.087,0.128,0.19,0.067);
+        part(paint,u+side*0.075,top+0.793,edge+0.09,0.055,0.082,0.054);
+        part("#ece0c1",u,top+0.849,edge+0.089,0.131,0.026,0.071);
+      }
+    }
+    if(!raised && winterLife()<0.37){
+      // A rolled delivery beside the front step, lightly buried at one end.
+      const x=box.x+(alongX?corner:ox*(edge+0.55)),z=box.z+(alongX?oz*(edge+0.55):corner);
+      solid.add(DISC,"#dad6c7",x,0.064,z,0.074,0.39,0.074,alongX?0:Math.PI/2,0,alongX?Math.PI/2:0);
+      solid.add(DISC,"#aa4a30",x,0.064,z,0.077,0.025,0.077,alongX?0:Math.PI/2,0,alongX?Math.PI/2:0);
+      solid.add(CRUST,SNOW_COLOR,x+(alongX?0.16:0),0.095,z+(alongX?0:0.16),0.115,0.065,0.11);
     }
     // A few evergreen swags still tied to the rail with red bows.
     if (runs.length && decor()<0.28) {
@@ -2432,6 +2469,12 @@ function buildSection(data: SectionData): Built {
     else if (!b.label) solid.box(b.color ?? "#888888", b.x, b.y, b.z, b.hx * 2, b.hy * 2, b.hz * 2);
   }
   for (const b of data.boxes) {
+    // Roofs, windows, trim and small props use local ground coordinates.
+    const base=b.y-b.hy;
+    const houseBase=b.kind==="house" ? base : 0;
+    walls.brick.elevation=walls.siding.elevation=glow.elevation=numbers.elevation=bulbs.elevation=houseBase;
+    solid.elevation=b.variant?.startsWith("backyard-") || b.variant==="trashcan" || b.variant==="bare" ? base : houseBase;
+    if(houseBase>0.001) solid.box("#807872",b.x,-houseBase/2,b.z,2*b.hx,houseBase,2*b.hz);
     solid.home = glow.home = b.kind === "house" ? b.id : undefined;
     // Banked yards are part of the snow field; the pieces of Tom's house are drawn as one.
     if (b.variant === "school-wing") { schoolWing(solid,walls.brick,numbers,b); continue; }
@@ -2549,7 +2592,12 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       if (familyHomes.has(home) && home !== gailHome) continue;
       game.doors.set(home, {...door,
         knock: () => pending.current.set(home, "knock"),
-        hit: () => { if (home !== gailHome) pending.current.set(home, "hit"); },
+        hit: ({x,y,z}) => {
+          // Glass has its own investigation sequence driven by replicated wall hits.
+          if (home===gailHome || built.panes.some((pane,i)=>pane.home===home &&
+            !broken.current.has(i) && struck(pane,x,y,z))) return;
+          pending.current.set(home, "hit");
+        },
       });
     }
     return () => { for (const home of built.entries.keys()) game.doors.delete(home); };
@@ -2623,11 +2671,14 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       if (!hit) sfx.knock();
       previous?.light?.removeFromParent();
       const late = daylight.minutes >= 1260 || daylight.minutes < 480;
+      const character = game.self?.character;
+      const family = character === "sean" || character === "patrick";
+      const question = home === gailHome && !family ? "You: Can Sean and Pat come out to play?" : undefined;
       const greeting = home === gailHome
-        ? (late ? "Time to come inside and warm up!" : "Make sure you have your gloves on!")
+        ? (family ? "Gail: Come on in for some hot cocoa!" : "Gail: They’re already out running around the neighborhood. Good luck finding them!")
         : late ? "It's late! You kids should be home!" : "Snow day! Have fun out there!";
       responses.current.set(home, {home, parent:home === gailHome ? "gail" : undefined, door:built.entries.get(home), pane:-1, level:1,
-        greeting:hit ? undefined : greeting, delay:hit ? 0.45 : late ? 2.4 : 1.1, start:time});
+        question, greeting:hit ? undefined : greeting, delay:hit ? 0.45 : late ? 2.4 : 1.1, start:time});
       changed = true;
     }
     pending.current.clear();
@@ -2699,7 +2750,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       if (!room && !door) continue;
       existing?.light?.removeFromParent();
       const reaction: Reaction & { pane: number; light?: THREE.Mesh } = {
-        home: hit.home, level, delay: level===1 ? 2.6 : 0.8, start: time + (level===1 ? 1.25 : 0.25), pane: best, door,
+        home: hit.home, level, delay: level===1 ? 3.45 : 2.25, start: time + (level===1 ? 0.65 : 0.25), pane: best, door,
       };
       if (room) {
         const normal = room.thin === 0 ? Math.sign(room.x-house.x) : 0;

@@ -1,3 +1,4 @@
+import { fairviewField, pileHeight } from "@lansdale/shared";
 import { backyards } from "./backyards";
 import { frontWalks } from "./frontWalks";
 import { fourthWalk } from "./fourthWinter";
@@ -199,8 +200,19 @@ const dressed: WorldManifest = { ...hidden, boxes: [...hidden.boxes, ...lawnFigu
 const occupied = { ...dressed, homes: homes(dressed) };
 const parked: WorldManifest = { ...occupied, paved: [...(occupied.paved ?? []), ...frontWalks(occupied)], boxes: [...occupied.boxes, ...parkedCars(occupied)] };
 
+// Preserve the row's existing raised steps and banks. Other buildings
+// and their porches share one foundation height, including at the edges.
+const blockHeight=fairviewField.hy*2;
+function onBlock(b:WorldBox,i:number):WorldBox {
+  if(b.kind==="fence" && !b.variant && i%4!==0) b={...b,variant:"chainlink"};
+  if(Math.abs(b.x-fairviewField.x)>fairviewField.hx || Math.abs(b.z-fairviewField.z)>fairviewField.hz) return b;
+  if(b.variant==="stair" || b.variant==="yard" && !b.id.includes("-yard-") ||
+    b.variant?.startsWith("porchedup") || b.variant?.startsWith("porch-hi")) return b;
+  const rise=b.kind==="house" || b.variant?.startsWith("porch-") ? blockHeight : pileHeight(fairviewField,b.x,b.z);
+  return {...b,y:b.y+rise};
+}
+
 export const lansdale: WorldManifest = {
   ...parked,
-  boxes:[...parked.boxes.map((b,i)=>b.kind==="fence" && !b.variant && i%4!==0?{...b,variant:"chainlink"}:b),
-    ...backyards(parked,hunt.yard)]
+  boxes:[...[...parked.boxes,...backyards(parked,hunt.yard)].map(onBlock),fairviewField]
 };

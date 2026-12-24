@@ -24,6 +24,7 @@ export type Entry = { x: number; y: number; z: number; yaw: number };
 export type Reaction = {
   home: string;
   parent?: "gail";
+  question?: string;
   greeting?: string;
   ambient?: boolean;
   level: number;
@@ -45,15 +46,23 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
     if (watcher.current) {
       const peekTime = door ? t*2.6/reaction.delay : t;
       const peek = MathUtils.smoothstep(peekTime, 0.1, 0.8) * (1 - MathUtils.smoothstep(peekTime, door ? 1.6 : 5, door ? 2.1 : 5.6));
-      watcher.current.visible = peek > 0;
-      watcher.current.scale.y = 0.88 + 0.12 * peek;
+      const lean = MathUtils.smoothstep(peek,0.45,1);
+      watcher.current.visible = lean > 0;
+      watcher.current.scale.y = 0.78 + 0.22 * lean;
       watcher.current.rotation.z = 0.11 * Math.sin(t * 1.8);
       curtains.current.visible = peek > 0;
-      for (const side of curtains.current.children) side.scale.x = 0.5 - 0.38 * peek;
-      watcher.current.position.x = 0.06 * Math.sin(t * 2);
+      // Keep the outside edges pinned to the jamb while the fabric bunches.
+      curtains.current.children.forEach((side,i)=>{
+        const width=0.5-(i?0.24:0.34)*peek;
+        side.scale.x=width;
+        side.position.x=(i?1:-1)*(1-width)/2;
+      });
+      watcher.current.position.x = lean * (-0.055 + 0.094 * Math.sin(t * 2.65));
     }
     if (!door || !porch.current) return;
-    const age = t - reaction.delay;
+    // Hold the door open while the visitor asks, then let Gail finish before turning away.
+    const elapsed = t - reaction.delay;
+    const age = elapsed - (reaction.question ? MathUtils.clamp(elapsed-1.55,0,1.2) : 0);
     porch.current.visible = age >= 0 && age < 7;
     if (age < 0) return;
     const dx = door.x-game.selfPos.x, dz = door.z-game.selfPos.z;
@@ -65,9 +74,15 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
       if (stage === 2 && distance < 23) {
         const message = reaction.greeting ?? (reaction.level === 1 ? "Hey! Watch the windows!"
           : reaction.level === 2 ? "Again? Knock it off!" : "That's enough! Go home!");
-        game.toast(message);
-        sfx.callOut(message, distance);
-      } else if (stage !== 2) sfx.door(distance, stage === 3);
+        if (reaction.parent === "gail") game.toast(message, reaction.question ? 4500 : 3200);
+        else {
+          game.toast(message);
+          sfx.callOut(message, distance);
+        }
+      } else if (stage !== 2) {
+        sfx.door(distance, stage === 3);
+        if (stage === 1 && reaction.question) game.toast(reaction.question, 2900);
+      }
     }
     const opening = MathUtils.smoothstep(age,0,0.55) * (1 - MathUtils.smoothstep(age,6.25,6.9));
     hinge.current.rotation.y = -opening * 1.48;
@@ -92,8 +107,11 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
           <mesh position={[-side*0.5,0,0]}>
             <planeGeometry args={[1,1]}/><meshBasicMaterial color="#926654"/>
           </mesh>
-          <mesh position={[-side*0.83,0,0.001]}>
-            <planeGeometry args={[0.2,1]}/><meshBasicMaterial color="#744f45"/>
+          {[-0.31,0,0.31].map(x=><mesh key={x} position={[x,0,0.001]}>
+            <planeGeometry args={[0.09,1]}/><meshBasicMaterial color="#a4968d"/>
+          </mesh>)}
+          <mesh position={[-side*0.42,0,0.002]}>
+            <planeGeometry args={[0.16,1]}/><meshBasicMaterial color="#744f45"/>
           </mesh>
         </group>)}
       </group>

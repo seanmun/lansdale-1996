@@ -3,7 +3,7 @@ import { stStans } from "@lansdale/world";
 import { currentSkyDate, easternMinutes, sunVector } from "../game/sun";
 import { PoolFight, poolFightView } from "./poolFight";
 import { playSchedule, schoolPlayers, drivewayCrews, conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
-import { DriverMode, hill, rideDuration, sledX, pileHeight, SnowState, DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
+import { DriverMode, hill, rideDuration, sledPoint, sledRuns, pileHeight, SnowState, DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
 
@@ -90,13 +90,18 @@ export class SoloRoom {
   }
 
   private sim: GameSim;
-  private get slope() { return this.sim.world.boxes.find(b => b.id === hill.id); }
+  sledRun = sledRuns[0]!;
+  private get launch() {
+    const p=this.sim.players.get(SELF)?.state;
+    return p && sledRuns.find(r=>Math.hypot(p.x-r.x,p.z-r.z)<0.95);
+  }
+  private get slope() { return this.sim.world.boxes.find(b => b.id === this.sledRun.id); }
   sledTime: number | null = null;
 
   get canSled() {
     const p = this.sim.players.get(SELF);
     return !!p && this.sledTime === null && p.state.grounded &&
-      Math.hypot(p.state.x - hill.x, p.state.z - hill.z) < 0.95 &&
+      !!this.launch &&
       this.sim.world.id === "lansdale" && !p.hide && !p.caughtUntil &&
       !this.sim.drivers.some(d => d.mode === DriverMode.Chasing && d.target === SELF) &&
       !this.sim.pig.holders.includes(SELF) && p.snow === SnowState.None && !!this.slope;
@@ -105,9 +110,9 @@ export class SoloRoom {
   private ride(t: number) {
     const p = this.sim.players.get(SELF)!;
     if (p.caughtUntil) { this.sledTime = null; return; }
-    const x = sledX(t);
-    Object.assign(p.state, { x, z: hill.z, y: pileHeight(this.slope!, x, hill.z), grounded: true, vy: 0 });
-    p.yaw = -Math.PI / 2;
+    const {x,z} = sledPoint(this.sledRun,t);
+    Object.assign(p.state, { x, z, y: pileHeight(this.slope!, x, z), grounded: true, vy: 0 });
+    p.yaw = Math.atan2(-this.sledRun.dx,-this.sledRun.dz);
     this.sledTime = t >= rideDuration ? null : t;
   }
 
@@ -172,6 +177,7 @@ export class SoloRoom {
     } else if (this.sledTime !== null) {
       return;
     } else if (type === Msg.Use && this.canSled) {
+      this.sledRun=this.launch!;
       this.ride(0);
     } else if (type === Msg.CollectSnow) {
       this.reject("collectSnow", this.sim.requestCollect(SELF));

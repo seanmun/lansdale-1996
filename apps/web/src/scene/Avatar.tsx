@@ -1,3 +1,4 @@
+import { fairviewField } from "@lansdale/shared";
 import { WinterTrail } from "./WinterTrail";
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -124,7 +125,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
     if (entry.self) {
       if (!game.self) return;
       s.sledding = game.sledding;
-      if (s.sledding) body.current.position.y = 0.22 - 0.68 * (CHARACTER_SIZE[entry.character] ?? 1);
+      if (s.sledding) body.current.position.y = (game.activeRun?.id===fairviewField.id ? 0.285 : 0.22) - 0.68 * (CHARACTER_SIZE[entry.character] ?? 1);
       pose.current.x = game.selfPos.x;
       pose.current.y = game.selfPos.y;
       pose.current.z = game.selfPos.z;

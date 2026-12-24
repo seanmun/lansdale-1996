@@ -1,3 +1,4 @@
+import { runnerSurface } from "./Snow";
 import { leaveTrack } from "./RunnerTracks";
 import { playSchedule } from "../game/visitors";
 import { stStans } from "@lansdale/world";
@@ -7,33 +8,40 @@ import { CharacterModel } from "./CharacterModel";
 import type { AvatarState } from "./Avatar";
 import { Suspense, useRef, useState } from "react";
 import type { Group } from "three";
-import { Anim, SnowState, rideDuration, sledX, hill, pileHeight } from "@lansdale/shared";
+import { Anim, SnowState, rideDuration, sledX, sledRuns, hill, pileHeight } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 
 export function Sled({game}: {game: Game}) {
   const [active,setActive] = useState(false);
   const [school,setSchool] = useState(false);
-  const root = useRef<Group>(null);
-  const slope = game.world.boxes.find(b => b.id === hill.id)!;
   useFrame(() => {
-    const sled = root.current!;
-    const x = game.sledding ? game.selfPos.x : hill.x;
     const schedule = playSchedule(daylight.minutes,daylight.elevation,daylight.weather.flakes);
     const mound = schedule.mound && Math.hypot(game.selfPos.x-stStans.mound.x, game.selfPos.z-stStans.mound.z)<42;
     if (mound !== school) setSchool(mound);
     const busy = schedule.sled && Math.hypot(game.selfPos.x+108,game.selfPos.z-hill.z)<42;
     if (busy !== active) setActive(busy);
-    sled.visible = Math.hypot(game.selfPos.x-x, game.selfPos.z-hill.z) < 60;
-    if (!sled.visible) return;
-    if (game.sledding) leaveTrack(game,"player-sled",x,hill.z,slope);
-    sled.position.set(x, pileHeight(slope,x,hill.z), hill.z);
-    sled.rotation.z = Math.atan2(pileHeight(slope,x+0.4,hill.z)-pileHeight(slope,x-0.4,hill.z),0.8);
   });
   return <>
-    <group ref={root}><RunnerSled/></group>
+    {sledRuns.map(run=><Run key={run.x+"/"+run.z} game={game} run={run}/>)}
     {school && <Suspense fallback={null}><HillKid game={game} mound/></Suspense>}
     {active && <Suspense fallback={null}><HillKid game={game}/></Suspense>}
   </>;
+}
+
+function Run({game,run}:{game:Game;run:typeof sledRuns[number]}) {
+  const root=useRef<Group>(null!);
+  const slope=game.world.boxes.find(b=>b.id===run.id);
+  useFrame(()=>{
+    const sled=root.current, riding=game.activeRun===run;
+    const {x,z}=riding?game.selfPos:run;
+    sled.visible=!!slope && Math.hypot(game.selfPos.x-x,game.selfPos.z-z)<60;
+    if(!slope || !sled.visible) return;
+    if(riding) leaveTrack(game,"sled-"+run.x+"/"+run.z,x,z,slope);
+    const height=(d:number)=>runnerSurface(game.world,slope,x+d*run.dx,z+d*run.dz);
+    sled.position.set(x,height(0),z);
+    sled.rotation.set(0,-Math.atan2(run.dz,run.dx),Math.atan2(height(0.4)-height(-0.4),0.8),"YXZ");
+  });
+  return <group ref={root}><RunnerSled/></group>;
 }
 
 // A separate track leaves the player's sled available even mid-run.

@@ -1,10 +1,11 @@
-import { hill, hillSurface } from "./sled";
+import { hill, hillSurface, fairviewField, fieldColumns, fieldSurface } from "./sled";
 import type { WorldBox } from "./world";
 import { hash, noise, smooth } from "./snowNoise";
 
 // Shared by the renderer, server simulation and client prediction. The loose
 // chunks at the foot of the bank are decorative and never support a player.
 export function pileSurface(box: Pick<WorldBox, "x" | "z" | "hx" | "hy" | "hz"> & { id?: string }) {
+  if (box.id === fairviewField.id) return fieldSurface();
   if (box.id === hill.id) return hillSurface();
   const positions: number[] = [];
   const colors: number[] = [];
@@ -55,6 +56,20 @@ export function pileSurface(box: Pick<WorldBox, "x" | "z" | "hx" | "hy" | "hz"> 
 const GRID = 16;
 function grid(box: WorldBox) {
   const { positions: p, indices } = pileSurface(box);
+  // The block is a regular grid. Interpolate the same diagonal as the
+  // rendered triangles without searching hundreds of faces per footstep.
+  if (box.id===fairviewField.id) {
+    const cols=fieldColumns,rows=p.length/(3*cols);
+    const at=(i:number)=>p[i*3+1]!;
+    return (x:number,z:number)=>{
+      if(Math.abs(x)>box.hx || Math.abs(z)>box.hz) return 0;
+      const u=(x/box.hx+1)*(cols-1)/2,v=(z/box.hz+1)*(rows-1)/2;
+      const a=Math.min(cols-2,Math.floor(u)),b=Math.min(rows-2,Math.floor(v));
+      const i=b*cols+a,f=u-a,g=v-b;
+      return Math.max(0,at(i)*(1-Math.max(f,g))+at(i+cols+1)*Math.min(f,g)
+        +(f>g?at(i+1):at(i+cols))*Math.abs(f-g));
+    };
+  }
   const cells = Array.from({ length: GRID * GRID }, () => [] as number[]);
   const sx = GRID / (4 * box.hx), sz = GRID / (4 * box.hz);
   const cell = (v: number) => Math.max(0, Math.min(GRID - 1, Math.floor(v + GRID / 2)));
