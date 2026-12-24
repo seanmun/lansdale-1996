@@ -905,13 +905,14 @@ export class GameSim {
   /** Local guest NPCs participate only in snowball collision. */
   visitors: readonly { id: string; x: number; y: number; z: number }[] = [];
 
-  private playerTargets(): { ducking?: boolean; id: string; x: number; y: number; z: number }[] {
+  private playerTargets(): { treeId?: string; ducking?: boolean; id: string; x: number; y: number; z: number }[] {
     const out = [];
     for (const p of this.players.values()) {
       // Nobody can be hit inside a trash can or a bush: the can or the bush is.
-      const spot = p.hide ? hideSpots(this.world)[p.hide - 1]!.kind : undefined;
-      if (spot === "trashcan" || spot === "bush") continue;
-      out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z, ducking: p.ducking });
+      const spot = p.hide ? hideSpots(this.world)[p.hide - 1] : undefined;
+      if (spot?.kind === "trashcan" || spot?.kind === "bush") continue;
+      out.push({ id: p.id, x: p.state.x, y: p.state.y, z: p.state.z, ducking: p.ducking,
+        treeId: spot?.kind === "tree" ? spot.box.id : undefined });
     }
     for (const guest of this.visitors) out.push(guest);
     // A driver on foot can be hit as well.

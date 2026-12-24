@@ -47,7 +47,8 @@ export function DayNight({ game }: { game: Game }) {
   const hemi = useRef<THREE.HemisphereLight>(null!);
   const sun = useRef<THREE.DirectionalLight>(null!);
   const sky = useMemo(() => SKY_DAY.clone(), []);
-  const fog = useMemo(() => new THREE.Fog(SKY_DAY.clone(), 22, viewDistance), []);
+  // Keep nearby facades clear. Fade only the distant scenery into the draw limit.
+  const fog = useMemo(() => new THREE.Fog(SKY_DAY.clone(), viewDistance * 0.45, viewDistance), []);
   const skyUniforms = useMemo(() => ({
     horizon: { value: sky },
     overhead: { value: ZENITH_DAY.clone() },
@@ -72,8 +73,6 @@ export function DayNight({ game }: { game: Game }) {
     sun.current.target.updateMatrixWorld();
     sun.current.position.set(p.x + offset.x, offset.y, p.z + offset.z);
     daylight.weather = weatherAt(game.serverTick(performance.now()), daylight.minutes);
-    fog.near = 22 - 17 * daylight.weather.haze;
-    fog.far = viewDistance + (35 - viewDistance) * daylight.weather.haze;
     if (clock.elapsedTime < nextUpdate.current) return;
     nextUpdate.current = clock.elapsedTime + 2; // the sun moves slowly
 

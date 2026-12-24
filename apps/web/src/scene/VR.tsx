@@ -92,7 +92,7 @@ export function VRRig({ game }: { game: Game }) {
     grab: false, pigTrigger: false,
     snow: SnowState.None as number, packTime: 0, lastHit: 0, lastThrow: 0,
     palm: new Vector3(),
-    turn: false, hand: "right" as "left" | "right", throwing: false, origin: new Vector3(), calibrated: false,
+    turn: false, hand: "right" as "left" | "right", throwing: false, origin: new Vector3(), calibrated: false, mounted: false,
     stroke: new ThrowStroke(), leftRay: new Vector3(), rightRay: new Vector3(), head: new Vector3(),
     q: new Quaternion(),
   }));
@@ -111,7 +111,7 @@ export function VRRig({ game }: { game: Game }) {
       input.pitch = -0.12;
       camera.near = 0.1;
       camera.updateProjectionMatrix();
-      state.calibrated = state.turn = state.throwing = false;
+      state.mounted = state.calibrated = state.turn = state.throwing = false;
       state.caught = false;
       state.respawnFade = 0;
       state.grab = state.pigTrigger = false;
@@ -284,6 +284,14 @@ export function VRRig({ game }: { game: Game }) {
       guide.current ??= new VRGuide(root, state.head);
       guide.current.update(game, pose.transform.position, state.q.copy(pose.transform.orientation),
         left.current, moving, jump, !!shot, skip);
+    }
+    // Seat the current headset position, not the spot where VR started.
+    // Anchor once so natural leaning and looking around still work during the ride.
+    if (!game.sledding) state.mounted = false;
+    else if (!state.mounted && pose && frame?.session.visibilityState === "visible") {
+      const { x, z } = pose.transform.position;
+      state.origin.set(x, state.origin.y, z);
+      state.mounted = true;
     }
     root.position.copy(state.origin).applyQuaternion(root.quaternion).negate().add(game.selfPos);
     root.position.y += flight.lift;

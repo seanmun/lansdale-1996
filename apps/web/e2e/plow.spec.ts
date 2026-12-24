@@ -18,6 +18,10 @@ test("Fourth Street plow throws powder from its working blade", async ({page}) =
   await page.waitForFunction("window.__lansdale.plows[1].odo === 20.9");
   await page.waitForTimeout(2300);
   await page.screenshot({path:"test-results/plume.png"});
+  await page.evaluate("Object.assign(window.__lansdale.room.sim.players.get('solo').state,{x:-126,z:667});Object.assign(window.__lansdale.input,{yaw:Math.PI,pitch:-0.43,distance:4})");
+  await page.waitForTimeout(1100);
+  await page.screenshot({path:"test-results/blade.png"});
+  await page.evaluate("Object.assign(window.__lansdale.room.sim.players.get('solo').state,{x:-121,z:683});Object.assign(window.__lansdale.input,{yaw:0.66,pitch:-0.16,distance:2})");
   // Advance the storm and let the same patch of cleared road fill back in.
   await page.evaluate(`{
     const sim = window.__lansdale.room.sim;

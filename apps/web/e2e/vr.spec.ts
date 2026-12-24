@@ -37,7 +37,7 @@ test.beforeEach(async ({page}) => {
       matrix:[1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1],
     });
     const eye = (x:number) => {
-      const pose = transform(x,1.6,0);
+      const pose = transform(x + Number(Reflect.get(window,"headX") ?? 0),1.6,0);
       const pitch = Number(Reflect.get(window,"headPitch") ?? 0);
       pose.orientation.x = Math.sin(pitch/2);
       pose.orientation.w = Math.cos(pitch/2);
@@ -201,4 +201,34 @@ test("VR player can look down during the catch and return to first person", asyn
   await page.waitForTimeout(900);
   expect(await page.evaluate("window.pulses.filter(v=>v===0.94).length")).toBe(2);
   await page.evaluate("window.session.end()");
+});
+
+test("VR sled seats a rider who stepped sideways after calibration", async ({page}) => {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const lookup = gl.getUniformLocation;
+    const cameras = new WeakSet<WebGLUniformLocation>();
+    gl.getUniformLocation = function(program, name) {
+      const loc = lookup.call(this, program, name);
+      if (loc && name === "cameraPosition") cameras.add(loc);
+      return loc;
+    };
+    const upload = gl.uniform3f;
+    gl.uniform3f = function(loc, x, y, z) {
+      if (loc && cameras.has(loc)) {
+        const game = Reflect.get(window, "__lansdale");
+        if (game?.sledding) Reflect.set(window, "seatError", Math.hypot(x-game.selfPos.x,z-game.selfPos.z));
+      }
+      upload.call(this, loc, x, y, z);
+    };
+  });
+  await page.goto("/?solo&quality=light&at=sled&time=13:00");
+  await page.waitForFunction("window.__lansdale?.modelReady");
+  await page.getByRole("button",{name:"Enter VR"}).click();
+  await page.waitForFunction("window.guide.labels.has('Y   Ride sled')");
+  await page.evaluate("window.headX = -0.91");
+  await page.waitForTimeout(300);
+  await page.evaluate("window.left.buttons[5].pressed=true");
+  await page.waitForFunction("window.seatError !== undefined", null, {timeout:8000});
+  expect(await page.evaluate("window.seatError")).toBeLessThan(0.05);
 });

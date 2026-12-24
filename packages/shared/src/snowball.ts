@@ -65,7 +65,7 @@ export interface TraceTargets {
   plows?: readonly { x: number; z: number; yaw: number }[];
   /** The rest of the traffic, in the simulation's order. */
   traffic?: readonly { kind: VehicleKind; x: number; z: number; yaw: number }[];
-  players: Iterable<{ ducking?: boolean; id: string; x: number; y: number; z: number }>;
+  players: Iterable<{ treeId?: string; ducking?: boolean; id: string; x: number; y: number; z: number }>;
 }
 
 const a: Vec3 = { x: 0, y: 0, z: 0 };
@@ -136,8 +136,15 @@ export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: Tra
           return {kind:"object",target:box.id,x:p.x,y:p.y,z:p.z};
       }
       if(box.kind==="tree" && box.variant!=="bare" && p.y>box.y && p.y<box.y+box.hy &&
-        Math.hypot(p.x-box.x,p.z-box.z)<1.15)
-        return {kind:"object",target:box.id,x:p.x,y:p.y,z:p.z};
+        Math.hypot(p.x-box.x,p.z-box.z)<1.15) {
+        // Let shots through the snowy branches of an occupied tree. The trunk
+        // and the player still use their normal collision shapes.
+        let occupied = false;
+        for (const player of targets.players) {
+          if (player.treeId === box.id) { occupied = true; break; }
+        }
+        if (!occupied) return {kind:"object",target:box.id,x:p.x,y:p.y,z:p.z};
+      }
       if (box.variant === "snowpile") {
         const top = pileHeight(box, p.x, p.z);
         if (top > 0 && p.y <= top + r) return { kind: "object", target: box.id, x: p.x, y: p.y, z: p.z };

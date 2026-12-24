@@ -6,9 +6,42 @@ import { refill, trailBands, type PlowTrack, isPlowed, CarMode, INTERP_DELAY_MS,
 import type { Game } from "../game/Game";
 import type { Pose } from "../game/interp";
 import { dotTexture } from "./Effects";
-import { noise } from "./snowNoise";
+import { hash, noise, smooth } from "./snowNoise";
 
-const ASPHALT = new THREE.Color("#50555c");
+const SNOW = new THREE.Color(0xffffff);
+
+// One 16 m tile shared by the fleet. The white margin also supplies the windrow.
+function bladeTexture() {
+  const w = 192, h = 768;
+  const pixels = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    const v = j / h;
+    for (let i = 0; i < w; i++) {
+      const x = (i / (w - 1) - 0.5) * PLOW.blade;
+      const grit = hash(i, j) - 0.5;
+      const crust = noise(i / 7, v * 86, 86);
+      const patch = noise(i / 22, v * 12, 12);
+      const scrape = noise(i / 2, v * 5, 5);
+      const edge = smooth((1.5 - Math.abs(x)) / 0.32);
+      const rut = smooth((0.21 - Math.abs(Math.abs(x) - 0.86) + 0.09 * (crust - 0.5)) / 0.12);
+      const slush = smooth((patch + crust * 0.38 + scrape * 0.26 - 0.6) * 2);
+      const shade = 222 + grit * 17 - 53 * slush - rut * (30 + 24 * crust) - 21 * scrape;
+      const p = (j * w + i) * 4;
+      pixels[p] = 255 + edge * (shade - 255);
+      pixels[p+1] = 255 + edge * (shade - 248);
+      pixels[p+2] = 255 + edge * (shade - 241);
+      pixels[p+3] = 255;
+    }
+  }
+  const map = new THREE.DataTexture(pixels, w, h);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
 const RIDGE = new THREE.Color("#dce6f1");
 const TRUCK = "#e3a51c";
 /** The longest stretch one quad of cleared road covers, so the fade at the tail is gradual. */
@@ -44,11 +77,12 @@ interface RouteInfo {
 }
 
 /**
- * The lane a plow has cleared: dark road from the truck back along its route, fading into the
+ * The lane a plow has cleared: compacted snow from the truck back along its route, fading into the
  * snow again at the far end. Rebuilt from how far the plow has driven, so every client agrees.
  */
 function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: number, track: PlowTrack): void {
   const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
   const col = geometry.getAttribute("color") as THREE.BufferAttribute;
   const { route, at, total } = info;
   const {odo} = track;
@@ -73,10 +107,12 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
     const crest = (0.08 + 0.21 * lump + 0.07 * noise(x, z)) * clear;
     const point = (k: number, across: number, height: number, c: THREE.Color, light: number) => {
       pos.setXYZ(i+k, x-dz*across, 0.021+height, z+dx*across);
-      col.setXYZW(i+k, c.r*light, c.g*light, c.b*light, clear);
+      // Anchor the scrape marks to the road as the truck moves.
+      uv.setXY(i+k, k === 0 ? 0 : 1, (x*dx + z*dz) / 16);
+      col.setXYZW(i+k, c.r*light, c.g*light, c.b*light, clear * (k < 2 ? 0.8 : 1));
     };
-    point(0, -half, 0, ASPHALT, 1);
-    point(1, half-0.12, 0, ASPHALT, 1);
+    point(0, -half, 0, SNOW, 1);
+    point(1, half-0.12, 0, SNOW, 1);
     point(2, half, 0, RIDGE, 0.54);
     point(3, half+width*0.4, crest, RIDGE, 1);
     point(4, half+width, 0, RIDGE, 0.82);
@@ -107,6 +143,7 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
     }
   }
   pos.needsUpdate = true;
+  uv.needsUpdate = true;
   col.needsUpdate = true;
   geometry.setDrawRange(0, quads * 24);
 }
@@ -114,6 +151,7 @@ function writeTrail(geometry: THREE.BufferGeometry, info: RouteInfo, start: numb
 function makeTrailGeometry(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 30), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 20), 2).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(MAX_QUADS * 40), 4).setUsage(THREE.DynamicDrawUsage));
   const normal = new Float32Array(MAX_QUADS * 30);
   for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
@@ -158,7 +196,7 @@ function Truck({ beacon, brake }: { beacon: React.RefObject<THREE.MeshStandardMa
 }
 
 /** One plow: the truck, the lane it has cleared, and the snow coming off the blade. */
-function Plow({ game, index, info }: { game: Game; index: number; info: RouteInfo }) {
+function Plow({ game, index, info, bladeMap }: { bladeMap: THREE.Texture; game: Game; index: number; info: RouteInfo }) {
   const root = useRef<THREE.Group>(null!);
   const beacon = useRef<THREE.MeshStandardMaterial>(null);
   const brake = useRef<THREE.MeshStandardMaterial>(null);
@@ -252,7 +290,7 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
   return (
     <>
       <mesh geometry={trail} frustumCulled={false} receiveShadow>
-        <meshStandardMaterial vertexColors transparent roughness={0.95} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+        <meshStandardMaterial map={bladeMap} vertexColors transparent roughness={0.95} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
       </mesh>
       <group ref={root} visible={false}>
         <Truck beacon={beacon} brake={brake} />
@@ -269,6 +307,7 @@ function Plow({ game, index, info }: { game: Game; index: number; info: RouteInf
 
 /** The town's snow plows. Worlds without a plow route have none. */
 export function Plows({ game }: { game: Game }) {
+  const bladeMap = useMemo(bladeTexture, []);
   const world = game.world;
   const info = useMemo<RouteInfo | null>(() => {
     const route = world.plowRoute;
@@ -279,7 +318,7 @@ export function Plows({ game }: { game: Game }) {
   return (
     <>
       {info.starts.map((_, i) => (
-        <Plow key={i} game={game} index={i} info={info} />
+        <Plow bladeMap={bladeMap} key={i} game={game} index={i} info={info} />
       ))}
     </>
   );

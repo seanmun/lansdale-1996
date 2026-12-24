@@ -59,7 +59,7 @@ export function roadMaterial(stormTick: () => number) {
     shader.fragmentShader = "uniform float freshSnow;\n" + shader.fragmentShader
       .replace("#include <map_fragment>", `
         #include <map_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.79,0.85,0.92), freshSnow * 0.85);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.79,0.85,0.92), freshSnow * 0.48);
       `)
       .replace("#include <roughnessmap_fragment>", `
         #include <roughnessmap_fragment>
@@ -69,6 +69,7 @@ export function roadMaterial(stormTick: () => number) {
         float grazing = 1.0-abs(dot(normal,normalize(vViewPosition)));
         float sheen = (1.-smoothstep(.32,.8,roughnessFactor))*grazing*grazing;
         outgoingLight += vec3(.18,.26,.36)*sheen*min(1.,outgoingLight.b*5.);
+        #include <opaque_fragment>
       `);
   };
   return material;

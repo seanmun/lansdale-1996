@@ -16,3 +16,34 @@ for (const [street, at, yaw] of [
     expect(errors).toEqual([]);
   });
 }
+
+for (const [quality, far] of [["full", 150], ["light", 105]] as const) {
+  test(`houses stay visible during peak snowfall on ${quality}`, async ({page}) => {
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype;
+      const lookup = gl.getUniformLocation, upload = gl.uniform1f;
+      const fog = new Map<WebGLUniformLocation, string>();
+      gl.getUniformLocation = function(program, name) {
+        const loc = lookup.call(this, program, name);
+        if (loc && (name === "fogNear" || name === "fogFar")) fog.set(loc, name);
+        return loc;
+      };
+      gl.uniform1f = function(loc, value) {
+        const name = loc && fog.get(loc);
+        if (name) Reflect.set(window, name, value);
+        upload.call(this, loc, value);
+      };
+    });
+    await page.goto(`/?solo&quality=${quality}&time=12:00&at=52.75,54`);
+    await page.waitForFunction("window.__lansdale?.modelReady");
+    await page.evaluate(`{
+      const game = window.__lansdale;
+      game.serverTick = () => 90 * 30;
+      Object.assign(game.input, {yaw:3.04, pitch:-0.12});
+    }`);
+    await page.waitForTimeout(2000);
+    await page.screenshot({path:`test-results/squall-${quality}.png`});
+    expect(await page.evaluate("window.fogFar")).toBeCloseTo(far);
+    expect(await page.evaluate("window.fogNear")).toBeGreaterThanOrEqual(far * 0.4);
+  });
+}
