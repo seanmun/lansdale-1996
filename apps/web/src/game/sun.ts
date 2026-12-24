@@ -83,14 +83,10 @@ export function huntMinutes(): number | null {
   return huntNight ? HUNT_MINUTES : null;
 }
 
-let poolAfternoon = false;
-export function setPoolAfternoon(on: boolean) {
-  poolAfternoon = on;
-}
 
 /** ?time=21:30 (Eastern) pins the sky to a time of day, and so does a man hunt; otherwise it follows the real clock. */
 export function forcedMinutes(): number | null {
-  return parseClock(new URLSearchParams(location.search).get("time")) ?? huntMinutes() ?? (poolAfternoon ? 14 * 60 : null);
+  return parseClock(new URLSearchParams(location.search).get("time")) ?? huntMinutes();
 }
 export function currentSkyDate(): Date {
   return skyDate(new Date(), forcedMinutes());

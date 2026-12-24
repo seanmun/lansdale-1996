@@ -25,6 +25,7 @@ export type Reaction = {
   home: string;
   parent?: "gail";
   greeting?: string;
+  ambient?: boolean;
   level: number;
   delay: number;
   start: number;
@@ -59,7 +60,7 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
     const distance = Math.hypot(dx,dz);
     const stage = age >= 6.8 ? 3 : age >= 1.6 ? 2 : 1;
     const cue = stage === 2 ? stage+reaction.level*10 : stage;
-    if (phase.current !== cue) {
+    if (!reaction.ambient && phase.current !== cue) {
       phase.current = cue;
       if (stage === 2 && distance < 23) {
         const message = reaction.greeting ?? (reaction.level === 1 ? "Hey! Watch the windows!"
@@ -72,11 +73,11 @@ export function Homeowner({game, reaction}: {game: Game; reaction: Reaction}) {
     hinge.current.rotation.y = -opening * 1.48;
     const step = MathUtils.smoothstep(age,0.5,1.6) * (1 - MathUtils.smoothstep(age,5.2,6.3));
     actor.current.visible = step > 0;
-    actor.current.position.z = -0.3 + step * (reaction.greeting ? 0.56 : 1.32);
+    actor.current.position.z = -0.3 + step * (reaction.ambient ? 0.95 : reaction.greeting ? 0.56 : 1.32);
     const look = Math.atan2(dx,dz) - door.yaw - Math.PI;
     actor.current.rotation.y = Math.PI + MathUtils.clamp(Math.atan2(Math.sin(look),Math.cos(look)), -1, 1) * step
       + Math.PI * MathUtils.smoothstep(age,4.8,5.25);
-    actor.current.rotation.x = !reaction.greeting && age > 1.6 && age < 4.8 ? -0.09 * Math.sin((age-1.6)*3)**2 : 0;
+    actor.current.rotation.x = !reaction.ambient && !reaction.greeting && age > 1.6 && age < 4.8 ? -0.09 * Math.sin((age-1.6)*3)**2 : 0;
     state.current.anim = step > 0 && step < 1 ? Anim.Walk : Anim.Idle;
   });
 

@@ -1,3 +1,4 @@
+import { registerBreath } from "./Powder";
 import { AdultGear } from "./AdultGear";
 import { outfit, type AdultLook } from "./adults";
 import { bodyMotion } from "./bodyMotion";
@@ -131,6 +132,7 @@ interface Props {
   /** Optional model overrides for guests and neighborhood adults. */
   url?: string;
   height?: number;
+  hasTrail?: boolean;
   adult?: AdultLook;
 }
 
@@ -148,7 +150,7 @@ const requested = usesCast96("sean") ? "meshy" : params.get("sean");
 export const seanVersion: SeanVariant = requested && Object.hasOwn(seanModels, requested)
   ? requested as keyof typeof seanModels : "default";
 
-export function CharacterModel({ character, state, faded, onReady, url, height: tall, adult, classic, seanPreview = seanVersion, castPreview = usesCast96(character), previewClip, expressionPreview }: Props) {
+export function CharacterModel({ character, state, hasTrail, faded, onReady, url, height: tall, adult, classic, seanPreview = seanVersion, castPreview = usesCast96(character), previewClip, expressionPreview }: Props) {
   const variant = character === "sean" && !url ? seanPreview : "default";
   const updated = character !== "sean" && !url && castPreview;
   const prototype = updated || variant !== "default" || !!url?.endsWith("-meshy.glb");
@@ -313,6 +315,12 @@ export function CharacterModel({ character, state, faded, onReady, url, height: 
     body.pose(s, dt, !lisaWalk, actions.idle?.isRunning() ? actions.idle.getEffectiveWeight() : 0);
     ball.visible = s.snow === SnowState.Holding && s.sinceThrow > 0.55;
   });
+
+  useEffect(() => {
+    if (hasTrail || previewClip || expressionPreview) return;
+    const head = scene.getObjectByName("mixamorigHead");
+    if (head) return registerBreath(head, () => state.current.anim === Anim.Run);
+  }, [scene, hasTrail, previewClip, expressionPreview, state]);
 
   // Mixamo characters face +Z; players face -Z.
   return <><primitive object={scene} scale={adult ? [scale*adult.width,scale,scale*adult.width] : scale} rotation-y={Math.PI} />

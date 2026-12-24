@@ -1,3 +1,4 @@
+import { Powder } from "./Powder";
 import { Visitors } from "./Visitors";
 import { VRButton, VRRig } from "./VR";
 import type { WebGLRenderer } from "three";
@@ -193,6 +194,7 @@ export function GameCanvas({ game, onShown }: { game: Game; onShown: () => void 
       <Shards game={game} />
       <AimArc game={game} />
       <Snowfall />
+      <Powder game={game} />
       {look !== "plain" && <NearFlakes />}
       {look !== "plain" && <Look level={look} />}
       <Shown game={game} onShown={onShown} />

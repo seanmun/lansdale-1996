@@ -19,6 +19,7 @@ test("lobby: flip through the characters, pick Patrick and play solo as him", as
   await page.goto("/");
   await expect(page.getByTestId("character-name")).toHaveText("Sean");
   await expect(page.getByText("Loading Sean")).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByText(/2 PM/)).toHaveCount(0);
   await page.screenshot({ path: "test-results/lobby-sean.png" });
 
   await page.getByTestId("character-next").click();

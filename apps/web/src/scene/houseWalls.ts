@@ -26,28 +26,57 @@ export function wallMaterial(brick: boolean, random: () => number) {
   tile.width = tile.height = 384;
   const ctx = tile.getContext("2d")!;
   if (brick) {
-    ctx.fillStyle = "#ffefe2";
+    ctx.fillStyle = "#ffeedd";
     ctx.fillRect(0, 0, 384, 384);
     for (let row = 0; row < 24; row++) {
-      for (let x = (row % 2) * -24; x < 384; x += 48) {
-        const shade = 166 + Math.floor(random() * 48);
-        ctx.fillStyle = `rgb(${shade},${shade - 14},${shade - 21})`;
-        ctx.fillRect(x + 1, row * 16 + 1, 46, 14);
-        ctx.fillStyle = "rgba(60,28,16,.24)";
-        ctx.fillRect(x + 1, row * 16 + 14, 46, 1);
+      // Wrap the same half brick onto the opposite edge of a running bond.
+      for (let col = 0; col < 8; col++) {
+        const start = col * 48 - (row % 2) * 24;
+        const shade = 161 + Math.floor(random() * 57);
+        const warmth = Math.floor(random() * 20);
+        const y = row * 16 + 0.8 + random() * 0.55;
+        const width = 45.4 + random() * 1.2;
+        for (const x of start < 0 ? [start, start + 384] : [start]) {
+          ctx.fillStyle = "rgba(61,39,26,.48)";
+          ctx.fillRect(x + 0.5, y - 0.75, width + 1, 14.8);
+          ctx.fillStyle = `rgb(${shade},${shade - warmth - 5},${shade - warmth - 13})`;
+          ctx.fillRect(x + 1, y, width, 14);
+          ctx.fillStyle = "rgba(255,234,203,.26)";
+          ctx.fillRect(x + 1, y, width, 1.15);
+          ctx.fillStyle = "rgba(56,28,19,.36)";
+          ctx.fillRect(x + 1, y + 12.8, width, 1.4);
+        }
       }
     }
   } else {
     for (let y = 0; y < 384; y += 32) {
       const paint = ctx.createLinearGradient(0, y, 0, y + 32);
-      paint.addColorStop(0, "#929699");
-      paint.addColorStop(0.12, "#e4e6e8");
-      paint.addColorStop(0.92, "#ffffff");
-      paint.addColorStop(1, "#d1d1d1");
+      paint.addColorStop(0, "#6f7378");
+      paint.addColorStop(0.08, "#a9b0b6");
+      paint.addColorStop(0.22, "#e4e6e8");
+      paint.addColorStop(0.92, "#fafafa");
+      paint.addColorStop(0.96, "#ffffff");
+      paint.addColorStop(1, "#c4c8cc");
       ctx.fillStyle = paint;
       ctx.fillRect(0, y, 384, 32);
+      for (let n = 0; n < 54; n++) {
+        const x = random()*384, v = y+random()*31, length = 9+random()*87;
+        ctx.fillStyle = "rgba(77,63,56,.065)";
+        ctx.fillRect(x,v,length,0.85);
+        if (x+length>384) ctx.fillRect(x-384,v,length,0.85);
+      }
     }
   }
+  // Bake pits and broad stains once. Mipmaps filter the grain at a distance.
+  const pixels = ctx.getImageData(0,0,384,384);
+  for (let y=0; y<384; y++) for (let x=0; x<384; x++) {
+    const phase = Math.PI*2/384;
+    const stain = Math.sin((x+2*y)*phase)*Math.cos(3*x*phase);
+    const variation = (random()-0.5)*(brick ? 33 : 8) + stain*(brick ? 7 : 3);
+    const offset = 4*(y*384+x);
+    for (let c=offset; c<offset+3; c++) pixels.data[c] = pixels.data[c]!+variation;
+  }
+  ctx.putImageData(pixels,0,0);
   const map = new THREE.CanvasTexture(tile);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;

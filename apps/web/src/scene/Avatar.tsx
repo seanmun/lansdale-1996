@@ -171,7 +171,7 @@ export function Avatar({ game, entry }: { game: Game; entry: RosterEntry }) {
         </group>
         <ModelBoundary fallback={placeholder} onFail={() => entry.self && (game.modelFailed = true)}>
           <Suspense fallback={placeholder}>
-            <CharacterModel character={entry.character} state={state} faded={!entry.connected} onReady={() => entry.self && (game.modelReady = true)} />
+            <CharacterModel hasTrail character={entry.character} state={state} faded={!entry.connected} onReady={() => entry.self && (game.modelReady = true)} />
           </Suspense>
         </ModelBoundary>
       </group>

@@ -37,6 +37,7 @@ export interface RoadRect extends Rect {
 }
 
 export interface PavedRect extends Rect {
+  frontWalk?: "x" | "z";
   color?: string;
 }
 

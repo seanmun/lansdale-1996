@@ -88,3 +88,13 @@ test("closing time clears the kids and their throws even if the player stays", (
   expect(sim.players.size).toBe(1);
   expect(sim.snowballs.size).toBe(0);
 });
+
+test("pool turnout changes while the player stays nearby", () => {
+  const sim = new GameSim(lansdale), fight = new PoolFight();
+  const me = sim.addPlayer("solo", "Me", "patrick");
+  Object.assign(me.state, poolFightView);
+  for (const count of [3,2,3]) {
+    fight.step(sim, me, true, count);
+    expect(sim.players.size).toBe(count+1);
+  }
+});

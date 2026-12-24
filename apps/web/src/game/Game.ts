@@ -516,7 +516,7 @@ export class Game {
   }
 
   private nameOf(id: string): string {
-    const guest = visitors.find(v => v.id === id);
+    const guest = (this.room instanceof SoloRoom ? this.room.activity.guests : visitors).find(v => v.id === id);
     if (guest) return guest.name;
     return id === this.selfId ? "You" : (this.remotes.get(id)?.view.name ?? "Someone");
   }

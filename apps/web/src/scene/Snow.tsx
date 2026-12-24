@@ -1,3 +1,4 @@
+import { daylight } from "./Sky";
 import { viewDistance } from "./renderQuality";
 import { smooth, noise } from "./snowNoise";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -251,7 +252,33 @@ function makeGrainTexture(): THREE.DataTexture {
 }
 
 export function makeSnowMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, normalMap: makeGrainTexture(), normalScale: new THREE.Vector2(0.42, 0.42) });
+  const snow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, normalMap: makeGrainTexture(), normalScale: new THREE.Vector2(0.42, 0.42) });
+  snow.onBeforeCompile = shader => {
+    shader.uniforms.sunOnSnow = { get value() {
+      return Math.max(0, Math.min(1, daylight.elevation/9))*(1-daylight.weather.haze);
+    }};
+    // Fixed crystal locations catch the light as the viewer moves. Fade before
+    // the grains become subpixel, especially in stereo.
+    shader.vertexShader = "varying vec3 vDrift;\n"+shader.vertexShader.replace("#include <begin_vertex>",`
+      #include <begin_vertex>
+      vDrift = position;
+    `);
+    shader.fragmentShader = "varying vec3 vDrift; uniform float sunOnSnow;\n"+shader.fragmentShader.replace("#include <opaque_fragment>",`
+      vec3 eye = cameraPosition-vDrift;
+      float nearSnow = 1.-smoothstep(3.,11.,length(eye));
+      if (nearSnow*sunOnSnow>0.001) {
+        vec2 cell = vDrift.xz*9.;
+        vec3 seed = fract(floor(cell).xyx*vec3(.1031,.11369,.13787));
+        seed += dot(seed,seed.yzx+19.19);
+        vec2 jitter = fract((seed.xx+seed.yz)*seed.zy);
+        float shine = smoothstep(.86,1.,cos(dot(normalize(eye),vec3(14.,9.,11.))+jitter.x*31.));
+        float fleck = 1.-smoothstep(.018,.108,length(fract(cell)-(.15+.7*jitter)));
+        outgoingLight += vec3(.82,.91,1.)*sunOnSnow*nearSnow*shine*fleck*smoothstep(.45,.95,outgoingLight.r);
+      }
+      #include <opaque_fragment>
+    `);
+  };
+  return snow;
 }
 
 /** The snow is meshed in square tiles: finely around the player, coarsely out to where the fog hides it. */

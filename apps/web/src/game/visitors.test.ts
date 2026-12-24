@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { lansdale } from "@lansdale/world";
-import { drivewayCrews, neighborhoodAt, porchChance, visitors } from "./visitors";
+import { playSchedule, schoolPlayers, drivewayCrews, neighborhoodAt, porchChance, visitors } from "./visitors";
 
 const winter = (time: string) => neighborhoodAt(new Date("1996-12-22T" + time + ":00-05:00"), visitors);
 
@@ -32,4 +32,12 @@ test("driveway shovelers peak in the afternoon and go home before dark", () => {
   expect(count("13")).toBeGreaterThan(count("10"));
   expect(count("15")).toBeGreaterThan(count("16"));
   expect(count("18")).toBe(0);
+});
+
+test("school pickup excludes the player and winds down with light and snowfall", () => {
+  expect(schoolPlayers("jason").map(p => p.character)).toEqual(["gerry","hanna"]);
+  expect(playSchedule(840, 20, 0.4)).toMatchObject({school:true,mound:true,fightSize:3});
+  expect(playSchedule(840, 20, 1)).toMatchObject({school:false,mound:false,fightSize:2,sled:false});
+  expect(playSchedule(960, 4, 0)).toMatchObject({school:false,mound:false,fightSize:2,sled:true});
+  expect(playSchedule(840, -1, 0)).toMatchObject({school:false,court:false,sled:false});
 });

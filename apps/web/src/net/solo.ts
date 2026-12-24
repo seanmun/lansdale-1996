@@ -1,7 +1,8 @@
+import { weatherAt } from "../game/weather";
 import { stStans } from "@lansdale/world";
-import { currentSkyDate, setPoolAfternoon } from "../game/sun";
+import { currentSkyDate, easternMinutes, sunVector } from "../game/sun";
 import { PoolFight, poolFightView } from "./poolFight";
-import { drivewayCrews, conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
+import { playSchedule, schoolPlayers, drivewayCrews, conversations, brushCrews, carDiggers, shovelers, soloVisitors, neighborhoodAt, shovelView } from "../game/visitors";
 import { DriverMode, hill, rideDuration, sledX, pileHeight, SnowState, DT, GameSim, Msg, parseHeave, parseInput, parseStartFight, parseThrow, type ActionRejected, type SimPlayer, type WorldManifest } from "@lansdale/shared";
 import { DEFAULT_WORLD_ID, getWorld, hasWorld } from "@lansdale/world";
 import type { PlayerView, SnowballView, StateView } from "../game/Game";
@@ -68,11 +69,16 @@ export class SoloRoom {
   activity!: ReturnType<typeof neighborhoodAt>;
   private readonly guests: ReturnType<typeof soloVisitors>;
   private readonly workers: typeof shovelers;
+  private readonly school: ReturnType<typeof schoolPlayers>;
+  private fightSize = 3;
   private nextCheck = 0;
 
   private updateActivity() {
     this.nextCheck = performance.now() + 1000;
-    const next = neighborhoodAt(currentSkyDate(), this.guests, this.workers);
+    const date = currentSkyDate(), minutes = easternMinutes(date);
+    const {flakes} = weatherAt(this.sim.tick, minutes);
+    this.fightSize = playSchedule(minutes, sunVector(date).elevation, flakes).fightSize;
+    const next = neighborhoodAt(date, this.guests, this.workers, flakes, this.school);
     const pos = this.sim.players.get(SELF)!.state;
     next.neighbors = next.neighbors.filter(h => Math.hypot(pos.x-h.x,pos.z-h.z) < 44);
     next.guests = next.guests.filter(g => Math.hypot(pos.x-g.x,pos.z-g.z)<75);
@@ -112,14 +118,14 @@ export class SoloRoom {
   private last = performance.now();
   private acc = 0;
 
-  constructor(name: string, world: string | null, character?: string, poolStart?: "poolfight" | "court" | "sled" | "stans") {
+  constructor(name: string, world: string | null, character?: string) {
     this.sim = new GameSim(getWorld(world && hasWorld(world) ? world : DEFAULT_WORLD_ID));
     this.guests = soloVisitors(this.sim.world.id);
     const town = this.sim.world.id === "lansdale";
-    setPoolAfternoon(!!poolStart);
     this.workers = town ? [...shovelers, ...drivewayCrews(this.sim.world), ...carDiggers(this.sim.world.boxes), ...brushCrews(this.sim.world.boxes), ...conversations()] : [];
     const me = this.sim.addPlayer(SELF, name, character);
-    const at = poolStart ?? new URLSearchParams(location.search).get("at");
+    this.school = schoolPlayers(me.character);
+    const at = new URLSearchParams(location.search).get("at");
     const start = town && at === "stans" ? stStans.start : town && at === "sled" ? hill : town && at === "poolfight" ? poolFightView
       : town && at === "court" ? {x:14.5,z:702.2}
       : town && at === "shovel" ? shovelView : startPoint(this.sim.world, at);
@@ -137,7 +143,7 @@ export class SoloRoom {
     const range = (g: {x:number; z:number}) => Math.hypot(me.state.x-g.x,me.state.z-g.z);
     const guest = [...this.activity.guests].sort((a,b)=>range(a)-range(b))[0];
     if (town && at==="court") me.yaw = Math.PI;
-    else if (guest && start && range(guest)<10) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
+    else if (at !== "stans" && guest && start && range(guest)<10) me.yaw = Math.atan2(me.state.x - guest.x, me.state.z - guest.z);
     this.timer = setInterval(() => this.pump(), 1000 / 60);
   }
 
@@ -157,7 +163,6 @@ export class SoloRoom {
   }
   async leave(): Promise<void> {
     clearInterval(this.timer);
-    setPoolAfternoon(false);
   }
 
   send(type: string, payload?: unknown): void {
@@ -194,7 +199,7 @@ export class SoloRoom {
     this.last = now;
     while (this.acc >= DT) {
       this.acc -= DT;
-      this.poolFight.step(this.sim, this.sim.players.get(SELF)!, this.activity.poolFight);
+      this.poolFight.step(this.sim, this.sim.players.get(SELF)!, this.activity.poolFight, this.fightSize);
       this.sim.step();
       if (this.sledTime !== null) this.ride(this.sledTime + DT);
       this.emit();

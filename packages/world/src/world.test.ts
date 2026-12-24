@@ -324,3 +324,23 @@ describe("St. Stan’s", () => {
     expect(canPackAt(lansdale,[],p.x,p.z,p.y)).toBe(true);
   });
 });
+
+it("keeps the four cleared approaches on East Fourth bare and the adjacent lawn packable", () => {
+  for (const z of [41.8, 50, 58.15, 63.65]) {
+    expect(canPackAt(lansdale, [], -122, z)).toBe(false);
+  }
+  expect(canPackAt(lansdale, [], -122, 47)).toBe(true);
+});
+
+it("connects front walks to sidewalks without cutting across roads", () => {
+  const walks = lansdale.paved!.filter(r => r.frontWalk);
+  expect(new Set(walks.map(r => r.frontWalk))).toEqual(new Set(["x","z"]));
+  for (const w of walks) {
+    const x = (w.minX+w.maxX)/2, z = (w.minZ+w.maxZ)/2;
+    expect(canPackAt(lansdale, [], x, z)).toBe(false);
+    expect(lansdale.sidewalks.some(r => w.frontWalk==="x"
+      ? z>=r.minZ && z<=r.maxZ && (Math.abs(w.maxX-r.minX)<1e-6 || Math.abs(w.minX-r.maxX)<1e-6)
+      : x>=r.minX && x<=r.maxX && (Math.abs(w.maxZ-r.minZ)<1e-6 || Math.abs(w.minZ-r.maxZ)<1e-6))).toBe(true);
+    expect(lansdale.roads.some(r => r.minX<w.maxX && r.maxX>w.minX && r.minZ<w.maxZ && r.maxZ>w.minZ)).toBe(false);
+  }
+});

@@ -10,6 +10,7 @@ import { bedtimeProgress, easternMinutes, currentSkyDate, sunVector } from "../g
 export const daylight = {
   /** 0 in daylight, 1 when it is dark enough for the street lamps. */
   night: 0,
+  sunRay: new THREE.Vector3(),
   weather: weatherAt(0,0),
   minutes: 0,
   bedtime: 0,
@@ -29,13 +30,13 @@ const SKY_NIGHT = new THREE.Color("#0c1428");
 const ZENITH_DAY = new THREE.Color("#739aca");
 const ZENITH_NIGHT = new THREE.Color("#04091b");
 const TWILIGHT = new THREE.Color("#62658e");
-const HEMI_DAY = new THREE.Color("#e4ecfa");
+const HEMI_DAY = new THREE.Color("#cbdffb");
 const HEMI_NIGHT = new THREE.Color("#7f95cf");
 const GROUND_DAY = new THREE.Color("#93a5cb");
 const GROUND_NIGHT = new THREE.Color("#1d2740");
 const SUN_LOW = new THREE.Color("#ffab73");
 // Pale winter sun: a little warm, so the shadows the sky fills in read as blue.
-const SUN_HIGH = new THREE.Color("#fff0d8");
+const SUN_HIGH = new THREE.Color("#fff2e1");
 const MOON = new THREE.Color("#a9bcff");
 
 /** Sky colour, fog, sun and moon, driven by the real position of the sun over Lansdale. */
@@ -98,6 +99,7 @@ export function DayNight({ game }: { game: Game }) {
     const x = s.east * Math.cos(bearing) - s.north * Math.sin(bearing);
     const z = -(s.east * Math.sin(bearing) + s.north * Math.cos(bearing));
     skyUniforms.towardSun.value.set(x, s.up, z);
+    daylight.sunRay.copy(skyUniforms.towardSun.value);
     fog.color.copy(sky);
 
     hemi.current.intensity = 0.5 + 1.4 * day + 0.24 * twilight;
@@ -108,7 +110,8 @@ export function DayNight({ game }: { game: Game }) {
     if (el > -2) {
       offset.set(x, Math.max(0.08, s.up), z).normalize().multiplyScalar(70);
       light.color.copy(SUN_LOW).lerp(SUN_HIGH, smooth(0, 22, el));
-      light.intensity = 1.75 * smooth(-2, 9, el);
+      if (minutes > 720) light.color.lerp(SUN_LOW, 0.24 * (1-smooth(8,29,el)));
+      light.intensity = 1.8 * smooth(-2, 9, el);
     } else {
       // Moonlight keeps the snow readable at night.
       offset.set(-25, 55, 30);

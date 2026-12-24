@@ -1,3 +1,5 @@
+import { makeWindowAtlas, windowGlass } from "./windowGlass";
+import { fourthStair, fourthWalk } from "@lansdale/world";
 import { ParishSign } from "./ParishSign";
 import { HOME_OF, stStans } from "@lansdale/world";
 import { ChimneySmoke } from "./ChimneySmoke";
@@ -122,7 +124,14 @@ class Mesher {
   add(shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0): void {
     const g = shape.clone();
     g.applyMatrix4(m4.compose(pos.set(x, y, z), quat.setFromEuler(euler.set(rx, ry, rz)), scl.set(sx, sy, sz)));
-    if (color === GLASS) this.notePane(shape, m4.clone(), new THREE.Vector3(sx, sy, sz));
+    if (color === GLASS) {
+      this.notePane(shape, m4.clone(), new THREE.Vector3(sx, sy, sz));
+      // Encode the interior in the unused space between UV tiles.
+      const kind = Math.floor(seeded(x+"/"+y+"/"+z+"/room")()*4);
+      const uv = g.attributes.uv!;
+      const phase = Math.floor(seeded(x+"/"+y+"/"+z+"/pass")()*49);
+      for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)+2*kind,uv.getY(i)+2*phase);
+    }
     const c = colorOf(color);
     const n = g.attributes.position!.count;
     const data = new Float32Array(n * 3);
@@ -588,16 +597,125 @@ const PORCH_TRIM = "#ece8dd";
 const PORCH_CLEAR = 2.35;
 const PORCH_PITCH = 0.1;
 
+const ICE_TIP = new THREE.ConeGeometry(1, 1, 6);
+const DRIFT = new THREE.SphereGeometry(1, 7, 4);
+
+// Snow collects in scallops over the lip. Meltwater freezes in clusters
+// under the heavier pockets. All pieces share the section's opaque batch.
+function frozenEave(s: Mesher, key: string, x: number, z: number, width: number, y: number, grade = 0) {
+  const rand = seeded(key+"/thaw");
+  for (let u = -width/2+0.12; u < width/2; u += 0.34+rand()*0.26) {
+    const h = y-grade*u;
+    const load = rand();
+    s.add(DRIFT, SNOW_COLOR, x+0.09,h+0.075,z+u,0.19,0.06+load*0.10,0.28+rand()*0.18,Math.atan(grade));
+    if (load < 0.33) continue;
+    const longest = 0.16+load*load*0.49;
+    for (let i=-2; i<=2; i++) {
+      const dz = i*0.068+rand()*0.021;
+      const length = longest*(i===0 ? 1 : 0.18+rand()*0.54);
+      const radius = 0.014+length*0.052;
+      s.add(ICE_TIP, i%2 ? "#c1d9ea" : "#e1f3ff", x-0.018-rand()*0.026,
+        h-grade*dz+0.07-length/2,z+u+dz,radius,length,radius,Math.PI);
+    }
+  }
+}
+
+// Low-poly pieces for the larger neighborhood batch. Keep the drift against
+// the outer edge of the tread, leaving the middle at its physics height.
+const CRUST = new THREE.SphereGeometry(1, 7, 4);
+function shovelEdges(s: Mesher, alongX: boolean, x: number, y: number, z: number, length: number, width: number) {
+  const rand = seeded(x+"/"+z+"/cut");
+  const count = Math.ceil(length/0.65);
+  const stride = length/count;
+  // Sweep a steep inside cut and a soft outer shoulder along both edges.
+  // Sink the ends into the tread so every rise has a closed snow lip.
+  const points:number[] = [], colors:number[] = [], indices:number[] = [];
+  const slices = Math.max(4, Math.ceil(length/0.19));
+  for (const side of [-1,1]) {
+    const reverse = alongX ? side<0 : side>0;
+    for (let j=0; j<=slices; j++) {
+      const u = length*(j/slices-0.5);
+      const cut = width/2 - 0.095 + (rand()-0.5)*0.075;
+      const h = j===0 || j===slices ? -0.025 : 0.115+rand()*0.115;
+      const start = points.length/3;
+      function vertex(offset:number, rise:number, light:number) {
+        const v = side*(cut+offset);
+        points.push(x+(alongX ? u : v), y+rise, z+(alongX ? v : u));
+        colors.push(light*0.94,light*0.975,light);
+      }
+      vertex(-0.055,-0.035,0.62);
+      vertex(0,h*0.72,0.84);
+      vertex(0.09,h,1);
+      vertex(0.24,h*0.79,0.94);
+      vertex(0.47,-0.05,0.78);
+      if (!j) continue;
+      for (let k=start; k<start+4; k++) {
+        const a=k-5;
+        if (reverse) indices.push(a,k,a+1,k,k+1,a+1);
+        else indices.push(a,a+1,k,k,a+1,k+1);
+      }
+    }
+  }
+  const ridge = new THREE.BufferGeometry();
+  ridge.setAttribute("position",new THREE.Float32BufferAttribute(points,3));
+  ridge.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  ridge.setAttribute("uv",new THREE.Float32BufferAttribute(new Float32Array(points.length/3*2),2));
+  ridge.setIndex(indices);
+  ridge.computeVertexNormals();
+  s.append(ridge);
+  for (let i=0; i<count; i++) {
+    const u = (i+0.5)*stride-length/2;
+    const v = (rand()-0.5)*width*0.57;
+    s.add(UNIT_BOX,"#d5dde4",x+(alongX ? u : v),y+0.006,z+(alongX ? v : u),
+      alongX ? stride*0.71 : 0.025,0.01,alongX ? 0.025 : stride*0.71,0,(rand()-0.5)*0.14);
+  }
+}
+
+function shoveledSteps(s: Mesher, b: WorldBox) {
+  const rand = seeded(b.id+"/blade");
+  function swath(x:number, y:number, half:number, depth:number) {
+    for (const side of [-1,1]) {
+      const count = Math.ceil(depth/0.34);
+      for (let i=0; i<count; i++) {
+        const px = x-depth/2+(i+0.5)*depth/count;
+        const pz = b.z+side*(half+rand()*0.11);
+        const height = 0.09+rand()*0.15;
+        s.add(DRIFT,"#c6d5e5",px,y-0.04,pz,depth/count*0.86,height+0.05,0.26);
+        s.add(DRIFT,"#f4f8ff",px+0.025,y+height*0.52,pz+side*0.05,depth/count*0.75,height*0.62,0.21);
+        s.add(DRIFT,"#e3edf6",px,y,pz-side*0.22,0.08+rand()*0.12,0.025+rand()*0.05,0.08);
+      }
+    }
+    // Thin windrows between overlapping blade passes, with broken ends.
+    for (let u=-half+0.26; u<half-0.18; u+=0.39+rand()*0.09) {
+      const a = (rand()-0.5)*0.11;
+      const mid = x + (rand()-0.5)*depth*0.36;
+      s.add(UNIT_BOX,"#cad2d9",mid,y+0.005,b.z+u,depth*(0.19+rand()*0.42),0.009,0.012+rand()*0.017,0,a);
+      s.add(UNIT_BOX,"#91989b",mid,y+0.003,b.z+u+0.05,depth*0.38,0.005,0.013,0,a);
+    }
+  }
+  swath(b.x,b.y+b.hy,b.hz,b.hx*2);
+  const walk = fourthWalk(b);
+  if (!walk) return;
+  const depth = walk.maxX-walk.minX, x = walk.minX+depth/2;
+  const surface = 0.043;
+  swath(x,surface,walk.maxZ-b.z,depth);
+  for (let i=0; i<14; i++) {
+    s.add(DRIFT,i%3 ? "#c9d3dc" : "#e1e9ef",walk.minX+rand()*depth,surface,
+      b.z+(rand()-0.5)*b.hz*1.5,0.04+rand()*0.17,0.009,0.025+rand()*0.05);
+  }
+}
+
 /** Sam's house on E 4th St and the one next door had their porches screened in. */
 const SCREENED_PORCHES = ["15 E 4th St", "17 E 4th St"];
 const SCREEN = "#4f5857";
 
 /** A front porch: the box is its deck, facing away from the house wall it stands against. */
 // Looking east from Fourth Street. The paired entrances share a gable at z=50.
-function samFront(s: Mesher, text: Lettering): void {
+function samFront(s: Mesher, glow: Mesher, text: Lettering): void {
   const trim = "#f3ecda", shadow = "#b7b09f", glass = "#354453", red = "#b51f30";
   const panel = (color: string, z: number, y: number, w: number, h: number, x = -116, depth = 0.06) =>
     s.box(color, x, y, z, depth, h, w);
+  frozenEave(s,"sam-upper",-114.08,49.95,10.4,7.83);
   panel(trim, 49.95, 7.68, 10.5, 0.18, -113.9, 0.28);
   panel(SNOW_COLOR, 49.95, 7.83, 10.5, 0.14, -113.9, 0.36);
   for (let i = 0; i < 5; i++) {
@@ -607,13 +725,22 @@ function samFront(s: Mesher, text: Lettering): void {
   panel("#847668", 49.95, 0.875, 10.5, 1.75, -114.9, 2.2);
   panel(trim, 49.95, 1.69, 10.5, 0.12, -116);
   for (const side of [-1, 1]) {
+    const home = side < 0 ? "b0418" : "b0419";
+    s.home = glow.home = home;
+    glow.bedtime = homeLights(seeded(home + "/bedtime"));
     const bay = 50 + side * 3.55;
+    frozenEave(s,"bay"+side,-116.24,bay,3.2,4.61);
+    frozenEave(s,"peak"+side,-116.37,50+side*1.08,2.04,5.06,side*0.43);
     panel(trim, bay, 3.12, 3.3, 2.74, -114.9, 2.2);
     for (let i = 0; i < 4; i++) {
       const z = bay + (i - 1.5) * 0.79;
       panel(shadow, z, 2.05, 0.71, 0.43, -116.01);
       panel(trim, z, 2.05, 0.66, 0.38, -116.02);
-      panel(glass, z, 3.13, 0.72, 1.57, -116.015);
+      (i === (side < 0 ? 2 : 1) ? glow : s).box(GLASS,-116.015,3.13,z,0.06,1.57,0.72);
+      // Keep the fitted porch shades in front of the frosted glass.
+      const shade = side < 0 ? [0.36,0.23,0.24,0.44][i]! : 0.58;
+      panel(side < 0 ? "#938e85" : "#757775",z,3.91-shade/2,0.696,shade,-116.05,0.01);
+      panel("#c5bdac",z,3.91-shade,0.7,0.021,-116.057,0.012);
       if (i === 1 || i === 2) panel(trim, z, 3.13, 0.73, 0.045, -116.05);
       panel(glass, z, 4.11, 0.72, 0.25, -116.015);
     }
@@ -624,8 +751,9 @@ function samFront(s: Mesher, text: Lettering): void {
     for (let i = 0; i < 3; i++) {
       const z = 50 + side * (1.05 + 1.69 * i);
       panel(trim, z, 5.89, 0.84, 1.62, -113.84, 0.1);
-      panel(i === 2 ? "#d6a372" : glass, z, 5.9, 0.7, 1.48, -113.9);
+      (i === 2 ? glow : s).box(GLASS,-113.9,5.9,z,0.06,1.48,0.7);
       panel(trim, z, 5.9, 0.74, 0.05, -113.94);
+      s.add(DRIFT,SNOW_COLOR,-114,5.13,z,0.13,0.067,0.47);
       panel(trim, z, 5.07, 0.97, 0.1, -113.92, 0.23);
       for (let k = -4; k <= 4; k++)
         s.add(UNIT_BOX, "#74382a", -113.86, 6.82 - k*k*0.006, z+k*0.12, 0.13, 0.2, 0.113, k*0.09);
@@ -669,7 +797,7 @@ function samFront(s: Mesher, text: Lettering): void {
   s.add(UNIT_BOX, trim, -116.75, 2.31, 50, 1.57, 0.06, 0.06, 0, 0, Math.atan(0.5));
 }
 
-function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
+function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): void {
   const face = facingOf(box) ?? "s";
   const [ox, oz] = OUT[face];
   const alongX = oz !== 0;
@@ -715,6 +843,49 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
   const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
   const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, -gap], [gap, span / 2]];
   const screened = SCREENED_PORCHES.includes(box.address ?? "");
+  // Keep props against a post or the wall, outside the route up the steps.
+  const decor = seeded(box.id+"/january");
+  const corner = (decor()<0.5 ? -1 : 1)*(width/2-0.57);
+  const item = decor();
+  if (!screened && width>3.6) {
+    if (item<0.29) {
+      // A molded plastic sled with rolled sides and a hand hold.
+      const paint = decor()<0.58 ? "#bc2a21" : "#166ea4";
+      const piece = (color:string, u:number, h:number, w:number, tall:number, d:number) =>
+        part(color,corner+u,top+h,edge-0.15-h*0.2,w,tall,d,-0.2);
+      piece(paint,0,0.57,0.49,1.16,0.06);
+      for (const side of [-1,1]) {
+        piece(paint,side*0.24,0.57,0.055,1.12,0.13);
+        piece("#ede4c5",side*0.16,1.14,0.022,0.21,0.04);
+      }
+      piece("#ede4c5",0,1.24,0.34,0.025,0.04);
+    } else if (item<0.6) {
+      const out = edge-0.21;
+      part("#943627",corner,top+0.19,out,0.48,0.37,0.09);
+      part("#b6bcc0",corner,top+0.03,out+0.04,0.5,0.055,0.055);
+      part("#a67946",corner,top+0.83,out-0.09,0.05,1.09,0.05,-0.16);
+      for (const side of [-1,1]) part("#243337",corner+side*0.075,top+1.4,out-0.18,0.03,0.16,0.04);
+      for (const h of [1.32,1.48]) part("#243337",corner,top+h,out-0.18,0.18,0.035,0.04);
+    }
+    if (decor()<0.47) {
+      const u = (corner>0 ? -1 : 1)*(gap+0.15);
+      part("#3877ad",u,top+0.06,edge-0.25,0.42,0.115,0.16);
+      part("#e0d9c4",u+0.19,top+0.06,edge-0.25,0.065,0.097,0.135);
+      part("#202e39",u,top+0.065,edge-0.25,0.014,0.12,0.17);
+    }
+    // A few evergreen swags still tied to the rail with red bows.
+    if (runs.length && decor()<0.28) {
+      for (const [a,b] of runs) {
+        if (b-a<0.9) continue;
+        for (let j=0;j<7;j++) {
+          const f=j/6;
+          part("#244530",a+(b-a)*f,top+0.85-0.19*Math.sin(f*Math.PI),edge+0.06,(b-a)/6+0.02,0.13,0.08);
+        }
+        part("#a52027",(a+b)/2,top+0.68,edge+0.11,0.19,0.11,0.07);
+      }
+    }
+  }
+
   if (screened) {
     // Screened in: a boarded knee wall, then dark insect screen up to the header, in white frames,
     // across the front and down both ends, with a screen door at the head of the stairs.
@@ -755,6 +926,38 @@ function porch(solid: Mesher, text: Lettering, box: WorldBox): void {
     }
   }
 
+  if (["b0415-porch","b0420-porch","b0423-porch"].includes(box.id)) {
+    frozenEave(solid,box.id,box.x-box.hx-0.4,box.z,width,top+PORCH_CLEAR+0.18);
+    if (!screened) for (const [a,b] of runs) if (b>a)
+      solid.add(DRIFT,SNOW_COLOR,box.x-edge,top+0.9,box.z+(a+b)/2,0.066,0.055,(b-a)/2);
+  } else {
+    const thaw = seeded(box.id+"/gutter");
+    const lip = depth/2+0.38;
+    const level = top+PORCH_CLEAR+0.11;
+    const along = (u: number, out: number) => [
+      box.x+(alongX ? u : ox*out), box.z+(alongX ? oz*out : u)
+    ] as const;
+    // Patches of snow above the gutter. Only some downspouts freeze over.
+    const icy = thaw()<0.72;
+    for (let u=-width/2+0.48; u<width/2; u+=0.82+thaw()*0.65) {
+      const [x,z] = along(u,lip-0.09);
+      const size = 0.39+thaw()*0.29;
+      winter.add(CRUST,SNOW_COLOR,x,level+0.09,z,alongX ? size : 0.18,0.08+thaw()*0.09,alongX ? 0.18 : size);
+      if (!icy || thaw()<0.5) continue;
+      const longest = 0.21+thaw()*0.45;
+      for (let k=-2; k<=2; k++) {
+        const [px,pz] = along(u+k*0.083+thaw()*0.03,lip+0.026);
+        const height = longest*(k===0 ? 1 : 0.16+thaw()*0.63);
+        const r = 0.015+height*0.047;
+        winter.add(ICE_TIP,k%2 ? "#bcd6e9" : "#e3f3fc",px,level-height/2,pz,r,height,r,Math.PI);
+      }
+    }
+    if (!screened) for (const [a,b] of runs) {
+      if (b-a<0.15) continue;
+      const [x,z] = along((a+b)/2,edge);
+      winter.add(CRUST,SNOW_COLOR,x,top+0.89,z,alongX ? (b-a)/2 : 0.07,0.067,alongX ? 0.07 : (b-a)/2);
+    }
+  }
   const roofDepth = depth + 0.35;
   part("#a8adae", 0, top + PORCH_CLEAR + 0.04, depth / 2 + 0.36, width + 0.3, 0.11, 0.12);
   const roofY = top + PORCH_CLEAR + 0.08 + (PORCH_PITCH * roofDepth) / 2;
@@ -1185,6 +1388,11 @@ function bigBush(solid: Mesher, box: WorldBox): void {
 function trashCan(solid: Mesher, box: WorldBox): void {
   const { x, z, hx: r } = box;
   const top = box.hy * 2;
+  const drift = seeded(box.id+"/buried");
+  for (let i=0; i<4; i++) {
+    const a = i*1.6+drift()*0.4;
+    solid.add(CRUST,SNOW_COLOR,x+r*Math.cos(a),0.04,z+r*Math.sin(a),r*1.14,top*(0.21+drift()*0.33),r);
+  }
   solid.add(DISC, "#8d949b", x, top * 0.45, z, r * 0.94, top * 0.9, r * 0.94);
   for (const y of [0.06, 0.34, 0.62, 0.86]) solid.add(DISC, "#757c84", x, top * y, z, r, 0.045, r);
   solid.add(DISC, "#a2a9b0", x, top * 0.92, z, r * 1.06, 0.06, r * 1.06);
@@ -1256,6 +1464,21 @@ function firTier() {
 }
 const FIR = firTier();
 
+// Wind strips snow off exposed tips and leaves heavier lobes on the lee side.
+const snowTiers = [0, 2.1, 4.2].map(phase => {
+  const tier = firTier();
+  const p = tier.attributes.position!;
+  for (let i=0; i<p.count; i++) {
+    const x=p.getX(i), z=p.getZ(i);
+    if (x*x+z*z < 0.1) continue;
+    const angle = Math.atan2(x,z);
+    const load = 0.10*Math.sin(angle+phase)+0.06*Math.cos(3*angle-phase);
+    p.setXYZ(i,x*(1+load),p.getY(i)-load*0.74,z*(1+load));
+  }
+  tier.computeVertexNormals();
+  return tier;
+});
+
 function pine(solid: Mesher, box: WorldBox): void {
   const low = box.variant === "pine";
   // Stable per tree, including when the neighbourhood section is rebuilt.
@@ -1277,7 +1500,7 @@ function pine(solid: Mesher, box: WorldBox): void {
     const turn = rnd() * Math.PI * 2;
     solid.add(FIR, i % 2 ? "#214337" : "#305748", box.x, y, box.z, r, h, r, 0, turn, 0);
     const snow = r * (coverage + rnd() * 0.1 - 0.05);
-    solid.add(FIR, SNOW_COLOR, box.x, y + h * 0.14, box.z, snow, h * 0.82, snow, 0, turn, 0);
+    solid.add(snowTiers[i % snowTiers.length]!, SNOW_COLOR, box.x, y + h * 0.14, box.z, snow, h * 0.82, snow, 0, turn, 0);
   }
 }
 
@@ -1768,14 +1991,31 @@ function bush(solid: Mesher, box: WorldBox): void {
   solid.add(SNOW_CLUMP, SNOW_COLOR, box.x, box.y - box.hy + h * 0.92, box.z, box.hx * 0.9, h * 0.22, box.hz * 0.9);
 }
 
-function fence(solid: Mesher, box: WorldBox): void {
+function fence(solid: Mesher, winter: Mesher, box: WorldBox): void {
   solid.box(box.color ?? "#8a6a4a", box.x, box.y, box.z, box.hx * 2, box.hy * 2, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy + 0.04, box.z, box.hx * 2 + 0.06, 0.08, box.hz * 2 + 0.06);
+  const alongX = box.hx>box.hz;
+  const half = Math.max(box.hx,box.hz), thick = Math.min(box.hx,box.hz);
+  const rand = seeded(box.id+"/fence-drift");
+  const spans = Math.ceil(half*2/2.45);
+  const top = box.y+box.hy;
+  for (let i=0; i<=spans; i++) {
+    const u = (i/spans-0.5)*2*half;
+    const x = box.x+(alongX ? u : 0), z = box.z+(alongX ? 0 : u);
+    const post = thick*2+0.065;
+    winter.box(box.color ?? "#826247",x,box.y+0.09,z,alongX ? 0.14 : post,box.hy*2+0.09,alongX ? post : 0.14);
+    winter.add(CRUST,SNOW_COLOR,x,top+0.15,z,alongX ? 0.12 : post*0.68,0.085,alongX ? post*0.68 : 0.12);
+    if (i===spans || rand()<0.17) continue;
+    const d = half/spans, wide = d*(0.63+rand()*0.37);
+    winter.add(CRUST,SNOW_COLOR,x+(alongX ? d : 0),top+0.07,z+(alongX ? 0 : d),
+      alongX ? wide : thick+0.06,0.05+rand()*0.09,alongX ? thick+0.06 : wide);
+  }
 }
 
 // ----------------------------------------------------------------- sections
 
 interface Flat {
+  frontWalk?: "x" | "z";
   rect: Rect;
   y: number;
   color: string;
@@ -1877,14 +2117,14 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     return s;
   };
   // A long street is cut where it crosses from one section into the next.
-  const flat = (r: Rect, y: number, color: string, openings?: Rect[]) => {
+  const flat = (r: Rect, y: number, color: string, openings?: Rect[], frontWalk?: "x" | "z") => {
     for (let ix = sectionOf(r.minX); ix <= sectionOf(r.maxX - 1e-6); ix++) {
       for (let iz = sectionOf(r.minZ); iz <= sectionOf(r.maxZ - 1e-6); iz++) {
         const s = at(ix * SECTION + 1, iz * SECTION + 1);
         const rect = { minX: Math.max(r.minX, s.minX), maxX: Math.min(r.maxX, s.maxX), minZ: Math.max(r.minZ, s.minZ), maxZ: Math.min(r.maxZ, s.maxZ) };
         if (rect.maxX <= rect.minX || rect.maxZ <= rect.minZ) continue;
         if (openings) s.streets.push({ road: r, rect, openings });
-        else s.flats.push({ rect, y, color });
+        else s.flats.push({ rect, y, color, frontWalk });
       }
     }
   };
@@ -1892,10 +2132,10 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
   const cuts = world.boxes.filter(b => b.variant?.includes("-clear-") || b.variant?.includes("-dig-")).map(b => ({
     minX: b.x-b.hx-0.5, maxX: b.x+b.hx+0.5, minZ: b.z-b.hz-0.5, maxZ: b.z+b.hz+0.5,
   }));
-  const crossings = [...world.roads, ...(world.paved ?? []), ...cuts];
+  const crossings = [...world.roads, ...(world.paved ?? []).filter(r => !r.frontWalk), ...cuts];
   for (const r of world.sidewalks) flat(r, 0.025, "#b4bac1");
   // Later paved areas sit a hair higher, so a pool can lie on its deck.
-  for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55");
+  for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55", undefined, r.frontWalk);
 
   for (const road of world.roads) {
     const w = road.maxX - road.minX;
@@ -2028,6 +2268,7 @@ function trimPorch(bulbs: Bulbs, box: WorldBox): void {
 }
 
 interface Built {
+  winter: THREE.BufferGeometry | null;
   flues: THREE.Vector3[];
   entries: Map<string, Entry>;
   panes: Pane[];
@@ -2054,6 +2295,7 @@ function buildSection(data: SectionData): Built {
     for (const bank of curbBanks(piece)) flats.append(bank);
   }
   const solid = new Mesher();
+  const winter = new Mesher();
   const glow = new Mesher(null);
   const text = new Lettering();
   const numbers = new Lettering();
@@ -2063,7 +2305,13 @@ function buildSection(data: SectionData): Built {
   const pools = new Mesher();
   for (const pole of data.poles) utilityPole(solid, pole);
   for (const s of data.signs) streetSign(solid, text, s);
-  for (const f of data.flats) flats.flat(f.color, f.rect, f.y);
+  for (const f of data.flats) {
+    flats.flat(f.color, f.rect, f.y);
+    if (!f.frontWalk) continue;
+    const {minX,maxX,minZ,maxZ} = f.rect;
+    const dx = maxX-minX, dz = maxZ-minZ, alongX = f.frontWalk==="x";
+    shovelEdges(winter,alongX,(minX+maxX)/2,f.y,(minZ+maxZ)/2,alongX ? dx : dz,alongX ? dz : dx);
+  }
   for (const [x, z, alongX] of data.dashes) flats.add(UNIT_PLANE, "#d8c46a", x, 0.04, z, alongX ? 3 : 0.18, 1, alongX ? 0.18 : 3);
   for (const [x1, z1, x2, z2] of data.lines) {
     flats.add(UNIT_PLANE, "#e8e8e2", (x1 + x2) / 2, 0.045, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1), 1, 0.12, 0, Math.atan2(-(z2 - z1), x2 - x1), 0);
@@ -2103,7 +2351,12 @@ function buildSection(data: SectionData): Built {
     if (b.variant === "timber-hoop") { schoolyardHoop(solid); continue; }
     if (b.variant === "backboard") continue;
     if (b.id.startsWith("pool-lot-") || b.id.startsWith("stans-lot-")) shovelMarks(flats, b);
-    if (b.id === "b0418-porch") samFront(solid, numbers);
+    if (fourthStair(b)) shoveledSteps(solid,b);
+    else if (b.variant==="stair" && /^b\d+-(step|stair)\d+$/.test(b.id)) {
+      const alongX = b.hx<b.hz;
+      shovelEdges(winter,alongX,b.x,b.y+b.hy,b.z,2*Math.min(b.hx,b.hz),2*Math.max(b.hx,b.hz));
+    }
+    if (b.id === "b0418-porch") samFront(solid, glow, numbers);
     if (b.variant === "sam-part" || b.id === "b0418-porch" || b.id === "b0419-porch") continue;
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
     if (b.kind === "house") {
@@ -2117,7 +2370,7 @@ function buildSection(data: SectionData): Built {
       building(solid, glow, numbers, b);
     }
     else if (b.kind === "fence" && b.variant === "chainlink") chainLink(solid, wire, b);
-    else if (b.kind === "fence") fence(solid, b);
+    else if (b.kind === "fence") fence(solid, winter, b);
     else if (b.kind === "tree" && b.variant === "bare") bareTree(solid, b);
     else if (b.kind === "tree") pine(solid, b);
     else if (b.variant === "snow-fort") {
@@ -2140,7 +2393,7 @@ function buildSection(data: SectionData): Built {
     else if (b.variant === "trashcan") trashCan(solid, b);
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) {
-      porch(solid, numbers, b);
+      porch(solid, winter, numbers, b);
       trimPorch(bulbs, b);
     }
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
@@ -2159,7 +2412,7 @@ function buildSection(data: SectionData): Built {
   }
   const addresses = numbers.build();
   addresses?.computeVertexNormals();
-  return { flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { winter:winter.build(), flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -2206,15 +2459,19 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
     }
     return () => { for (const home of built.entries.keys()) game.doors.delete(home); };
   }, [game, built, familyHomes, gailHome]);
+  const winterMesh = useRef<THREE.Mesh>(null);
   const porchLamp = useRef<THREE.Mesh>(null);
   const nextDoorCheck = useRef(0);
+  const nextVisit = useRef(9+seeded(data.key+"/visit")()*12);
+  const lampUntil = useRef(0);
   useFrame(({clock}) => {
     const time = clock.elapsedTime;
     let changed = false;
+    if (winterMesh.current) winterMesh.current.visible = distanceTo(data,game.selfPos.x,game.selfPos.z)<48;
     if (porchLamp.current && time >= nextDoorCheck.current) {
       nextDoorCheck.current = time + 0.2;
       const lamp = porchLamp.current;
-      lamp.visible = false;
+      lamp.visible = time < lampUntil.current && daylight.night > 0.5;
       const p = game.selfPos;
       if (daylight.night > 0.5 && distanceTo(data,p.x,p.z) < 18) {
         let best = 25;
@@ -2222,8 +2479,27 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
           const d = (door.x-p.x)**2 + (door.z-p.z)**2;
           if (d >= best) continue;
           best = d;
+          lampUntil.current = time+5;
           lamp.visible = true;
           lamp.position.set(door.x,door.y+2.24,door.z);
+        }
+      }
+    }
+    // Brief, quiet visits. Player interactions always take priority.
+    if (time >= nextVisit.current && distanceTo(data,game.selfPos.x,game.selfPos.z)<24) {
+      const hour = daylight.minutes/60;
+      const peak = hour>=12 && hour<16;
+      nextVisit.current = time+(peak ? 19 : 42)+Math.random()*15;
+      if (hour>=9 && hour<20 && daylight.weather.flakes<0.87 && !responses.current.size) {
+        const options = [...built.entries].filter(([id,door])=>{
+          const distance = Math.hypot(door.x-game.selfPos.x,door.z-game.selfPos.z);
+          return !familyHomes.has(id) && !pending.current.has(id) && distance>6 && distance<24;
+        });
+        const choice = options[Math.floor(Math.random()*options.length)];
+        if (choice) {
+          const [home,door] = choice;
+          responses.current.set(home,{home,door,ambient:true,level:0,start:time,delay:0.1,pane:-1});
+          changed=true;
         }
       }
     }
@@ -2288,7 +2564,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       const level = previous && time-previous.time<90 ? Math.min(3,previous.level+1) : 1;
       strikes.current.set(hit.home,{tick:hitTick,time,level});
       // Keep the same actor on the porch if another pane breaks mid-warning.
-      if (existing?.door && !existing.greeting && time < existing.start+existing.delay+4.8) {
+      if (existing?.door && !existing.ambient && !existing.greeting && time < existing.start+existing.delay+4.8) {
         existing.level = level;
         if (next.has(existing.pane)) {
           existing.light?.removeFromParent();
@@ -2349,6 +2625,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       built.brick?.dispose();
       built.siding?.dispose();
       built.solid?.dispose();
+      built.winter?.dispose();
       built.glow?.dispose();
       built.numbers?.dispose();
       built.text?.dispose();
@@ -2369,6 +2646,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
       {built.brick && <mesh geometry={built.brick} material={materials.brick} castShadow receiveShadow />}
       {built.siding && <mesh geometry={built.siding} material={materials.siding} castShadow receiveShadow />}
+      {built.winter && <mesh ref={winterMesh} geometry={built.winter} material={materials.solid} receiveShadow />}
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
       {residents.map(r => <Homeowner key={r.home + r.start} game={game} reaction={r} />)}
@@ -2411,7 +2689,12 @@ export function World({ game }: { game: Game }) {
     () => {
       const atlas = makeGlyphAtlas();
       const glow = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: "#ffcf66", emissiveIntensity: 0.5, roughness: 0.6 });
+      const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
+      const atlasGlass = makeWindowAtlas(seeded("window frost"));
+      solid.addEventListener("dispose",()=>atlasGlass.dispose());
+      solid.onBeforeCompile = shader => windowGlass(shader,atlasGlass,false,GLASS);
       glow.onBeforeCompile = shader => {
+        windowGlass(shader,atlasGlass,true,GLASS);
         shader.uniforms.uBedtime = { get value() { return daylight.bedtime; } };
         shader.uniforms.uTvTime = { get value() { return daylight.tvNight ? performance.now() / 1000 : -1; } };
         shader.vertexShader = `
@@ -2439,7 +2722,7 @@ export function World({ game }: { game: Game }) {
         flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
         brick: wallMaterial(true, seeded("brick")),
         siding: wallMaterial(false, seeded("siding")),
-        solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 }),
+        solid,
         glow,
         wake: new THREE.MeshBasicMaterial({ color: "#ffd488", polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
         wire: new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 }),

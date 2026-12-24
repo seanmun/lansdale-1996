@@ -64,6 +64,11 @@ export function roadMaterial(stormTick: () => number) {
       .replace("#include <roughnessmap_fragment>", `
         #include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.97, freshSnow);
+      `)
+      .replace("#include <opaque_fragment>", `
+        float grazing = 1.0-abs(dot(normal,normalize(vViewPosition)));
+        float sheen = (1.-smoothstep(.32,.8,roughnessFactor))*grazing*grazing;
+        outgoingLight += vec3(.18,.26,.36)*sheen*min(1.,outgoingLight.b*5.);
       `);
   };
   return material;

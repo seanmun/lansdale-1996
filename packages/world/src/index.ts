@@ -35,3 +35,4 @@ export function getWorld(id: string): WorldManifest {
   return w;
 }
 export { stStans } from "./stStans";
+export { fourthWalk, fourthStair } from "./fourthWinter";

@@ -9,7 +9,7 @@ interface Props {
   busy: boolean;
   error: string;
   /** `code` is a room code, null for a new room, or undefined to play alone. */
-  onJoin: (name: string, character: string, code: string | null | undefined, poolStart?: "poolfight" | "court" | "sled" | "stans") => void;
+  onJoin: (name: string, character: string, code: string | null | undefined) => void;
 }
 
 const NAME_KEY = "lansdale.name";
@@ -59,13 +59,13 @@ export function Lobby({ initialCode, busy, error, onJoin }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [turn]);
 
-  const go = (target: string | null | undefined, poolStart?: "poolfight" | "court" | "sled" | "stans") => {
+  const go = (target: string | null | undefined) => {
     if (busy) return;
     // With no name typed, you go by your character's.
     const clean = name.trim() ? sanitizeName(name) : current.name;
     if (name.trim()) remember(NAME_KEY, clean);
     remember(CHARACTER_KEY, character);
-    onJoin(clean, character, target, poolStart);
+    onJoin(clean, character, target);
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -125,18 +125,6 @@ export function Lobby({ initialCode, busy, error, onJoin }: Props) {
           </label>
           <button type="button" className="primary" disabled={busy} onClick={() => go(undefined)} data-testid="solo">
             {busy ? "Starting..." : "Play solo"}
-          </button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined, "poolfight")} data-testid="pool-fight">
-            Solo snowball fight · 4th Street Pool · 2 PM
-          </button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined, "court")} data-testid="pool-court">
-            Meet Miller &amp; Stine · Pool court · 2 PM
-          </button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined, "sled")} data-testid="pool-sled">
-            Sled the pool hill · 2 PM
-          </button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => go(undefined, "stans")} data-testid="stans">
-            St. Stan’s · Schoolyard hoop · 2 PM
           </button>
           <div className="or">or play with friends</div>
           <label>

@@ -1,3 +1,5 @@
+import { daylight } from "./Sky";
+import { useHud } from "../game/store";
 import { sfx } from "../game/audio";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -105,7 +107,7 @@ export function WinterTrail({
     },
     [maps, t],
   );
-  useFrame(({ clock }) => {
+  useFrame(({ clock, gl, camera }) => {
     const actor = root.current,
       now = clock.elapsedTime;
     const view = entry.self ? game.self : game.remotes.get(entry.id)?.view;
@@ -163,26 +165,34 @@ export function WinterTrail({
     }
     t.colors.needsUpdate = true;
     const mist = puff.current;
-    if (!actor.visible || !active || anim === Anim.Climb) {
+    const headset = entry.self && gl.xr.isPresenting;
+    const exertion = running || (entry.self && !!useHud.getState().chasedBy);
+    if ((!actor.visible && !headset) || !active || anim === Anim.Climb) {
       mist.visible = false;
       t.exhale = -10;
       return;
     }
     if (now >= t.nextBreath) {
       t.exhale = now;
-      t.nextBreath = now + (running ? 1.1 : 2.65) + entry.slot * 0.035;
+      t.nextBreath = now + (exertion ? 0.95 : 2.65) + entry.slot * 0.035;
       t.direction.set(-Math.sin(yaw), 0, -Math.cos(yaw));
       t.cloud.copy(p).addScaledVector(t.direction, 0.16);
       t.cloud.y += PLAYER.height * (CHARACTER_SIZE[entry.character] ?? 1) * 0.86;
     }
-    const age = (now - t.exhale) / (running ? 1.05 : 1.46);
+    const age = (now - t.exhale) / (exertion ? 0.92 : 1.46);
+    if (headset) {
+      camera.getWorldDirection(t.direction);
+      camera.getWorldPosition(t.cloud);
+      t.cloud.addScaledVector(t.direction,0.48);
+      t.cloud.y -= 0.18;
+    }
     mist.visible = age < 1;
     if (!mist.visible) return;
     mist.position.copy(t.cloud).addScaledVector(t.direction, age * 0.54);
-    mist.position.y += age * 0.22;
-    mist.position.x += age * age * 0.14;
-    mist.scale.setScalar(0.2 + age * 0.72);
-    mist.material.opacity = Math.sin(Math.PI * age) * 0.68;
+    mist.position.y += age * (headset ? 0.08 : 0.22);
+    mist.position.x += age * age * daylight.weather.wind * (headset ? 0.15 : 0.38);
+    mist.scale.setScalar((0.18 + age * 0.68)*(headset ? 0.52 : 1));
+    mist.material.opacity = Math.sin(Math.PI * age) * (exertion ? 0.72 : 0.47)*(headset ? 0.31 : 1);
   });
   return (
     <>

@@ -272,6 +272,12 @@ export function Snowfall() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(data, 3));
     const material = new THREE.PointsMaterial({ color: "#ffffff", size: 0.11, map: dotTexture(), transparent: true, opacity: 0.9, depthWrite: false });
+    geometry.setAttribute("flakeScale",new THREE.BufferAttribute(
+      Float32Array.from({length:FLAKES},(_,i)=>0.57+(i%7)*0.14),1));
+    material.onBeforeCompile = shader => {
+      shader.vertexShader = "attribute float flakeScale;\n"+shader.vertexShader.replace(
+        "gl_PointSize = size;", "gl_PointSize = size * flakeScale;");
+    };
     const obj = new THREE.Points(geometry, material);
     obj.frustumCulled = false;
     return obj;
@@ -285,7 +291,9 @@ export function Snowfall() {
     for (let i = 0; i < FLAKES; i++) {
       const o = i * 3;
       a[o + 1]! -= (1.6 + (i % 7) * 0.22) * dt;
-      a[o]! += daylight.weather.wind * dt;
+      const curl = Math.sin(a[o+1]!*0.87+i);
+      a[o]! += (daylight.weather.wind+0.36*curl)*dt;
+      a[o+2]! += 0.25*curl*dt;
       if (a[o + 1]! < 0) a[o + 1]! += HEIGHT;
       // Keep the volume centered on the camera by wrapping flakes that drift out of it.
       const dx = a[o]! - camera.matrixWorld.elements[12]!;

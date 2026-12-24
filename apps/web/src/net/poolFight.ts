@@ -109,7 +109,7 @@ class Kid {
       }
       return;
     }
-    const peer = kids[(this.index + 1 + this.throws % 2) % kids.length]!;
+    const peer = kids[(this.index + 1 + this.throws % (kids.length - 1)) % kids.length]!;
     const target = tick < this.engagedUntil && !me.hide && !me.caughtUntil &&
       distance(me.state,p.state) < 24 ? me : peer.player;
     const dx = target.state.x - p.state.x, dz = target.state.z - p.state.z;
@@ -145,23 +145,22 @@ export class PoolFight {
     return this.kids.some(k => k.player.id === id && k.aiming);
   }
 
-  step(sim: GameSim, me: SimPlayer, open = true) {
+  step(sim: GameSim, me: SimPlayer, open = true, turnout = 3) {
     if (sim.world.id !== "lansdale") return;
     const range = distance(center, me.state);
-    if (!open || range > 55 || sim.phase !== FightPhase.Idle) {
-      if (this.kids.length) {
-        for (const k of this.kids) sim.removePlayer(k.player.id);
-        for (const [id, ball] of sim.snowballs) if (this.kids.some(k => k.player.id === ball.owner)) sim.snowballs.delete(id);
-        this.kids = [];
-      }
-      return;
+    const playing = open && sim.phase === FightPhase.Idle && range < (this.kids.length ? 55 : 40);
+    const count = playing ? Math.min(3, Math.max(2, turnout)) : 0;
+    while (this.kids.length > count) {
+      const id = this.kids.pop()!.player.id;
+      sim.removePlayer(id);
+      for (const [key, ball] of sim.snowballs) if (ball.owner === id) sim.snowballs.delete(key);
     }
-    if (!this.kids.length && range < 40) {
+    if (this.kids.length < count) {
       const cast = ["patrick", "anthony", "kevin", "sam"].filter(id => id !== me.character);
-      this.kids = lanes.map((_, i) => {
-        const kid = CHARACTERS.find(c => c.id === cast[i])!;
-        return new Kid(sim.addPlayer("pool-kid-" + i, kid.name, kid.id), i, sim.tick);
-      });
+      while (this.kids.length < count) {
+        const i = this.kids.length, kid = CHARACTERS.find(c => c.id === cast[i])!;
+        this.kids.push(new Kid(sim.addPlayer("pool-kid-" + i, kid.name, kid.id), i, sim.tick));
+      }
     }
     for (const kid of this.kids) kid.step(sim, this.kids, me);
   }

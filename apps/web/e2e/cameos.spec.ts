@@ -36,9 +36,8 @@ for (const [name,x] of [["miller",16],["stine",13]] as const) {
   });
 }
 
-test("the lobby court shortcut starts with both guests in daylight",async ({page})=>{
-  await page.goto("/");
-  await page.getByTestId("pool-court").click();
+test("the court link starts with both guests in daylight",async ({page})=>{
+  await page.goto("/?solo&at=court&time=14:00&nointro");
   await page.waitForFunction("window.__lansdale?.modelReady");
   expect(await page.evaluate("window.__lansdale.room.activity.guests.map(g=>g.name)")).toEqual(["Miller","Stine"]);
   await page.waitForTimeout(2000);

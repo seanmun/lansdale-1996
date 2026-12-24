@@ -1,3 +1,5 @@
+import { playSchedule } from "../game/visitors";
+import { stStans } from "@lansdale/world";
 import { useFrame } from "@react-three/fiber";
 import { daylight } from "./Sky";
 import { CharacterModel } from "./CharacterModel";
@@ -9,13 +11,16 @@ import type { Game } from "../game/Game";
 
 export function Sled({game}: {game: Game}) {
   const [active,setActive] = useState(false);
+  const [school,setSchool] = useState(false);
   const root = useRef<Group>(null);
   const slope = game.world.boxes.find(b => b.id === hill.id)!;
   useFrame(() => {
     const sled = root.current!;
     const x = game.sledding ? game.selfPos.x : hill.x;
-    const hour = daylight.minutes/60;
-    const busy = hour >= 10 && hour < 17 && Math.hypot(game.selfPos.x+108,game.selfPos.z-hill.z)<42;
+    const schedule = playSchedule(daylight.minutes,daylight.elevation,daylight.weather.flakes);
+    const mound = schedule.mound && Math.hypot(game.selfPos.x-stStans.mound.x, game.selfPos.z-stStans.mound.z)<42;
+    if (mound !== school) setSchool(mound);
+    const busy = schedule.sled && Math.hypot(game.selfPos.x+108,game.selfPos.z-hill.z)<42;
     if (busy !== active) setActive(busy);
     sled.visible = Math.hypot(game.selfPos.x-x, game.selfPos.z-hill.z) < 60;
     if (!sled.visible) return;
@@ -24,15 +29,16 @@ export function Sled({game}: {game: Game}) {
   });
   return <>
     <group ref={root}><RunnerSled/></group>
+    {school && <Suspense fallback={null}><HillKid game={game} mound/></Suspense>}
     {active && <Suspense fallback={null}><HillKid game={game}/></Suspense>}
   </>;
 }
 
 // A separate track leaves the player's sled available even mid-run.
-function HillKid({game}: {game: Game}) {
+function HillKid({game,mound=false}: {game: Game; mound?: boolean}) {
   const body = useRef<Group>(null!), sled = useRef<Group>(null!);
   const state = useRef<AvatarState>({anim:Anim.Idle,snow:SnowState.None,sinceThrow:100,sinceHit:100,aiming:false});
-  const slope = game.world.boxes.find(b => b.id === hill.id)!;
+  const slope = game.world.boxes.find(b => b.id === (mound ? "stans-drift" : hill.id))!;
   const elapsed = useRef(0);
   useFrame((_,dt) => {
     const hour = daylight.minutes/60;
@@ -41,18 +47,21 @@ function HillKid({game}: {game: Game}) {
     if (elapsed.current > (hour >= 12 && hour < 16 ? 16 : 25)) elapsed.current = 0;
     const riding = t < rideDuration;
     const progress = Math.min(1,Math.max(0,(t-rideDuration-0.55)/10));
-    const x = riding ? sledX(t) : sledX(rideDuration)*(1-progress)+hill.x*progress;
-    const z = hill.z-0.57;
+    const start = mound ? stStans.mound.x : hill.x;
+    const end = mound ? start-13 : sledX(rideDuration);
+    const u = riding ? (sledX(t)-hill.x)/(sledX(rideDuration)-hill.x) : 1-progress;
+    const x = start+(end-start)*u;
+    const z = mound ? stStans.mound.z+2 : hill.z-0.57;
     const ground = pileHeight(slope,x,z);
     const walking = progress>0 && progress<1;
     state.current.anim = walking ? Anim.Walk : Anim.Idle;
     state.current.sledding = riding;
     state.current.carrySled = !riding;
     body.current.position.set(x,ground-(riding?0.46:0),z);
-    body.current.rotation.y = riding ? -Math.PI/2 : Math.PI/2;
+    body.current.rotation.y = riding !== mound ? -Math.PI/2 : Math.PI/2;
     sled.current.position.set(x,ground+(riding?0:0.72),z-(riding?0:0.25));
     const tilt = Math.atan2(pileHeight(slope,x+0.4,z)-pileHeight(slope,x-0.4,z),0.8);
-    sled.current.rotation.set(riding?0:Math.PI/2,0,riding?tilt:0.12);
+    sled.current.rotation.set(riding?0:Math.PI/2,mound ? Math.PI : 0,riding?(mound ? -tilt : tilt):0.12);
   });
   return <>
     <group ref={body}>

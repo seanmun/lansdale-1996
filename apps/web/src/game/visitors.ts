@@ -1,3 +1,4 @@
+import { stStans } from "@lansdale/world";
 import type { WorldBox, WorldManifest } from "@lansdale/shared";
 import { easternMinutes, sunVector } from "./sun";
 
@@ -14,6 +15,14 @@ export const visitors = [{
   id: "guest-stine", name: "Stine", character: "stine", url: "/models/stine-meshy.glb",
   ...basketballCourts.fourthStreetPool, x: 13, yaw: -Math.PI/4,
 }];
+
+export function schoolPlayers(self: string) {
+  return ["jason", "gerry", "hanna"].filter(id => id !== self).slice(0,2).map((character,i) => ({
+    id: "school-"+character, character, name: character[0]!.toUpperCase()+character.slice(1),
+    url: "/models/"+character+"-meshy.glb", x: stStans.hoop.x+(i ? 2.1 : -2.1),
+    y:0, z:stStans.hoop.z+4, yaw: i ? 0.55 : -0.55,
+  }));
+}
 
 export function soloVisitors(world: string) {
   return world === "lansdale" ? visitors : [];
@@ -91,12 +100,13 @@ export function brushCrews(boxes: readonly WorldBox[]): Neighbor[] {
   });
 }
 
-export function neighborhoodAt(date: Date, guests: typeof visitors, workers = shovelers) {
+export function neighborhoodAt(date: Date, guests: typeof visitors, workers = shovelers, flakes = 0, school: typeof visitors = []) {
   const hour = easternMinutes(date) / 60;
   const elevation = sunVector(date).elevation;
+  const play = playSchedule(hour*60, elevation, flakes);
   return {
     neighbors: workers.filter(h => elevation > 0 && hour >= h.start && hour < h.end),
-    guests: elevation > 0 && hour >= 11 && hour < 17 ? guests : [],
+    guests: play.court ? (play.school ? [...guests, ...school] : guests) : [],
     // The kids stay out through civil twilight.
     poolFight: elevation > -6 && hour >= 10 && hour < 18,
   };
@@ -109,4 +119,18 @@ export function porchChance(minutes: number): number {
   if (hour < 12) return 0.2 + (hour - 8) * 0.2;
   if (hour < 16) return 1;
   return (21 - hour) / 5;
+}
+
+// Kids keep playing through light snow. A hard squall empties the courts first.
+export function playSchedule(minutes: number, elevation: number, flakes: number) {
+  const hour = minutes / 60;
+  const peak = hour >= 12 && hour < 16;
+  const daylight = elevation > 0;
+  return {
+    court: daylight && hour >= 11 && hour < 17 && flakes < 0.92,
+    school: daylight && peak && flakes < 0.92,
+    sled: daylight && hour >= 10 && hour < 17 && flakes < 0.97,
+    mound: daylight && peak && flakes < 0.85,
+    fightSize: peak && flakes < 0.85 ? 3 : 2,
+  };
 }
