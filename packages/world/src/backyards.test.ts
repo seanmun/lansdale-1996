@@ -25,3 +25,14 @@ describe("winter yards",()=>{
     expect(fences.filter(b=>b.variant==="chainlink").length).toBeGreaterThan(fences.length/2);
   });
 });
+
+it("grounds the Fifth Street garage and leaves a walkable rear entrance at 31",()=>{
+  const garage=lansdale.boxes.find(b=>b.id==="fifth-29-garage")!;
+  const fence=lansdale.boxes.filter(b=>b.id.startsWith("fifth-31-"));
+  expect(fence).toHaveLength(4);
+  expect(garage.y-garage.hy).toBeCloseTo(1.56);
+  for(const b of fence) expect(b.y-b.hy).toBeCloseTo(garage.y-garage.hy);
+  const [north,south]=fence.filter(b=>b.id.includes("rear")).sort((a,b)=>a.z-b.z);
+  expect(south!.z-south!.hz-north!.z-north!.hz).toBeCloseTo(1.3);
+  expect(lansdale.boxes.some(b=>b.id==="b0280-yard-fence")).toBe(false);
+});

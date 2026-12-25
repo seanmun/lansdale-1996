@@ -1,3 +1,4 @@
+import { fourthStair } from "@lansdale/world";
 import { daylight } from "./Sky";
 import { viewDistance } from "./renderQuality";
 import { smooth, noise } from "./snowNoise";
@@ -76,6 +77,8 @@ function terrainOf(world: WorldManifest): Terrain {
     const rect = { minX: b.x - b.hx, maxX: b.x + b.hx, minZ: b.z - b.hz, maxZ: b.z + b.hz };
     if (b.id===fairviewField.id) t.field=b;
     else if (b.variant === "yard" && !b.id.includes("-yard-")) t.yards.add({ ...rect, top: b.y + b.hy });
+    // Raised yards must not project through the exposed concrete of the Fourth Street flight.
+    else if (fourthStair(b)) t.cleared.add(rect);
     else if (b.variant === "stair" || b.variant?.startsWith("porch-")) t.swept.add(rect);
   }
   cache.set(world, t);

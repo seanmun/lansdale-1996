@@ -227,6 +227,8 @@ const parked: WorldManifest = { ...occupied, paved: [...(occupied.paved ?? []), 
 // and their porches share one foundation height, including at the edges.
 const blockHeight=fairviewField.hy*2;
 function onBlock(b:WorldBox,i:number):WorldBox {
+  // Keep the hiding spot beside the garage, clear of its overhead door.
+  if(b.id==="b0278-hidebush") b={...b,z:73.95};
   if(b.kind==="fence" && !b.variant && i%4!==0) b={...b,variant:"chainlink"};
   if(Math.abs(b.x-fairviewField.x)>fairviewField.hx || Math.abs(b.z-fairviewField.z)>fairviewField.hz) return b;
   if(b.variant==="stair" || b.variant==="yard" && !b.id.includes("-yard-") ||
@@ -235,7 +237,21 @@ function onBlock(b:WorldBox,i:number):WorldBox {
   return {...b,y:b.y+rise};
 }
 
+// Rear lots along the raised field. Leave a pedestrian opening in the back run.
+function fifthFence(id:string,x1:number,z1:number,x2:number,z2:number):WorldBox {
+  return {id:"fifth-31-"+id,kind:"fence",variant:"chainlink",x:(x1+x2)/2,z:(z1+z2)/2,
+    y:0.61,hy:0.61,hx:(x2-x1)/2 || 0.055,hz:(z2-z1)/2 || 0.055};
+}
+const fifthYards:WorldBox[]=[
+  {id:"fifth-29-garage",kind:"house",variant:"garage-e",color:"#e6dbc0",
+    x:33.3,z:76.3,y:1.275,hx:2.85,hz:1.95,hy:1.275},
+  fifthFence("north",28.6,79.4,36.25,79.4),
+  fifthFence("south",28.6,84.64,36.25,84.64),
+  fifthFence("rear-n",36.25,79.4,36.25,81.3),
+  fifthFence("rear-s",36.25,82.6,36.25,84.64)
+];
+
 export const lansdale: WorldManifest = {
   ...parked,
-  boxes:[...[...parked.boxes,...backyards(parked,hunt.yard)].map(onBlock),fairviewField]
+  boxes:[...[...parked.boxes,...backyards(parked,hunt.yard),...fifthYards].map(onBlock),fairviewField]
 };

@@ -1,4 +1,3 @@
-import { porchRoom } from "./porchRoom";
 import * as THREE from "three";
 import { daylight } from "./Sky";
 
@@ -95,33 +94,45 @@ export function makeWindowAtlas(random: () => number) {
 
 type Shader = Parameters<THREE.MeshStandardMaterial["onBeforeCompile"]>[0];
 
-export function windowGlass(shader: Shader, atlas: THREE.Texture, lit: boolean, color: string) {
+export function windowGlass(shader: Shader, atlas: THREE.Texture, lit: boolean, color: string, viewer: THREE.Vector3, transparent = false) {
+  shader.uniforms.uViewer={value:viewer};
   shader.uniforms.uRoomTime={get value(){return performance.now()/1000;}};
   shader.uniforms.uGlassColor={value:new THREE.Color(color)};
   shader.uniforms.uGlassAtlas={value:atlas};
   shader.uniforms.uSunRay={value:daylight.sunRay};
   shader.uniforms.uSkyDay={get value(){return 1-daylight.night;}};
   shader.vertexShader = `
+    uniform vec3 uViewer;
     uniform vec3 uGlassColor;
+    varying vec3 vToPane;
     varying vec3 vPane;
     varying vec3 vGlassRay;
+    varying vec2 vRoomSlope;
   ` + shader.vertexShader.replace("#include <color_vertex>", `
     #include <color_vertex>
+    vToPane = position-uViewer;
     vPane = vec3(0.);
     vGlassRay = vec3(0.);
+    vRoomSlope = vec2(0.);
     vec3 glassDelta = color.rgb-uGlassColor;
     if(dot(glassDelta,glassDelta)<0.000001) {
       vPane = vec3(mod(uv.x,2.),1.-mod(uv.y,2.),1.+floor(uv.x/2.)+4.*floor(uv.y/2.));
-      vGlassRay = reflect(position-cameraPosition,normal);
+      vec3 sight = position-cameraPosition;
+      vGlassRay = reflect(sight,normal);
+      if(uv.y>=160. && abs(normal.y)<.1) {
+        vec3 right = cross(vec3(0.,1.,0.),normal);
+        vRoomSlope = vec2(dot(right,sight),-sight.y)/max(.06,-dot(sight,normal));
+      }
     }
   `);
   shader.fragmentShader = `
-    ${lit ? porchRoom : ""}
     uniform sampler2D uGlassAtlas;
     uniform vec3 uSunRay;
     uniform float uSkyDay, uRoomTime;
+    varying vec3 vToPane;
     varying vec3 vPane;
     varying vec3 vGlassRay;
+    varying vec2 vRoomSlope;
   ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
     if(vPane.z>0.5) {
       float tileIndex = floor(vPane.z-0.5);
@@ -136,6 +147,42 @@ export function windowGlass(shader: Shader, atlas: THREE.Texture, lit: boolean, 
       float day = uSkyDay;
       float lightOn = ${lit ? "vWindowLight.x" : "0."};
       float interior = texture2D(uGlassAtlas,paneUV+vec2(warp,-warp)*0.009*fade).r;
+      // Keep the glass fixed. Project nearby household objects and the back
+      // wall separately, then occlude both with the foreground curtains.
+      float depthBlend = 1.-smoothstep(15.,32.,length(vGlassRay));
+      vec2 roomUV = vPane.xy;
+      bool closed = tileIndex>=640.;
+      if(closed) {
+        float fold = vPane.x*(9.+id)*6.283;
+        float seam = smoothstep(0.,.024,abs(vPane.x-.5));
+        interior = (.52+.075*cos(fold)+.025*sin(2.*fold)+.035*id)*(.74+.26*seam);
+      } else if(tileIndex>=320. && depthBlend>0.) {
+        float seed = floor(tileIndex*.25)-80.;
+        vec2 slope = vRoomSlope*vec2(1.,.68);
+        vec2 drape = vPane.xy+slope*.055;
+        float gap = min(drape.x,1.-drape.x);
+        float opening = id<.5 ? smoothstep(.36,.385,drape.y)
+          : smoothstep(.16,.20,gap-.16*pow(abs(drape.y-.62),2.));
+        vec2 wall = vPane.xy+slope*(2.6+.4*fract(seed*.37));
+        vec2 frame = abs(wall-vec2(.75-fract(seed*.43),.28));
+        float border = max(frame.x-.41,frame.y-.24);
+        float back = .58-.23*smoothstep(.69,.72,wall.y);
+        back -= .31*(1.-smoothstep(-.01,.02,border));
+        back += .19*(1.-smoothstep(-.08,-.05,border));
+        float side = smoothstep(1.25,1.30,abs(wall.x-.5));
+        back = mix(back,.235+.1*fract(seed*.74),side);
+        back = mix(back,.39,smoothstep(.93,.98,-wall.y));
+        roomUV += slope*1.55;
+        vec2 item = vPane.xy+slope*(id>2.5 ? 1.12 : .19);
+        vec2 itemUV = (origin+clamp(item,.012,.988))*.5;
+        float objectLight = texture2D(uGlassAtlas,itemUV).r;
+        vec2 delta = abs(item-(id>2.5 ? vec2(.613,.62) : vec2(.442,.70)));
+        float mask = id>2.5 ? 1.-smoothstep(.17,.20,delta.x) : 1.-smoothstep(.07,.12,delta.x);
+        mask *= smoothstep(.38,.50,item.y)*(1.-smoothstep(.92,.96,item.y));
+        if(id>1.5) back = mix(back,objectLight,mask);
+        float curtain = texture2D(uGlassAtlas,(origin+clamp(drape,.012,.988))*.5).r;
+        interior = mix(interior,mix(curtain,back,opening),depthBlend);
+      }
       float sky = smoothstep(-0.12,0.25,ray.y+warp*0.09);
       vec3 reflected = mix(vec3(0.06,0.09,0.14),vec3(0.38,0.54,0.74),sky);
       reflected += vec3(0.32,0.36,0.40)*smoothstep(0.14,0.52,-ray.y);
@@ -144,10 +191,10 @@ export function windowGlass(shader: Shader, atlas: THREE.Texture, lit: boolean, 
       vec3 warm = vec3(1.,0.56,0.21)*interior*interior;
       warm += vec3(1.,0.8,0.48)*smoothstep(0.88,1.,interior);
       // A soft silhouette crosses behind the curtains, independently per room.
-      if (lightOn>0.5 && fade>0. && day<0.95) {
-        float phase = floor(tileIndex/4.);
+      if (!closed && lightOn>0.5 && fade>0. && day<0.95) {
+        float phase = mod(floor(tileIndex/4.),80.);
         float pass = mod(uRoomTime+phase,49.)*0.46-0.28;
-        vec2 local = vPane.xy-vec2(pass,0.32+0.018*sin(pass*16.));
+        vec2 local = roomUV-vec2(pass,0.32+0.018*sin(pass*16.));
         float head = 1.-smoothstep(0.083,0.16,length(local*vec2(1.,1.15)));
         float body = 1.-smoothstep(0.15,0.26,length((local-vec2(0.,0.39))*vec2(1.,0.56)));
         float silhouette = max(head,body)*fade*(1.-day)*smoothstep(0.04,0.24,vPane.x)*(1.-smoothstep(0.76,0.96,vPane.x));
@@ -155,14 +202,19 @@ export function windowGlass(shader: Shader, atlas: THREE.Texture, lit: boolean, 
       }
       outgoingLight *= 0.49+0.35*interior;
       outgoingLight = mix(outgoingLight,warm,lightOn*(0.86-0.44*day));
-      ${lit ? `
-      if (tileIndex>=256.) {
-        outgoingLight=porchView(vPane.xy,floor(tileIndex/4.)-64.,ray,warp,
-          lightOn,vWindowLight.y,day,uRoomTime);
-      }` : ""}
-      outgoingLight = mix(outgoingLight,reflected,day*(0.47-0.22*lightOn));
+      // Use the player's eye position even when the chase camera trails several metres behind.
+      float abovePorch = max(0.,abs(vToPane.y)-2.1);
+      float daylightScreen = day*smoothstep(1.4,2.6,length(vec3(vToPane.xz,abovePorch)));
+      float nearby = step(256.,tileIndex)*depthBlend;
+      outgoingLight = mix(outgoingLight,reflected,mix(day*(0.47-0.22*lightOn)*(1.-.45*nearby),.96,daylightScreen));
       outgoingLight = mix(outgoingLight,vec3(0.74,0.87,1.)*(0.11+0.75*day+0.19*lightOn),ice);
       outgoingLight += vec3(1.,0.87,0.64)*glare*day*(1.-ice);
+      ${transparent ? `
+        float rim=pow(1.-abs(ray.x),4.);
+        outgoingLight=mix(reflected*(.14+.76*day),vec3(.74,.87,1.)*(.23+.71*day),ice);
+        outgoingLight+=vec3(1.,.87,.64)*glare*day;
+        diffuseColor.a=mix(clamp(.045+.12*day+.74*ice+.48*rim+glare*day,0.,.94),.98,daylightScreen);
+      ` : ""}
     }
     #include <opaque_fragment>
   `);

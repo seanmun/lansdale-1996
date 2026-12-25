@@ -1,6 +1,7 @@
+import { furnishPorch, porchMaterial } from "./porchRoom";
 import { alleyMaterial, alleyMesh } from "./alley";
 import { updateEaves } from "./SnowResponse";
-import { settledSnow, fairviewField } from "@lansdale/shared";
+import { snowNoise, settledSnow, fairviewField } from "@lansdale/shared";
 import { makeWindowAtlas, windowGlass } from "./windowGlass";
 import { fourthStair, fourthWalk } from "@lansdale/world";
 import { ParishSign } from "./ParishSign";
@@ -101,12 +102,12 @@ class Mesher {
   readonly flues: THREE.Vector3[] = [];
   readonly entries = new Map<string, Entry>();
   home?: string;
-  constructor(public bedtime?: ReturnType<typeof homeLights> | null) {}
+  constructor(public bedtime?: ReturnType<typeof homeLights> | null, private room = false) {}
 
   private finishPart(g: THREE.BufferGeometry, color: string, y: number) {
     // Only the glow batch carries schedules. 241 keeps exterior fixtures on.
     if (this.bedtime !== undefined) {
-      const home = color === GLASS ? this.bedtime : null;
+      const home = this.room || color === GLASS ? this.bedtime : null;
       // Raised row-house first floors reach 3.65 m. Upper panes start around 4.4 m.
       const lower = y < 4;
       const cutoff = home ? (lower ? home.downstairs : home.upstairs) : 241;
@@ -138,7 +139,11 @@ class Mesher {
       const kind = Math.floor(seeded(x+"/"+y+"/"+z+"/room")()*4);
       const uv = g.attributes.uv!;
       // Reserve phases 64..71 for the two four-pane porch bays.
-      const phase = bayPane === undefined ? Math.floor(seeded(x+"/"+y+"/"+z+"/pass")()*49) : 64+bayPane;
+      const timing = Math.floor(seeded(x+"/"+y+"/"+z+"/pass")()*49);
+      const room = this.home && sy>.6 && Math.max(sx,sz)>.38;
+      // Keep curtains consistent across a home, independent of its light schedule.
+      const closed = room && seeded(this.home + "/curtains")() < 0.72;
+      const phase = bayPane === undefined ? timing+(closed ? 160 : room ? 80 : 0) : 64+bayPane;
       for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)+2*kind,uv.getY(i)+2*phase);
     }
     const c = colorOf(color);
@@ -475,7 +480,20 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   const shell = wallGeometry(box.hx * 2, h, box.hz * 2);
   wallBatch.add(shell, color, box.x, h / 2, box.z, 1, 1, 1);
   shell.dispose();
-  if (flat) solid.box(SNOW_COLOR, box.x, h + 0.1, box.z, box.hx * 2 - 0.5, 0.2, box.hz * 2 - 0.5);
+  if (box.id === "b0278" || box.id === "fifth-29-garage") {
+    // Run the ridge from Fifth to the field so the attic has a full end wall.
+    solid.add(GABLE, color, box.x, h + rise / 2, box.z, box.hz * 2, rise, box.hx * 2, 0, Math.PI / 2);
+    const slope = Math.atan2(rise, box.hz);
+    const run = box.hz + 0.16;
+    for (const side of [-1, 1]) {
+      solid.add(UNIT_BOX, SNOW_COLOR, box.x, h + rise - run * Math.tan(slope) / 2 + 0.095,
+        box.z + side * run / 2, box.hx * 2 + 0.5, 0.21, run / Math.cos(slope) + 0.1, side * slope, 0, 0);
+    }
+    if (!garage) {
+      sash(solid, glow, box, "e", 0, h + 0.84, 1.06, 1.23);
+      panel(solid, box, "e", PORCH_TRIM, 0, h + 0.84, 0.05, 1.23, 0.06);
+    }
+  } else if (flat) solid.box(SNOW_COLOR, box.x, h + 0.1, box.z, box.hx * 2 - 0.5, 0.2, box.hz * 2 - 0.5);
   else solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
   if (box.id === "b0418" || box.id === "b0419") return;
   if (!face) return;
@@ -483,6 +501,16 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   // A house with a porch hangs its number from the porch instead, where the street can see it.
   if (garage || variant.startsWith("front")) wallPlate(solid, text, box, face);
   if (garage) {
+    if (box.id === "fifth-29-garage") {
+      panel(solid, box, face, PORCH_TRIM, 0, 1.16, 2.96, 2.32);
+      panel(solid, box, face, "#868984", 0, 1.1, 2.72, 2.2, 0.06);
+      for (let row = 0; row < 5; row++) {
+        panel(solid, box, face, "#deded6", 0, 0.22 + row * 0.44, 2.66, 0.415, 0.08);
+      }
+      for (const offset of [-0.96,-0.32,0.32,0.96]) panel(solid, box, face, "#536371", offset, 1.98, 0.53, 0.24, 0.1);
+      panel(solid, box, face, "#444342", 0, 0.72, 0.26, 0.05, 0.12);
+      return;
+    }
     panel(solid, box, face, "#d9d9d4", 0, 1.05, Math.min(2.6, width * 1.5), 2.1);
     return;
   }
@@ -646,8 +674,6 @@ function frozenEave(s: Mesher, key: string, x: number, z: number, width: number,
 const CRUST = new THREE.SphereGeometry(1, 7, 4);
 function shovelEdges(s: Mesher, alongX: boolean, x: number, y: number, z: number, length: number, width: number) {
   const rand = seeded(x+"/"+z+"/cut");
-  const count = Math.ceil(length/0.65);
-  const stride = length/count;
   // Sweep a steep inside cut and a soft outer shoulder along both edges.
   // Sink the ends into the tread so every rise has a closed snow lip.
   const points:number[] = [], colors:number[] = [], indices:number[] = [];
@@ -684,12 +710,29 @@ function shovelEdges(s: Mesher, alongX: boolean, x: number, y: number, z: number
   ridge.setIndex(indices);
   ridge.computeVertexNormals();
   s.append(ridge);
-  for (let i=0; i<count; i++) {
-    const u = (i+0.5)*stride-length/2;
-    const v = (rand()-0.5)*width*0.57;
-    s.add(UNIT_BOX,"#d5dde4",x+(alongX ? u : v),y+0.006,z+(alongX ? v : u),
-      alongX ? stride*0.71 : 0.025,0.01,alongX ? 0.025 : stride*0.71,0,(rand()-0.5)*0.14);
+}
+
+// Subtle damp concrete in the footpath, with granular snow left at the margins.
+function stepFinish(s: Mesher, b: WorldBox) {
+  const w=b.hx*2, d=b.hz*2;
+  const top=new THREE.PlaneGeometry(w,d,Math.ceil(w/.095),Math.ceil(d/.095));
+  top.rotateX(-Math.PI/2).translate(b.x,b.y+b.hy+.003,b.z);
+  const pos=top.attributes.position!;
+  const colors=new THREE.BufferAttribute(new Float32Array(pos.count*3),3);
+  const base=colorOf(b.color ?? "#d8d4ca"), snow=colorOf("#dae4ee");
+  const tint=new THREE.Color();
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i), z=pos.getZ(i);
+    const edge=b.hz-Math.abs(z-b.z);
+    const grit=snowNoise(22*x,22*z);
+    const damp=snowNoise(4*x,4*z);
+    const residue=Math.max(0,1-edge/(.15+.35*damp));
+    tint.copy(base).multiplyScalar(.73+.16*damp+.13*grit)
+      .lerp(snow,residue*(.6+.4*grit));
+    colors.setXYZ(i,tint.r,tint.g,tint.b);
   }
+  top.setAttribute("color",colors);
+  s.append(top);
 }
 
 function shoveledSteps(s: Mesher, b: WorldBox) {
@@ -706,14 +749,8 @@ function shoveledSteps(s: Mesher, b: WorldBox) {
         s.add(DRIFT,"#e3edf6",px,y,pz-side*0.22,0.08+rand()*0.12,0.025+rand()*0.05,0.08);
       }
     }
-    // Thin windrows between overlapping blade passes, with broken ends.
-    for (let u=-half+0.26; u<half-0.18; u+=0.39+rand()*0.09) {
-      const a = (rand()-0.5)*0.11;
-      const mid = x + (rand()-0.5)*depth*0.36;
-      s.add(UNIT_BOX,"#cad2d9",mid,y+0.005,b.z+u,depth*(0.19+rand()*0.42),0.009,0.012+rand()*0.017,0,a);
-      s.add(UNIT_BOX,"#91989b",mid,y+0.003,b.z+u+0.05,depth*0.38,0.005,0.013,0,a);
-    }
   }
+  stepFinish(s,b);
   swath(b.x,b.y+b.hy,b.hz,b.hx*2);
   const walk = fourthWalk(b);
   if (!walk) return;
@@ -732,7 +769,7 @@ const SCREEN = "#4f5857";
 
 /** A front porch: the box is its deck, facing away from the house wall it stands against. */
 // Looking east from Fourth Street. The paired entrances share a gable at z=50.
-function samFront(s: Mesher, glow: Mesher, text: Lettering): void {
+function samFront(s: Mesher, glow: Mesher, text: Lettering, interior: Mesher, glazing: Mesher): void {
   const trim = "#f3ecda", shadow = "#b7b09f", glass = "#354453", red = "#b51f30";
   const panel = (color: string, z: number, y: number, w: number, h: number, x = -116, depth = 0.06) =>
     s.box(color, x, y, z, depth, h, w);
@@ -752,12 +789,19 @@ function samFront(s: Mesher, glow: Mesher, text: Lettering): void {
     const bay = 50 + side * 3.55;
     frozenEave(s,"bay"+side,-116.24,bay,3.2,4.61);
     frozenEave(s,"peak"+side,-116.37,50+side*1.08,2.04,5.06,side*0.43);
-    panel(trim, bay, 3.12, 3.3, 2.74, -114.9, 2.2);
+    // Leave the openings empty. The original collision boxes stay intact.
+    interior.bedtime = glazing.bedtime = glow.bedtime;
+    glazing.home = home;
+    furnishPorch(interior,bay,side);
+    panel(trim,bay,2.045,3.3,.59,-115.94,.12);
+    panel(trim,bay,4.20,3.3,.59,-115.94,.12);
+    for(const edge of [-1,1])panel(trim,bay+edge*1.625,3.12,.15,2.74,-114.9,2.2);
+    for(let k=-1;k<=1;k++)panel(trim,bay+k*.79,3.13,.071,1.59,-116,.105);
     for (let i = 0; i < 4; i++) {
       const z = bay + (i - 1.5) * 0.79;
       panel(shadow, z, 2.05, 0.71, 0.43, -116.01);
       panel(trim, z, 2.05, 0.66, 0.38, -116.02);
-      glow.add(UNIT_BOX,GLASS,-116.015,3.13,z,0.06,1.57,0.72,0,0,0,i+(side<0?0:4));
+      glazing.add(UNIT_BOX,GLASS,-116.015,3.13,z,0.06,1.57,0.72,0,0,0,i+(side<0?0:4));
       // Keep the fitted porch shades in front of the frosted glass.
       const shade = side < 0 ? [0.36,0.23,0.24,0.44][i]! : 0.58;
       panel(side < 0 ? "#938e85" : "#757775",z,3.91-shade/2,0.696,shade,-116.05,0.01);
@@ -2402,6 +2446,8 @@ function trimPorch(bulbs: Bulbs, box: WorldBox): void {
 }
 
 interface Built {
+  interior: THREE.BufferGeometry | null;
+  glazing: THREE.BufferGeometry | null;
   winter: THREE.BufferGeometry | null;
   flues: THREE.Vector3[];
   entries: Map<string, Entry>;
@@ -2422,6 +2468,7 @@ interface Built {
 }
 
 function buildSection(data: SectionData): Built {
+  const interior = new Mesher(null,true), glazing = new Mesher(null);
   const walls = { brick: new Mesher(), siding: new Mesher() };
   const flats = new Mesher();
   const alleys = new Mesher();
@@ -2500,7 +2547,7 @@ function buildSection(data: SectionData): Built {
       const alongX = b.hx<b.hz;
       shovelEdges(winter,alongX,b.x,b.y+b.hy,b.z,2*Math.min(b.hx,b.hz),2*Math.max(b.hx,b.hz));
     }
-    if (b.id === "b0418-porch") samFront(solid, glow, numbers);
+    if (b.id === "b0418-porch") samFront(solid, glow, numbers, interior, glazing);
     if (b.variant === "sam-part" || b.id === "b0418-porch" || b.id === "b0419-porch") continue;
     if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
     if (b.kind === "house") {
@@ -2556,10 +2603,12 @@ function buildSection(data: SectionData): Built {
   }
   const addresses = numbers.build();
   addresses?.computeVertexNormals();
-  return { winter:winter.build(), flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), alleys: alleys.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { interior:interior.build(), glazing:glazing.build(), winter:winter.build(), flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes, ...glazing.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), alleys: alleys.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
+  interior: THREE.MeshBasicMaterial;
+  glazing: THREE.MeshStandardMaterial;
   alleys: THREE.MeshStandardMaterial;
   streets: THREE.MeshStandardMaterial;
   flat: THREE.Material;
@@ -2790,6 +2839,8 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   useEffect(
     () => () => {
       holes.current?.geometry.dispose();
+      built.interior?.dispose();
+      built.glazing?.dispose();
       built.alleys?.dispose();
       built.streets?.dispose();
       built.flats?.dispose();
@@ -2813,6 +2864,8 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
         <sphereGeometry args={[0.085,8,6]}/>
         <meshBasicMaterial color="#ffe098" toneMapped={false}/>
       </mesh>}
+      {built.interior && <mesh geometry={built.interior} material={materials.interior} />}
+      {built.glazing && <mesh geometry={built.glazing} material={materials.glazing} />}
       {built.alleys && <mesh geometry={built.alleys} material={materials.alleys} receiveShadow />}
       {built.streets && <mesh geometry={built.streets} material={materials.streets} receiveShadow />}
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
@@ -2857,6 +2910,7 @@ export function World({ game }: { game: Game }) {
   const activeKeys = useRef("");
   const nextCheck = useRef(0);
 
+  const viewer = useMemo(() => new THREE.Vector3(), []);
   const materials = useMemo<Materials>(
     () => {
       const atlas = makeGlyphAtlas();
@@ -2864,9 +2918,9 @@ export function World({ game }: { game: Game }) {
       const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
       const atlasGlass = makeWindowAtlas(seeded("window frost"));
       solid.addEventListener("dispose",()=>atlasGlass.dispose());
-      solid.onBeforeCompile = shader => windowGlass(shader,atlasGlass,false,GLASS);
+      solid.onBeforeCompile = shader => windowGlass(shader,atlasGlass,false,GLASS,viewer);
       glow.onBeforeCompile = shader => {
-        windowGlass(shader,atlasGlass,true,GLASS);
+        windowGlass(shader,atlasGlass,true,GLASS,viewer);
         shader.uniforms.uBedtime = { get value() { return daylight.bedtime; } };
         shader.uniforms.uTvTime = { get value() { return daylight.tvNight ? performance.now() / 1000 : -1; } };
         shader.vertexShader = `
@@ -2890,6 +2944,12 @@ export function World({ game }: { game: Game }) {
           `);
       };
       return {
+        interior: porchMaterial(),
+        glazing: Object.assign(new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,depthWrite:false}),{
+          onBeforeCompile(shader: Parameters<THREE.MeshStandardMaterial["onBeforeCompile"]>[0]) {
+            windowGlass(shader,atlasGlass,false,GLASS,viewer,true);
+          },
+        }),
         alleys: alleyMaterial(),
         streets: roadMaterial(() => game.world.plowRoute?.length ? game.serverTick(performance.now()) : 0),
         flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
@@ -2922,6 +2982,8 @@ export function World({ game }: { game: Game }) {
   );
 
   useFrame(({ clock }) => {
+    const eye = game.selfPos;
+    viewer.set(eye.x, eye.y + 1.55, eye.z);
     // Lit windows: a soft glow by day, bright after dark.
     materials.glow.emissiveIntensity = 0.45 + 0.1 * daylight.night;
     lights.set(daylight.night);

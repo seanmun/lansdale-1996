@@ -38,7 +38,7 @@ export function backyards(world:WorldManifest, reserved:Rect){
     const [kind,w,d,height]=plans[seed%plans.length]!;
     const hand=seed&8?1:-1;
     if(seed%10<7) put(kind,hand*Math.max(0,half-w/2-0.85),kind==="wood" || kind==="grill"?d/2+0.06:3.7+d/2,w,d,height);
-    if(seed%4===0) put("fence",-hand*half,3.95,0.11,5.2,1.17);
+    if(seed%4===0 && h.id!=="b0280") put("fence",-hand*half,3.95,0.11,5.2,1.17);
   }
   return added;
 }
