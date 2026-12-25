@@ -1,3 +1,4 @@
+import { alleyAt } from "./alley";
 import { fairviewField } from "./sled";
 import { pileHeight } from "./pileSurface";
 import { TICK_RATE, CAR, CarMode, PLAYER, PLOW, TRAFFIC_FLEET, TRAFFIC_GAP, VEHICLES, type VehicleKind, type VehicleSpec } from "./constants";
@@ -230,6 +231,8 @@ export function canPackAt(world: WorldManifest, plows: readonly PlowTrack[], x: 
     const reach = PLAYER.radius + HEAP_REACH;
     if (Math.hypot(Math.max(Math.abs(x - b.x) - b.hx, 0), Math.max(Math.abs(z - b.z) - b.hz, 0)) < reach) return true;
   }
+  const alley = alleyAt(world,x,z);
+  if (alley && y <= alley.height + 0.045) return alley.snowy;
   if (y > 0.01) {
     // Up on something: it is the snow on that which counts, not the ground below.
     return near.some((b) => isSnowy(b) && Math.abs(b.y + b.hy - y) < 0.06 && Math.abs(x - b.x) < b.hx + PLAYER.radius && Math.abs(z - b.z) < b.hz + PLAYER.radius);

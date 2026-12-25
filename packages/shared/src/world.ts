@@ -37,6 +37,7 @@ export interface RoadRect extends Rect {
 }
 
 export interface PavedRect extends Rect {
+  alley?: boolean;
   frontWalk?: "x" | "z";
   color?: string;
 }
@@ -104,7 +105,7 @@ export interface WorldManifest {
   roads: RoadRect[];
   /** Shovelled sidewalks: no snow to collect. */
   sidewalks: Rect[];
-  /** Other cleared ground: parking lots, alleys, driveways. No snow to collect. */
+  /** Lots and driveways are cleared. Alleys keep snow around frozen potholes. */
   paved?: PavedRect[];
   /** Painted ground lines as [x1, z1, x2, z2]. Visual only. */
   lines?: [number, number, number, number][];

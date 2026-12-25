@@ -221,7 +221,7 @@ const PLOWED = rect(BANK.minX, BANK.maxX, 2.5, 23.5);
 const paved: PavedRect[] = [
   { ...PLOWED, color: ASPHALT }, // both aisles and the centre stalls
   { ...rect(14, 30, 20.5, 23), color: ASPHALT }, // lot exit onto W 4th
-  { ...rect(-34, -30, -14, 23), color: "#8b8378" }, // gravel alley
+  { ...rect(-34, -30, -14, 23), alley: true }, // gravel alley
 ];
 
 // Stall lines of the centre column and of the column at each end.

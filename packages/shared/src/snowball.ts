@@ -1,3 +1,4 @@
+import { alleyAt } from "./alley";
 import { pileHeight } from "./pileSurface";
 import { CAR, PLAYER, PLOW, SNOW, VEHICLES, type VehicleKind } from "./constants";
 import { toCarLocal } from "./car";
@@ -159,7 +160,10 @@ export function traceSnowball(sb: Snowball, t0: number, t1: number, targets: Tra
       }
     }
 
-    if (p.y <= r) return { kind: "ground", target: "", x: p.x, y: r, z: p.z };
+    if (p.y <= r + 0.5) {
+      const surface = alleyAt(world,p.x,p.z)?.height ?? 0;
+      if (p.y <= surface + r) return { kind: "ground", target: "", x: p.x, y: surface + r, z: p.z };
+    }
     if (!inRect(world.bounds, p.x, p.z)) return { kind: "ground", target: "", x: p.x, y: p.y, z: p.z };
   }
   return null;

@@ -4,7 +4,7 @@ import { sfx } from "../game/audio";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Anim, CHARACTER_SIZE, PLAYER, isOnSnow, isOnStreet, snowyWalk, isPlowed } from "@lansdale/shared";
+import { alleyAt, Anim, CHARACTER_SIZE, PLAYER, isOnSnow, isOnStreet, snowyWalk, isPlowed } from "@lansdale/shared";
 import type { Game } from "../game/Game";
 import type { RosterEntry } from "../game/store";
 import type { AvatarState } from "./Avatar";
@@ -138,9 +138,10 @@ export function WinterTrail({
         z = p.z + (t.last.z - p.z) * fraction - Math.sin(yaw) * side;
       const street = isOnStreet(game.world, x, z);
       const walk=!street && snowyWalk(game.world,x,z,game.serverTick(performance.now()));
-      if (walk || street || isOnSnow(game.world, x, z)) {
+      const alley = alleyAt(game.world,x,z);
+      if (alley ? alley.snowy : walk || street || isOnSnow(game.world, x, z)) {
         t.normal.copy(UP);
-        const y = walk ? 0.047 : street ? 0.018 : printSurface(game.world, x, z, t.normal);
+        const y = alley ? alley.height : walk ? 0.047 : street ? 0.018 : printSurface(game.world, x, z, t.normal);
         if (y >= 0 && Math.abs(y - p.y) < 0.34 && (!street || !isPlowed(game.world, game.plows, x, z))) {
           // The game moves much faster than a natural walking pace.
           // Keep the prints dense without playing eight crunch sounds a second.

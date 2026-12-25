@@ -1,3 +1,4 @@
+import { porchRoom } from "./porchRoom";
 import * as THREE from "three";
 import { daylight } from "./Sky";
 
@@ -115,6 +116,7 @@ export function windowGlass(shader: Shader, atlas: THREE.Texture, lit: boolean, 
     }
   `);
   shader.fragmentShader = `
+    ${lit ? porchRoom : ""}
     uniform sampler2D uGlassAtlas;
     uniform vec3 uSunRay;
     uniform float uSkyDay, uRoomTime;
@@ -153,6 +155,11 @@ export function windowGlass(shader: Shader, atlas: THREE.Texture, lit: boolean, 
       }
       outgoingLight *= 0.49+0.35*interior;
       outgoingLight = mix(outgoingLight,warm,lightOn*(0.86-0.44*day));
+      ${lit ? `
+      if (tileIndex>=256.) {
+        outgoingLight=porchView(vPane.xy,floor(tileIndex/4.)-64.,ray,warp,
+          lightOn,vWindowLight.y,day,uRoomTime);
+      }` : ""}
       outgoingLight = mix(outgoingLight,reflected,day*(0.47-0.22*lightOn));
       outgoingLight = mix(outgoingLight,vec3(0.74,0.87,1.)*(0.11+0.75*day+0.19*lightOn),ice);
       outgoingLight += vec3(1.,0.87,0.64)*glare*day*(1.-ice);

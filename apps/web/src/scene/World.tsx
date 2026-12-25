@@ -1,3 +1,4 @@
+import { alleyMaterial, alleyMesh } from "./alley";
 import { updateEaves } from "./SnowResponse";
 import { settledSnow, fairviewField } from "@lansdale/shared";
 import { makeWindowAtlas, windowGlass } from "./windowGlass";
@@ -124,7 +125,7 @@ class Mesher {
   /** The window panes among them. */
   readonly panes: Pane[] = [];
 
-  add(shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0): void {
+  add(shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0, bayPane?: number): void {
     y+=this.elevation;
     const g = shape.clone();
     if(shape===ICE_TIP || ((shape===DRIFT || shape===CRUST) && y>2.3 && color===SNOW_COLOR))
@@ -136,7 +137,8 @@ class Mesher {
       // Encode the interior in the unused space between UV tiles.
       const kind = Math.floor(seeded(x+"/"+y+"/"+z+"/room")()*4);
       const uv = g.attributes.uv!;
-      const phase = Math.floor(seeded(x+"/"+y+"/"+z+"/pass")()*49);
+      // Reserve phases 64..71 for the two four-pane porch bays.
+      const phase = bayPane === undefined ? Math.floor(seeded(x+"/"+y+"/"+z+"/pass")()*49) : 64+bayPane;
       for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)+2*kind,uv.getY(i)+2*phase);
     }
     const c = colorOf(color);
@@ -755,7 +757,7 @@ function samFront(s: Mesher, glow: Mesher, text: Lettering): void {
       const z = bay + (i - 1.5) * 0.79;
       panel(shadow, z, 2.05, 0.71, 0.43, -116.01);
       panel(trim, z, 2.05, 0.66, 0.38, -116.02);
-      (i === (side < 0 ? 2 : 1) ? glow : s).box(GLASS,-116.015,3.13,z,0.06,1.57,0.72);
+      glow.add(UNIT_BOX,GLASS,-116.015,3.13,z,0.06,1.57,0.72,0,0,0,i+(side<0?0:4));
       // Keep the fitted porch shades in front of the frosted glass.
       const shade = side < 0 ? [0.36,0.23,0.24,0.44][i]! : 0.58;
       panel(side < 0 ? "#938e85" : "#757775",z,3.91-shade/2,0.696,shade,-116.05,0.01);
@@ -2146,6 +2148,7 @@ function fence(solid: Mesher, winter: Mesher, box: WorldBox): void {
 // ----------------------------------------------------------------- sections
 
 interface Flat {
+  alley?: Rect;
   frontWalk?: "x" | "z";
   rect: Rect;
   y: number;
@@ -2248,14 +2251,14 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     return s;
   };
   // A long street is cut where it crosses from one section into the next.
-  const flat = (r: Rect, y: number, color: string, openings?: Rect[], frontWalk?: "x" | "z") => {
+  const flat = (r: Rect, y: number, color: string, openings?: Rect[], frontWalk?: "x" | "z", alley?: Rect) => {
     for (let ix = sectionOf(r.minX); ix <= sectionOf(r.maxX - 1e-6); ix++) {
       for (let iz = sectionOf(r.minZ); iz <= sectionOf(r.maxZ - 1e-6); iz++) {
         const s = at(ix * SECTION + 1, iz * SECTION + 1);
         const rect = { minX: Math.max(r.minX, s.minX), maxX: Math.min(r.maxX, s.maxX), minZ: Math.max(r.minZ, s.minZ), maxZ: Math.min(r.maxZ, s.maxZ) };
         if (rect.maxX <= rect.minX || rect.maxZ <= rect.minZ) continue;
         if (openings) s.streets.push({ road: r, rect, openings });
-        else s.flats.push({ rect, y, color, frontWalk });
+        else s.flats.push({ rect, y, color, frontWalk, alley });
       }
     }
   };
@@ -2266,7 +2269,7 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
   const crossings = [...world.roads, ...(world.paved ?? []).filter(r => !r.frontWalk), ...cuts];
   for (const r of world.sidewalks) flat(r, 0.025, "#b4bac1");
   // Later paved areas sit a hair higher, so a pool can lie on its deck.
-  for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55", undefined, r.frontWalk);
+  for (const [i, r] of (world.paved ?? []).entries()) flat(r, 0.03 + (i % 40) * 0.0003, r.color ?? "#4b4f55", undefined, r.frontWalk, r.alley ? r : undefined);
 
   for (const road of world.roads) {
     const w = road.maxX - road.minX;
@@ -2406,6 +2409,7 @@ interface Built {
   bulbs: THREE.BufferGeometry | null;
   lit: THREE.BufferGeometry | null;
   pools: THREE.BufferGeometry | null;
+  alleys: THREE.BufferGeometry | null;
   streets: THREE.BufferGeometry | null;
   flats: THREE.BufferGeometry | null;
   brick: THREE.BufferGeometry | null;
@@ -2420,6 +2424,7 @@ interface Built {
 function buildSection(data: SectionData): Built {
   const walls = { brick: new Mesher(), siding: new Mesher() };
   const flats = new Mesher();
+  const alleys = new Mesher();
   const streets = new Mesher();
   for (const piece of data.streets) {
     streets.append(roadSurface(piece));
@@ -2437,6 +2442,7 @@ function buildSection(data: SectionData): Built {
   for (const pole of data.poles) utilityPole(solid, pole);
   for (const s of data.signs) streetSign(solid, text, s);
   for (const f of data.flats) {
+    if (f.alley) { alleys.append(alleyMesh(f.alley,f.rect)); continue; }
     flats.flat(f.color, f.rect, f.y);
     if (!f.frontWalk) continue;
     const {minX,maxX,minZ,maxZ} = f.rect;
@@ -2550,10 +2556,11 @@ function buildSection(data: SectionData): Built {
   }
   const addresses = numbers.build();
   addresses?.computeVertexNormals();
-  return { winter:winter.build(), flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { winter:winter.build(), flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), alleys: alleys.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
+  alleys: THREE.MeshStandardMaterial;
   streets: THREE.MeshStandardMaterial;
   flat: THREE.Material;
   brick: THREE.MeshStandardMaterial;
@@ -2783,6 +2790,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
   useEffect(
     () => () => {
       holes.current?.geometry.dispose();
+      built.alleys?.dispose();
       built.streets?.dispose();
       built.flats?.dispose();
       built.brick?.dispose();
@@ -2805,6 +2813,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
         <sphereGeometry args={[0.085,8,6]}/>
         <meshBasicMaterial color="#ffe098" toneMapped={false}/>
       </mesh>}
+      {built.alleys && <mesh geometry={built.alleys} material={materials.alleys} receiveShadow />}
       {built.streets && <mesh geometry={built.streets} material={materials.streets} receiveShadow />}
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
       {built.brick && <mesh geometry={built.brick} material={materials.brick} castShadow receiveShadow />}
@@ -2881,6 +2890,7 @@ export function World({ game }: { game: Game }) {
           `);
       };
       return {
+        alleys: alleyMaterial(),
         streets: roadMaterial(() => game.world.plowRoute?.length ? game.serverTick(performance.now()) : 0),
         flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
         brick: wallMaterial(true, seeded("brick")),
@@ -2899,6 +2909,7 @@ export function World({ game }: { game: Game }) {
   useEffect(() => () => lights.dispose(), [lights]);
   useEffect(
     () => () => {
+      materials.alleys.map?.dispose();
       materials.streets.map?.dispose();
       materials.streets.roughnessMap?.dispose();
       materials.brick.map?.dispose();

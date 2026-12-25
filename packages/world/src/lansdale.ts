@@ -145,7 +145,30 @@ const fairview = fairviewRow(buildings, porches);
 const garden = secretGarden(porches);
 
 const roads: RoadRect[] = town.roads.map(([minX, maxX, minZ, maxZ, name]) => ({ minX, maxX, minZ, maxZ, ...(name ? { name } : {}) }));
-const alleys: PavedRect[] = town.alleys.map(([minX, maxX, minZ, maxZ]) => ({ minX, maxX, minZ, maxZ, color: "#77736c" }));
+const lots = [...campus.paved, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2)];
+
+// The map extends alley centerlines into intersections and across some lots.
+// Stop the raised snow at the cleared approaches, including the schoolyard.
+const clearedSurfaces = [...roads,...lots];
+const alleys: PavedRect[] = town.alleys.flatMap(([minX,maxX,minZ,maxZ]) => {
+  const horizontal = maxX-minX > maxZ-minZ;
+  const mid = horizontal ? (minZ+maxZ)/2 : (minX+maxX)/2;
+  let spans: [number,number][] = [horizontal ? [minX,maxX] : [minZ,maxZ]];
+  for (const r of clearedSurfaces) {
+    if (horizontal ? mid < r.minZ || mid > r.maxZ : mid < r.minX || mid > r.maxX) continue;
+    const lo = horizontal ? r.minX : r.minZ, hi = horizontal ? r.maxX : r.maxZ;
+    spans = spans.flatMap(([a,b]): [number,number][] => {
+      if (hi<=a || lo>=b) return [[a,b]];
+      const rest: [number,number][] = [];
+      if (lo>a) rest.push([a,lo]);
+      if (hi<b) rest.push([hi,b]);
+      return rest;
+    });
+  }
+  return spans.map(([a,b]) => horizontal
+    ? {minX:a,maxX:b,minZ,maxZ,alley:true}
+    : {minX,maxX,minZ:a,maxZ:b,alley:true});
+});
 
 // Man hunt starts in the back yard of 27 Fairview Ave, where it always did. The yard runs from the
 // back wall, between two board fences, to the gate on the alley. Once the hunt is on,
@@ -173,7 +196,7 @@ const town1996: WorldManifest = {
     rect([7.5, 38.5, 0.5, 2.5]), // walk along the bank's lot-side wall
   ],
   // Alleys first, so the lot is drawn over the sidewalk it opens onto.
-  paved: [...campus.paved, ...alleys, ...town.paved.map(([minX, maxX, minZ, maxZ, color]) => ({ minX, maxX, minZ, maxZ, color })), ...(pncBlock.paved ?? []).slice(0, 2), ...(pool560 ? [pool560.walk] : []),
+  paved: [...alleys, ...lots, ...(pool560 ? [pool560.walk] : []),
     ...terrain.flatMap(b => {
       const walk = fourthWalk(b);
       return walk ? [{...walk,color:"#a8afb5"}] : [];

@@ -1,3 +1,4 @@
+import { alleyAt } from "./alley";
 import { ROAD_DEPTH, roadSnowDepth, type PlowTrack } from "./car";
 import { pileHeight } from "./pileSurface";
 import { PLAYER } from "./constants";
@@ -132,7 +133,7 @@ export function stepPlayer(s: PlayerSimState, inp: PlayerInput, world: WorldMani
   }
 
   // Highest surface under the player: the ground, or a box top they are above.
-  let floor = 0, snow = 0;
+  let floor = 0, snow = alleyAt(world, nx, nz)?.height ?? 0;
   const sr = r * SUPPORT;
   for (const b of near) {
     if (b.variant === "snowpile") {

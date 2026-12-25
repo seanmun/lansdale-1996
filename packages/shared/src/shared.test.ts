@@ -3,7 +3,7 @@ import {
   CAR,
   CarMode,
   PLOW,
-  ageTrack, trailBands, roadSnowDepth, canPackAt,
+  ageTrack, trailBands, roadSnowDepth, canPackAt, alleyAt,
   isPlowed, clearSight,
   createVehicle,
   stepVehicle,
@@ -645,4 +645,31 @@ it("thin fences and parked cars break pursuit sight at the target's height", () 
     expect(clearSight(street,-4,0,4,0,2)).toBe(true);
     expect(clearSight(street,-4,0,4,4)).toBe(true);
   }
+});
+
+it("walks through frozen alley depressions and packs only the surrounding snow", () => {
+  const alley = {minX:-40,maxX:40,minZ:6.3,maxZ:9.7,alley:true};
+  const town = {...world, paved:[alley],boxes:[]};
+  const player = {x:-36,z:8.6,y:0,vy:0,grounded:true};
+  const input = {mx:1,mz:0,yaw:0,seq:0,sprint:false,jump:false};
+  let holes = 0, inHole = false, high = 0;
+  while (player.x < 36) {
+    stepPlayer(player,input,town,DT);
+    const s = alleyAt(town,player.x,player.z)!;
+    expect(player.grounded).toBe(true);
+    expect(player.y).toBeCloseTo(s.height);
+    high = Math.max(high,player.y);
+    if (s.ice < 0.65) {
+      if (!inHole) holes++;
+      inHole = true;
+      expect(player.y).toBeLessThan(0.06);
+      expect(canPackAt(town,[],player.x,player.z,player.y)).toBe(false);
+    } else if (s.ice > 1.25) {
+      inHole = false;
+      expect(canPackAt(town,[],player.x,player.z,player.y)).toBe(true);
+    }
+  }
+  expect(high).toBeGreaterThan(0.15);
+  expect(holes).toBeGreaterThan(2);
+  expect(alleyAt(town,0,0)).toBeUndefined();
 });
