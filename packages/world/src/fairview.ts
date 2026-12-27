@@ -15,8 +15,9 @@ const YARD_TOP = 1;
 /** House id and porch id to the home's place in the row: 0 is number 21. */
 export const FAIRVIEW = new Map<string, number>();
 
-const HEDGED = [4, 5, 9, 13]; // 29 and 31 from the photographs; the others are guesses
-const YARD_TREES = [3, 11];
+// Looking east from the street, 27 has its entrance on the left and 29 on the right.
+export const fairviewDoor = (index: number) => index % 2 ? -1.28 : 1.28;
+const YARD_TREES = [2, 11];
 const STONE_STEPS = [6];
 const STONE = "#b3a488";
 
@@ -53,14 +54,20 @@ export function fairviewRow(buildings: WorldBox[], porches: WorldBox[]): Fairvie
     const porch = porches.find((p) => p.id === `${home.id}-porch`);
     if (!porch) return;
     const front = porch.x - porch.hx;
-    if (HEDGED.includes(i)) {
-      // A clipped hedge along the front of the porch, either side of the walk.
-      const reach = porch.hz - 0.1;
-      boxes.push(solid(`${home.id}-hedge1`, "prop", front - 0.85, front - 0.2, porch.z - reach, porch.z - 1.5, YARD_TOP, 0.85, { variant: "hedge" }));
-      boxes.push(solid(`${home.id}-hedge2`, "prop", front - 0.85, front - 0.2, porch.z + 1.5, porch.z + reach, YARD_TOP, 0.85, { variant: "hedge" }));
+    // Stable per lot so every player sees the same cover and collision.
+    const seed = Math.imul(Number(home.id.slice(1)), 2654435761) >>> 0;
+    const photo = i === 3 || i === 4;
+    if (photo || seed % 10 < 4) {
+      const door = fairviewDoor(i);
+      const reach = porch.hz - 0.12;
+      const end = door - Math.sign(door) * 0.94;
+      const outside = -Math.sign(door) * reach;
+      const height = photo ? 1.18 : 0.78 + ((seed >>> 8) % 40) / 100;
+      boxes.push(solid(home.id+"-hedge1", "prop", front-0.96, front-0.2,
+        porch.z+Math.min(end,outside), porch.z+Math.max(end,outside), YARD_TOP,height,{variant:"hedge"}));
     }
     if (YARD_TREES.includes(i)) {
-      const z = porch.z - porch.hz + 1;
+      const z = porch.z - Math.sign(fairviewDoor(i)) * (porch.hz - 1);
       boxes.push(solid(`${home.id}-yardtree`, "tree", front - 1.9, front - 1.5, z - 0.2, z + 0.2, 0, 3.6, { variant: "bare" }));
     }
   });
@@ -86,7 +93,9 @@ export function fairviewRow(buildings: WorldBox[], porches: WorldBox[]): Fairvie
       const owner = box.id.replace(/-(porch|step\d|stair\d|walk)$/, "");
       const named = address.get(box.id);
       if (named) return { ...box, address: named };
-      if (box.variant === "stair" && owner !== box.id && stone.has(owner)) return { ...box, color: STONE };
+      const index = FAIRVIEW.get(owner);
+      if (box.variant === "stair" && index !== undefined)
+        return { ...box, z: homes[index]!.z + fairviewDoor(index), ...(stone.has(owner) ? {color:STONE} : {}) };
       return box;
     },
   };

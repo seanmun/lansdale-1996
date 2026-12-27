@@ -25,7 +25,7 @@ import { HockeyNet, Prop, SnowPile } from "./Props";
 import { daylight } from "./Sky";
 import { isBrick, wallGeometry, wallMaterial } from "./houseWalls";
 import { SnowGround } from "./Snow";
-import { FAIRVIEW, christmasTrim } from "@lansdale/world";
+import { FAIRVIEW, fairviewDoor, christmasTrim } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
 import { deli } from "./Deli";
 import { poolHouse } from "./PoolHouse";
@@ -460,6 +460,166 @@ const TIN_RED = "#8c3b33";
 const AWNING = "#5e1c22";
 const IRON = "#23262b";
 
+const ARCH_HEAD = new THREE.CylinderGeometry(1,1,1,18,1,false,0,Math.PI);
+
+// The narrower street face and two canted cheeks form a single projecting bay.
+const FAIRVIEW_BAY = (() => {
+  const g = new THREE.BoxGeometry(1,1,1);
+  const v = g.attributes.position!;
+  for (let i=0;i<v.count;i++) if (v.getX(i)<0) v.setZ(i,v.getZ(i)*0.42);
+  g.computeVertexNormals();
+  return g;
+})();
+
+// A curved inside edge masks the upper corners of the rectangular sash.
+// Keep the pane itself intact for frost, reflections and snowball impacts.
+const BAY_ARCH = (() => {
+  const g = new THREE.BoxGeometry(0.065,1,1.04,1,1,16);
+  const v = g.attributes.position!;
+  for (let i=0;i<v.count;i++) {
+    const t = v.getZ(i)/0.52;
+    v.setY(i,v.getY(i)>0 ? 1.0 : 0.82-0.27*t*t);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+
+function bedroomBay(solid: Mesher, glass: Mesher, box: WorldBox, index: number) {
+  const x = box.x-box.hx, z = box.z, y = 5.64;
+  const half = 1.53, depth = 0.72, nose = half*0.42;
+  const shell = (color:string, level:number, thick:number, lip:number) =>
+    solid.add(FAIRVIEW_BAY,color,x-depth/2,level,z,depth+lip*2,thick,2*(half+lip));
+  shell(PORCH_TRIM,y,2.22,0);
+  shell("#bbb4a7",y-1.09,0.11,0.055);
+  shell(PORCH_TRIM,y+1.09,0.12,0.065);
+  shell(TIN_RED,y+1.18,0.08,0.10);
+  shell(SNOW_COLOR,y+1.30,0.17,0.11);
+  for(const side of [-1,0,1]) {
+    const angle = side*Math.atan2(depth,half-nose);
+    const cx = x-(side ? depth/2 : depth), cz = z+side*(half+nose)/2;
+    const panelAt = (out:Mesher,c:string,dy:number,d:number,w:number,h:number) =>
+      out.add(UNIT_BOX,c,cx-d*Math.cos(angle),y+dy,cz+d*Math.sin(angle),0.055,h,w,0,angle);
+    panelAt(solid,"#aba99f",0,0.025,1.01,1.75);
+    panelAt(glass,GLASS,0,0.05,0.92,1.66);
+    panelAt(solid,PORCH_TRIM,0.06,0.085,0.96,0.065);
+    panelAt(solid,PORCH_TRIM,-0.88,0.08,1.06,0.10);
+    panelAt(solid,SNOW_COLOR,-0.81,0.10,1.04,0.05);
+    if(index===0) panelAt(solid,AWNING,0.65,0.17,1.04,0.42);
+  }
+  solid.add(BAY_ARCH,"#b7ae9f",x-depth-0.09,y-0.035,z,1,1,1);
+  solid.add(BAY_ARCH,PORCH_TRIM,x-depth-0.11,y,z,1,1,1);
+}
+
+// Across the field from 27 Fairview. From the porch, positive Z is on the left.
+function fieldHouse(solid: Mesher, glow: Mesher, b: WorldBox) {
+  const wall = b.x+b.hx;
+  const trim = "#ede9dd";
+  const front = (color:string,z:number,y:number,w:number,h:number,d=0.035) =>
+    panel(solid,b,"e",color,z,y,w,h,d);
+  solid.entries.set(b.id,{x:wall+0.14,z:b.z+0.72,y:solid.elevation+0.32,yaw:Math.PI/2});
+  for(const side of [-1,1]) {
+    const door = side*0.72;
+    front("#47352d",door,1.4,1.12,2.24);
+    front(trim,door,1.4,1.01,2.16,0.06);
+    front("#29323b",door,1.69,0.77,1.39,0.085);
+    front("#d3d0c6",door,0.68,0.78,0.48,0.085);
+    front(trim,door,0.68,0.71,0.41,0.1);
+    front("#b09560",door-side*0.44,1.26,0.07,0.16,0.12);
+    front("#b9b3a5",door,2.54,1.22,0.11);
+    if(side>0) {
+      for(const dx of [-0.13,0.13]) front("#c9c7bf",door+dx,1.69,0.024,1.39,0.11);
+      for(const dy of [-0.34,0,0.34]) front("#c9c7bf",door,1.69+dy,0.77,0.024,0.11);
+    }
+    const center=side*3.03;
+    for(const y of [1.66,4.17]) {
+      const glass = side>0 || y>3 ? glow : solid;
+      for (const dz of [-0.44,0.44]) {
+        sash(solid,glass,b,"e",center+dz,y,0.79,1.47);
+        front(trim,center+dz,y+0.38,0.033,0.71,0.06);
+      }
+      front(trim,center,y-0.81,1.99,0.11,0.08);
+      front("#b9aea0",center,y+0.84,1.97,0.10);
+    }
+    for (const along of [-2.1,0.85]) for (const y of [1.66,4.17])
+      sash(solid,solid,b,side>0?"s":"n",along,y,0.84,1.38);
+  }
+  for(const dz of [-0.59,0.59]) sash(solid,solid,b,"e",dz,4.17,0.8,1.47);
+  for(const y of [1.66,4.17]) for(const dz of [-3,0,3]) sash(solid,solid,b,"w",dz,y,1.04,1.4);
+  front("#a69c92",0,0.14,b.hz*2,0.28);
+  // A single outdoor chair tucked beside the shared landing.
+  const seatX=wall+0.44, seatZ=b.z+1.97;
+  solid.box("#bea585",seatX,0.45,seatZ,0.49,0.07,0.53);
+  solid.box(SNOW_COLOR,seatX,0.52,seatZ,0.49,0.08,0.53);
+  solid.add(UNIT_BOX,"#b29976",seatX-0.26,0.75,seatZ,0.05,0.51,0.52,0,0,0.12);
+  for (const side of [-1,1]) {
+    for (const foot of [-1,1]) solid.box(IRON,seatX+foot*0.2,0.23,seatZ+side*0.24,0.03,0.46,0.03);
+    solid.box(IRON,seatX-0.25,0.72,seatZ+side*0.26,0.03,0.57,0.03);
+  }
+  solid.box(trim,b.x,5.61,b.z,b.hx*2+0.65,0.14,b.hz*2+0.65);
+}
+
+// Looking west from Fairview, 37 is on the left of 35.
+function fairviewGarage(s: Mesher, brick: Mesher, text: Lettering, b: WorldBox) {
+  const white = b.id==="fifth-29-garage", ribbed = b.id==="fifth-35-garage";
+  const h=b.hy*2, rise=white ? 1.55 : 1.38, w=b.hz*2, d=b.hx*2;
+  const trim=ribbed ? "#eeeae2" : "#d8d4c9";
+  const front=(c:string,u:number,y:number,width:number,height:number,depth:number)=>
+    panel(s,b,"e",c,u,y,width,height,depth);
+  if (white) {
+    s.add(ROOF,SNOW_COLOR,b.x,h+rise/2,b.z,d+0.65,rise,w+0.65);
+    s.box(trim,b.x,h-0.04,b.z,d+0.58,0.14,w+0.58);
+    s.box("#545358",b.x+b.hx+0.18,h-0.08,b.z,0.46,0.09,w-0.33);
+    s.box(SNOW_COLOR,b.x+b.hx+0.18,h,b.z,0.5,0.1,w-0.28);
+  } else {
+    const gable=GABLE.clone().scale(w,rise,d).rotateY(Math.PI/2);
+    if (!ribbed) {
+      const {position,uv}=gable.attributes;
+      for(let i=0;i<position!.count;i++)
+        uv!.setXY(i,(b.hz-position!.getZ(i))/1.92,(position!.getY(i)+rise/2+h)/1.92);
+    }
+    (ribbed ? s : brick).add(gable,ribbed ? trim : b.color!,b.x,h+rise/2,b.z,1,1,1);
+    gable.dispose();
+    if(ribbed) {
+      front(trim,0,2.46,w,0.2,0.03);
+      for(let i=-19;i<=19;i++){
+        const u=i*0.15, height=0.19+rise*(1-Math.abs(u)/b.hz);
+        front("#d4d1ca",u,2.36+height/2,0.019,height,0.04);
+      }
+    }
+    const slope=Math.atan2(rise,b.hz),run=b.hz+0.23;
+    for (const sign of [-1,1]) {
+      const z=b.z+sign*run/2, y=h+rise-run*Math.tan(slope)/2;
+      s.add(UNIT_BOX,trim,b.x,y,z,d+0.46,0.15,run/Math.cos(slope)+0.08,sign*slope);
+      s.add(UNIT_BOX,SNOW_COLOR,b.x,y+0.15,z,d+0.5,0.17,run/Math.cos(slope)+0.11,sign*slope);
+    }
+    const number=ribbed ? "35" : "37";
+    front("#e3dfd4",0,2.27,w-0.44,0.23,0.08);
+    front("#423c37",0,2.27,0.38,0.205,0.125);
+    text.write(number,b.x+b.hx+0.18,2.27,b.z,0.19,"e");
+  }
+  const opening=w-0.91;
+  for(const side of [-1,1]){
+    front(trim,side*(opening/2+0.08),1.09,0.16,2.18,0.085);
+    s.box("#cac8bf",b.x+b.hx+0.07,1.2,b.z+side*(b.hz-0.12),0.095,2.4,0.095);
+    s.box("#bcbcb6",b.x,2.43,b.z+side*(b.hz+0.16),d+0.4,0.115,0.13);
+  }
+  front("#706b63",0,1.075,opening,2.15,0.018);
+  const rows=ribbed ? 16 : 4;
+  const rowH=2.12/rows;
+  for(let row=0;row<rows;row++){
+    const y=0.02+(row+0.5)*rowH;
+    front(ribbed?"#ddd5c4":"#ebe8e1",0,y,opening-0.05,rowH-0.014,0.038);
+    if(ribbed) continue;
+    const cols=white ? 6 : 8, span=(opening-0.16)/cols;
+    for(let i=0;i<cols;i++){
+      const u=(i-(cols-1)/2)*span;
+      front("#bdb9b2",u,y,span-0.045,rowH-0.086,0.048);
+      front("#dedbd5",u,y,span-0.085,rowH-0.13,0.065);
+    }
+  }
+  front("#504e49",0,0.055,opening,0.065,0.07);
+}
+
 function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, walls: { brick: Mesher; siding: Mesher }): void {
   const fv = FAIRVIEW.get(box.id);
   // The row was built in runs of eight, and every second home's parapet is a step lower.
@@ -474,13 +634,14 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   // Row homes: brick to a flat parapet, with a bay window upstairs.
   const flat = variant.startsWith("row") || variant === "wing-flat";
   const up = /up-[nsew]$/.test(variant) ? RAISE : 0;
-  const rise = garage ? 1.1 : 2.2;
+  const rise = garage ? 1.1 : box.id === "b0268" ? 1.6 : 2.2;
   const color = box.color ?? "#a9744f";
   const wallBatch = isBrick(color) ? walls.brick : walls.siding;
   const shell = wallGeometry(box.hx * 2, h, box.hz * 2);
   wallBatch.add(shell, color, box.x, h / 2, box.z, 1, 1, 1);
   shell.dispose();
-  if (box.id === "b0278" || box.id === "fifth-29-garage") {
+  if (garage && /^fifth-(29|35|37)-garage$/.test(box.id)) return fairviewGarage(solid,walls.brick,text,box);
+  if (box.id === "b0278") {
     // Run the ridge from Fifth to the field so the attic has a full end wall.
     solid.add(GABLE, color, box.x, h + rise / 2, box.z, box.hz * 2, rise, box.hx * 2, 0, Math.PI / 2);
     const slope = Math.atan2(rise, box.hz);
@@ -495,22 +656,13 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
     }
   } else if (flat) solid.box(SNOW_COLOR, box.x, h + 0.1, box.z, box.hx * 2 - 0.5, 0.2, box.hz * 2 - 0.5);
   else solid.add(ROOF, SNOW_COLOR, box.x, h + rise / 2, box.z, box.hx * 2 + (garage ? 0.5 : 1), rise, box.hz * 2 + (garage ? 0.5 : 1));
+  if (box.id === "b0268") return fieldHouse(solid,glow,box);
   if (box.id === "b0418" || box.id === "b0419") return;
   if (!face) return;
   const width = face === "n" || face === "s" ? box.hx : box.hz;
   // A house with a porch hangs its number from the porch instead, where the street can see it.
   if (garage || variant.startsWith("front")) wallPlate(solid, text, box, face);
   if (garage) {
-    if (box.id === "fifth-29-garage") {
-      panel(solid, box, face, PORCH_TRIM, 0, 1.16, 2.96, 2.32);
-      panel(solid, box, face, "#868984", 0, 1.1, 2.72, 2.2, 0.06);
-      for (let row = 0; row < 5; row++) {
-        panel(solid, box, face, "#deded6", 0, 0.22 + row * 0.44, 2.66, 0.415, 0.08);
-      }
-      for (const offset of [-0.96,-0.32,0.32,0.96]) panel(solid, box, face, "#536371", offset, 1.98, 0.53, 0.24, 0.1);
-      panel(solid, box, face, "#444342", 0, 0.72, 0.26, 0.05, 0.12);
-      return;
-    }
     panel(solid, box, face, "#d9d9d4", 0, 1.05, Math.min(2.6, width * 1.5), 2.1);
     return;
   }
@@ -532,13 +684,8 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
     const z = alongX ? box.z + oz * (wall + d) : box.z + along;
     out.add(shape, color, x, y, z, alongX ? w : deep, tall, alongX ? deep : w);
   };
-  /** The white head of a shallow brick arch over a door or window. */
-  const arch = (along: number, y: number, half: number) => {
-    const x = alongX ? box.x + along : box.x + ox * (wall + 0.04);
-    const z = alongX ? box.z + oz * (wall + 0.04) : box.z + along;
-    if (alongX) solid.add(DISC, PORCH_TRIM, x, y, z, half, 0.08, 0.24, Math.PI / 2, 0, 0);
-    else solid.add(DISC, PORCH_TRIM, x, y, z, 0.24, 0.08, half, 0, 0, Math.PI / 2);
-  };
+  const arch = (along: number, y: number, half: number) =>
+    solid.add(ARCH_HEAD, PORCH_TRIM, box.x-wall-0.04, y, box.z+along, 0.15, 0.08, half, 0, 0, Math.PI/2);
   const detail = seeded(box.id + "/trim");
   if (!flat) {
     front(solid, UNIT_BOX, "#959da1", 0, h - 0.06, 0.5, width * 2 + 1, 0.14, 0.15);
@@ -555,16 +702,20 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   backWall(solid, glow, box, face, flat ? Math.max(1, Math.round((width * 2) / 6)) : 1, up);
   // Stepped casing, glazing bead and two raised panels below the glass.
   const white = fv !== undefined;
+  const door = white ? fairviewDoor(fv) : 0;
   const paint = white ? PORCH_TRIM : "#50382c";
   const shadow = white ? "#a59e90" : "#301e18";
   const bead = white ? "#fffaf0" : "#80563e";
   solid.entries.set(box.id, {
-    x: box.x + ox * (wall + 0.14), z: box.z + oz * (wall + 0.14),
+    x: box.x + ox * (wall + 0.14), z: box.z + door + oz * (wall + 0.14),
     y: up+solid.elevation, yaw: Math.atan2(ox, oz),
   });
   const doorPart = (color: string, x: number, y: number, w: number, height: number, depth: number) =>
-    front(solid, UNIT_BOX, color, x, up + y, depth / 2, w, height, depth);
-  if (white) arch(0, up + 2.1, 0.6);
+    front(solid, UNIT_BOX, color, door + x, up + y, depth / 2, w, height, depth);
+  if (white) {
+    arch(door, up + 2.1, 0.64);
+    numberPlate(solid,text,box,face,box.x-wall-0.11,up+2.15,box.z+door,0.125);
+  }
   else doorPart(PORCH_TRIM, 0, 2.14, 1.39, 0.12, 0.16);
   doorPart(paint, 0, 1.05, 1.1, 2.1, 0.04);
   const glassY = white ? 1.45 : 1.57;
@@ -591,18 +742,16 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
     doorPart("#ad9066", mailX, 1.23, 0.14, 0.04, 0.14);
   }
   if (detail() < 0.32) {
-    front(solid, alongX ? WREATH : WREATH_SIDE, "#205039", 0, glassY, 0.15, 0.46, 0.46, 0.46);
-    for (const sign of [-1, 1]) front(solid, UNIT_BOX, "#9c2730", sign * 0.065, glassY - 0.18, 0.21, 0.12, 0.09, 0.06);
-    front(solid, UNIT_BOX, "#c13432", 0, glassY - 0.18, 0.24, 0.06, 0.07, 0.06);
+    front(solid, alongX ? WREATH : WREATH_SIDE, "#205039", door, glassY, 0.15, 0.46, 0.46, 0.46);
+    for (const sign of [-1, 1]) front(solid, UNIT_BOX, "#9c2730", door + sign * 0.065, glassY - 0.18, 0.21, 0.12, 0.09, 0.06);
+    front(solid, UNIT_BOX, "#c13432", door, glassY - 0.18, 0.24, 0.06, 0.07, 0.06);
   }
   if (white) {
-    for (const side of [-0.6, 0.6]) {
-      const along = side * width;
-      arch(along, up + 2.62, 0.72);
-      front(solid, UNIT_BOX, PORCH_TRIM, along, up + 1.9, 0.04, 1.44, 1.56, 0.08);
-      front(rnd() < 0.7 ? glow : solid, UNIT_BOX, "#9fb6c9", along, up + 1.9, 0.07, 1.16, 1.3, 0.08);
-      front(solid, UNIT_BOX, PORCH_TRIM, along, up + 1.9, 0.09, 1.16, 0.07, 0.08);
-    }
+    const along = -Math.sign(door)*0.72;
+    arch(along, up+2.10, 1.02);
+    sash(solid,rnd()<0.7 ? glow : solid,box,face,along,up+1.25,1.86,1.55);
+    if (fv===4 || (fv!==3 && detail()<0.38))
+      panel(solid,box,face,PORCH_TRIM,along,up+1.25,0.055,1.55,0.065);
   } else {
     for (const side of [-0.6, 0.6]) {
       const along = side * width;
@@ -625,6 +774,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   // White coping along the top of the parapet.
   front(solid, UNIT_BOX, PORCH_TRIM, 0, h - 0.09, 0.03, width * 2, 0.18, 0.1);
   front(solid, UNIT_BOX, SNOW_COLOR, 0, h + 0.055, 0.035, width * 2, 0.11, 0.2);
+  if (fv !== undefined) return bedroomBay(solid,rnd()<0.3 ? glow : solid,box,fv);
   // One bay for each home in the outline.
   const homes = Math.max(1, Math.round((width * 2) / 6));
   const bay = Math.min(2.5, ((width * 2) / homes) * 0.5);
@@ -634,11 +784,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
     front(solid, UNIT_BOX, PORCH_TRIM, along, y, BAY_OUT / 2, bay, 1.8, BAY_OUT);
     front(solid, ROOF, SNOW_COLOR, along, y + 0.9 + 0.22, 0.05, bay + 0.3, 0.45, BAY_OUT * 2 + 0.3);
     for (const side of [-0.24, 0.24]) front(rnd() < 0.3 ? glow : solid, UNIT_BOX, "#9fb6c9", along + side * bay, y + 0.05, BAY_OUT + 0.03, bay * 0.36, 1.2, 0.08);
-    if (fv === undefined) continue;
-    // The red tin of the bay's little hipped roof shows below the snow.
-    front(solid, UNIT_BOX, TIN_RED, along, y + 0.94, BAY_OUT / 2 + 0.04, bay + 0.4, 0.09, BAY_OUT + 0.3);
-    // Number 21, at the alley end, kept dark red awnings over its windows.
-    if (fv === 0) for (const side of [-0.24, 0.24]) front(solid, UNIT_BOX, AWNING, along + side * bay, y + 0.52, BAY_OUT + 0.2, bay * 0.42, 0.42, 0.36);
+
   }
 }
 
@@ -876,13 +1022,19 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
     // The roof falls away from the house.
     solid.add(UNIT_BOX, color, x, y, z, alongX ? w : d, h, alongX ? d : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
   };
+  if (box.id === "b0268-porch") {
+    part(box.color!,0,box.y,0,width,box.hy*2,depth);
+    part("#c1b6a8",0,top-0.04,0,width+0.05,0.08,depth+0.06);
+    for(const side of [-1,1]) part(SNOW_COLOR,side*(width/2-0.1),top+0.025,0,0.21,0.06,depth);
+    return;
+  }
   if (box.address === DUTCH_COLONIAL) return brickPierPorch(solid, text, box, face, part, { top, width, depth });
   if (THIRD_ROW.includes(box.id.replace(/-porch$/, ""))) return openStoop(part, { top, width, depth });
   const raised = box.variant?.startsWith("porch-hi") ?? false;
   const fv = FAIRVIEW.get(box.id);
   const pick = seeded(`${box.id}/life`);
   // On Fairview some porches kept their turned wooden rails and others had black iron put in.
-  const iron = fv !== undefined && fv > 1 && (fv === 4 || pick() < 0.45);
+  const iron = fv !== undefined && fv > 1 && (fv === 3 || fv === 4 || pick() < 0.45);
   const railColor = iron ? IRON : PORCH_TRIM;
   const railThick = iron ? 0.04 : 0.07;
   if (raised) {
@@ -895,7 +1047,7 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
   }
 
   // An odd number of bays, so the middle one is open in front of the door.
-  const bays = Math.max(1, 2 * Math.round((width / 2.6 - 1) / 2) + 1);
+  const bays = fv !== undefined ? 1 : Math.max(1, 2 * Math.round((width / 2.6 - 1) / 2) + 1);
   const span = width - 0.16;
   const edge = depth / 2 - 0.08;
   const postX = (i: number) => -span / 2 + (span * i) / bays;
@@ -906,11 +1058,12 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
   }
   // The opening in the rail: the whole middle bay, or on a raised porch just the head of the stairs.
   const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
-  const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, -gap], [gap, span / 2]];
+  const entry = fv === undefined ? 0 : fairviewDoor(fv);
+  const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, entry-gap], [entry+gap, span / 2]];
   const screened = SCREENED_PORCHES.includes(box.address ?? "");
   // Keep props against a post or the wall, outside the route up the steps.
   const decor = seeded(box.id+"/january");
-  const corner = (decor()<0.5 ? -1 : 1)*(width/2-0.57);
+  const corner = (entry ? -Math.sign(entry) : decor()<0.5 ? -1 : 1)*(width/2-0.57);
   const item = decor();
   if (!screened && width>3.6) {
     if (item<0.29) {
@@ -1065,7 +1218,7 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
     // Red tin, bare along the eave where the snow has slid back.
     part(TIN_RED, 0, roofY, 0.17, width + 0.3, 0.14, roofDepth, PORCH_PITCH);
     part(SNOW_COLOR, 0, roofY + 0.13, -0.05, width + 0.2, 0.13, roofDepth - 0.5, PORCH_PITCH);
-    fairviewPorch(solid, text, box, face, fv, part, pick, { top, width, depth, edge });
+    fairviewPorch(solid, box, face, fv, part, pick, { top, width, depth, edge });
     return;
   }
 
@@ -1076,7 +1229,7 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
 type PorchPart = (color: string, along: number, y: number, out: number, w: number, h: number, d: number, pitch?: number) => void;
 
 /** What the photographs show on the Fairview porches: the number by the steps, and what was kept out there. */
-function fairviewPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Facing, fv: number, part: PorchPart, pick: () => number, size: { top: number; width: number; depth: number; edge: number }): void {
+function fairviewPorch(solid: Mesher, box: WorldBox, face: Facing, fv: number, part: PorchPart, pick: () => number, size: { top: number; width: number; depth: number; edge: number }): void {
   const { top, width, depth, edge } = size;
   const [ox, oz] = OUT[face];
   const alongX = oz !== 0;
@@ -1089,11 +1242,10 @@ function fairviewPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Faci
     else solid.add(DISC, color, x, y, z, r, thick, r, 0, 0, Math.PI / 2);
   };
 
-  // The number is on the white board below the deck, beside the steps.
-  const plate = 0.19;
-  const [px, pz] = at(1.06, depth / 2 + 0.06);
   part(PORCH_TRIM, 0, top - 0.3, depth / 2 + 0.02, width, 0.5, 0.04);
-  numberPlate(solid, text, box, face, px, top - 0.3, pz, plate);
+  part(PORCH_TRIM, 0, top + PORCH_CLEAR - 0.05, edge + 0.13, width, 0.20, 0.22);
+  part("#f4ecdb", 0, top + PORCH_CLEAR + 0.04, edge + 0.20, width, 0.07, 0.22);
+  const windowSide = -Math.sign(fairviewDoor(fv));
 
   // Number 21 had a dark red awning along the porch as well.
   if (fv === 0) part(AWNING, 0, top + PORCH_CLEAR - 0.42, edge + 0.16, width - 0.3, 0.07, 0.75, 0.75);
@@ -1102,7 +1254,7 @@ function fairviewPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Faci
   const wallSide = -depth / 2 + 0.3;
   if (photo || pick() < 0.3) {
     // A bike leaning on the house wall.
-    const mid = -width / 2 + 1.05;
+    const mid = windowSide * (width / 2 - 1.05);
     const paint = photo || pick() < 0.5 ? "#b3322c" : "#2f62a8";
     for (const end of [-0.5, 0.5]) {
       wheel("#1b1c1f", mid + end, top + 0.31, wallSide, 0.31, 0.05);
@@ -1114,9 +1266,9 @@ function fairviewPorch(solid: Mesher, text: Lettering, box: WorldBox, face: Faci
     part("#c9ccd0", mid + 0.42, top + 0.72, wallSide, 0.05, 0.4, 0.05);
     part("#1b1c1f", mid + 0.42, top + 0.92, wallSide, 0.05, 0.05, 0.46);
   }
-  if (photo || pick() < 0.4) {
+  if (photo || fv===3 || pick() < 0.4) {
     // A folding lawn chair in yellow and white webbing, its back to the wall.
-    const mid = width / 2 - 0.85;
+    const mid = windowSide * (fv===3 ? 0.94 : 0.25);
     const out = -depth / 2 + 0.5;
     part("#d9b84a", mid, top + 0.4, out, 0.52, 0.05, 0.5);
     part("#ece8dd", mid, top + 0.4, out, 0.18, 0.06, 0.5);
@@ -1621,6 +1773,24 @@ const HEDGE = "#2f4a33";
 
 /** A clipped hedge with snow on its flat top. */
 function hedge(solid: Mesher, box: WorldBox): void {
+  if (FAIRVIEW.has(box.id.replace(/-hedge1$/, ""))) {
+    const random = seeded(box.id);
+    const top = box.y+box.hy;
+    solid.box("#243626",box.x,box.y-0.04,box.z,2*box.hx-0.12,2*box.hy-0.08,2*box.hz-0.19);
+    const n = Math.ceil(box.hz*6);
+    const step = 2*box.hz/n;
+    for (let i=0;i<n;i++) {
+      const z = box.z-box.hz+(i+0.5)*step;
+      const height = top-0.08+random()*0.06;
+      for(const row of [-1,0,1]) {
+        const color = ["#344b36","#293f2b","#384f35","#304530"][Math.floor(random()*4)]!;
+        solid.add(DRIFT,color,box.x-0.05,box.y+row*box.hy*0.55-0.05,z,
+          box.hx+random()*0.06,box.hy*0.54,step*0.88,random()*0.3);
+      }
+      solid.add(CRUST,SNOW_COLOR,box.x,height,z,box.hx+0.06,0.13+random()*0.05,step*1.14);
+    }
+    return;
+  }
   solid.box(HEDGE, box.x, box.y - 0.04, box.z, box.hx * 2, box.hy * 2 - 0.08, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy - 0.03, box.z, box.hx * 2 - 0.1, 0.12, box.hz * 2 - 0.1);
 }
@@ -2433,7 +2603,7 @@ function trimHouse(bulbs: Bulbs, box: WorldBox): void {
     rise: 2.2,
     up: /up-[nsew]$/.test(variant) ? RAISE : 0,
     open: openSides.get(box.id) ?? [],
-    window: strip ? null : fv !== undefined ? [1.44, 1.56] : [Math.min(1.5, width * 0.5), 1.3],
+    window: strip ? null : fv !== undefined ? [1.86,1.55] : [Math.min(1.5, width * 0.5), 1.3],
   });
 }
 
@@ -2585,7 +2755,7 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("play-")) playground(solid, wire, b);
     else if (b.variant?.startsWith("porch-")) {
       porch(solid, winter, numbers, b);
-      trimPorch(bulbs, b);
+      if (b.id !== "b0268-porch") trimPorch(bulbs, b);
     }
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else if (b.variant === "bush") bush(solid, b);

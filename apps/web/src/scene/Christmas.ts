@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { WorldBox } from "@lansdale/shared";
-import { DELI, TOM_HOUSE, houseFrame, type Facing, type Strand, type Trim } from "@lansdale/world";
+import { FAIRVIEW, fairviewDoor, DELI, TOM_HOUSE, houseFrame, type Facing, type Strand, type Trim } from "@lansdale/world";
 import { seeded } from "./TomsHouse";
 
 /**
@@ -100,9 +100,10 @@ export function houseLights(bulbs: Bulbs, box: WorldBox, trim: Trim, s: HouseSha
   }
   if (trim.windows && s.window) {
     const [w, tall] = s.window;
-    for (const side of [-0.6, 0.6]) {
-      const c = side * width;
-      const y = s.up + 1.9;
+    const fv = FAIRVIEW.get(box.id);
+    const centers = fv === undefined ? [-0.6*width,0.6*width] : [-Math.sign(fairviewDoor(fv))*0.72];
+    for (const c of centers) {
+      const y = s.up + (fv === undefined ? 1.9 : 1.25);
       const a = c - w / 2 - 0.08;
       const b = c + w / 2 + 0.08;
       bulbs.path(trim.strand, [at(a, y - tall / 2 - 0.08, 0.13), at(a, y + tall / 2 + 0.08, 0.13), at(b, y + tall / 2 + 0.08, 0.13), at(b, y - tall / 2 - 0.08, 0.13), at(a, y - tall / 2 - 0.08, 0.13)], 0.26);
@@ -129,7 +130,9 @@ export function porchLights(bulbs: Bulbs, box: WorldBox, face: Facing, trim: Tri
   const span = width - 0.16;
   const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
   if (bays === 1 && !raised) return;
-  for (const [from, to] of [[-span / 2, -gap], [gap, span / 2]] as const) {
+  const fv = FAIRVIEW.get(box.id);
+  const entry = fv === undefined ? 0 : fairviewDoor(fv);
+  for (const [from, to] of [[-span / 2, entry-gap], [entry+gap, span / 2]] as const) {
     if (to - from > 0.3) bulbs.run(trim.strand, at(from, top + 0.93, depth / 2 - 0.02), at(to, top + 0.93, depth / 2 - 0.02));
   }
 }

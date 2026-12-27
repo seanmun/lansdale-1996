@@ -66,6 +66,9 @@ function fourthStreet(id: string, minX: number, maxX: number, minZ: number, maxZ
   return { minX, maxX, minZ, maxZ };
 }
 const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height, color, variant, label, address]) =>
+  // The smaller brick building seen from 27 Fairview in 1996. Keep its street face fixed.
+  id === "b0268" ? box(id, "house", {minX:36.7,maxX:44.7,minZ:43.85,maxZ:54.25},5.65,
+    {color:"#6f4034",variant:"stoop-e",address:"268 Fairview Ave"}) :
   box(id, kind as WorldBox["kind"], fourthStreet(id, minX, maxX, minZ, maxZ), height, { color, variant, ...(label ? { label } : {}), ...(address ? { address } : {}) }),
 );
 // Front porches: the box is the deck. The renderer adds posts, rails and a roof. A detached
@@ -73,8 +76,11 @@ const buildings = town.buildings.map(([id, kind, minX, maxX, minZ, maxZ, height,
 const PORCH_DECK = 0.3;
 const PORCH_DECK_RAISED = 1.75;
 const porches = town.porches.map(([id, minX, maxX, minZ, maxZ, variant, address]) =>
+  id === "b0268-porch" ? box(id,"prop",{minX:44.7,maxX:45.65,minZ:47.4,maxZ:50.7},0.32,
+    {variant:"porch-e",color:"#95897c",address:"268 Fairview Ave"}) :
   box(id, "prop", fourthStreet(id, minX, maxX, minZ, maxZ), variant.startsWith("porch-hi") ? PORCH_DECK_RAISED : PORCH_DECK, { variant, ...(address ? { address } : {}) }),
 );
+porches.push(box("b0268-tread","prop",{minX:45.65,maxX:46,minZ:47.4,maxZ:50.7},0.16,{color:"#ada292"}));
 // Banked front yards ("yard": drawn as part of the snow) and the stairs from the lawn to the porch.
 // Each rise is low enough to walk up.
 const terrain = town.terrain.filter(([id]) => !/^b041[89]-(step|walk|stair)/.test(id)).map(([id, minX, maxX, minZ, maxZ, height, variant]) =>
@@ -227,10 +233,12 @@ const parked: WorldManifest = { ...occupied, paved: [...(occupied.paved ?? []), 
 // and their porches share one foundation height, including at the edges.
 const blockHeight=fairviewField.hy*2;
 function onBlock(b:WorldBox,i:number):WorldBox {
-  // Keep the hiding spot beside the garage, clear of its overhead door.
-  if(b.id==="b0278-hidebush") b={...b,z:73.95};
+  // Clear the Fairview garage footprint and keep the bush inside the yard.
+  if(b.id==="tree-253") b={...b,z:81.6};
+  if(b.id==="b0278-hidebush") b={...b,x:33,z:75.2};
   if(b.kind==="fence" && !b.variant && i%4!==0) b={...b,variant:"chainlink"};
   if(Math.abs(b.x-fairviewField.x)>fairviewField.hx || Math.abs(b.z-fairviewField.z)>fairviewField.hz) return b;
+  if(b.id==="b0268" || b.id.startsWith("b0268-")) return b;
   if(b.variant==="stair" || b.variant==="yard" && !b.id.includes("-yard-") ||
     b.variant?.startsWith("porchedup") || b.variant?.startsWith("porch-hi")) return b;
   const rise=b.kind==="house" || b.variant?.startsWith("porch-") ? blockHeight : pileHeight(fairviewField,b.x,b.z);
@@ -239,19 +247,41 @@ function onBlock(b:WorldBox,i:number):WorldBox {
 
 // Rear lots along the raised field. Leave a pedestrian opening in the back run.
 function fifthFence(id:string,x1:number,z1:number,x2:number,z2:number):WorldBox {
-  return {id:"fifth-31-"+id,kind:"fence",variant:"chainlink",x:(x1+x2)/2,z:(z1+z2)/2,
+  return {id:"fifth-"+id,kind:"fence",variant:"chainlink",x:(x1+x2)/2,z:(z1+z2)/2,
     y:0.61,hy:0.61,hx:(x2-x1)/2 || 0.055,hz:(z2-z1)/2 || 0.055};
 }
 const fifthYards:WorldBox[]=[
-  {id:"fifth-29-garage",kind:"house",variant:"garage-e",color:"#e6dbc0",
-    x:33.3,z:76.3,y:1.275,hx:2.85,hz:1.95,hy:1.275},
-  fifthFence("north",28.6,79.4,36.25,79.4),
-  fifthFence("south",28.6,84.64,36.25,84.64),
-  fifthFence("rear-n",36.25,79.4,36.25,81.3),
-  fifthFence("rear-s",36.25,82.6,36.25,84.64)
+  // #29 shares its southern boundary with #31.
+  fifthFence("29-north",28.7,73.8,36.25,73.8),
+  fifthFence("29-rear-n",36.25,73.8,36.25,75.95),
+  fifthFence("29-rear-s",36.25,77.25,36.25,79.4),
+  fifthFence("35-north",28.4,94.7,36.25,94.7),
+  fifthFence("35-south",28.4,100.3,36.25,100.3),
+  fifthFence("35-rear-n",36.25,94.7,36.25,97.85),
+  fifthFence("35-rear-s",36.25,99.15,36.25,100.3),
+  fifthFence("37-north",28.5,104.8,36.25,104.8),
+  fifthFence("37-south",28.5,110.1,36.25,110.1),
+  fifthFence("37-rear-n",36.25,104.8,36.25,106.1),
+  fifthFence("37-rear-s",36.25,107.4,36.25,110.1),
+  fifthFence("31-north",28.6,79.4,36.25,79.4),
+  fifthFence("31-south",28.6,84.64,36.25,84.64),
+  fifthFence("31-rear-n",36.25,79.4,36.25,81.3),
+  fifthFence("31-rear-s",36.25,82.6,36.25,84.64)
 ];
+
+// The survey combines the two brick garages into b0287 and gives it a porch.
+// Replace that outline after dressing so the surrounding lots keep their seeds.
+const fairviewGarages:WorldBox[]=[
+  box("fifth-29-garage","house",{minX:41.4,maxX:46.9,minZ:74,maxZ:79.2},2.55,
+    {variant:"garage-e",color:"#e8e4d8"}),
+  box("fifth-35-garage","house",{minX:40.9,maxX:46.8,minZ:95.5,maxZ:101.55},2.55,
+    {variant:"garage-e",color:"#7b3f33"}),
+  box("fifth-37-garage","house",{minX:41.15,maxX:47.1,minZ:102.45,maxZ:108.5},2.55,
+    {variant:"garage-e",color:"#7b3f33"})
+];
+const blockBoxes=[...parked.boxes,...backyards(parked,hunt.yard),...fifthYards].map(onBlock);
 
 export const lansdale: WorldManifest = {
   ...parked,
-  boxes:[...[...parked.boxes,...backyards(parked,hunt.yard),...fifthYards].map(onBlock),fairviewField]
+  boxes:[...blockBoxes.filter(b=>b.id!=="b0287" && b.id!=="b0287-porch"),...fairviewGarages,fairviewField]
 };

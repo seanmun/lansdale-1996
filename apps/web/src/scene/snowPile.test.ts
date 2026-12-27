@@ -77,7 +77,8 @@ test("all three Fairview runs descend to level ground and can be walked back up"
   for(const x of [14,17.46,23,29,37]) expect(pileHeight(field,x,61.5)).toBeCloseTo(field.hy*2,1);
   const bush=lansdale.boxes.find(b=>b.id==="field-bush")!;
   expect(bush.y-bush.hy).toBeCloseTo(field.hy*2,1);
-  for(const [x,z] of [[40,49],[38,80],[24,108],[30,138],[28,160]] as const)
+  expect(pileHeight(field,40,49)).toBe(0); // 268 Fairview sits at street level.
+  for(const [x,z] of [[27,49],[38,80],[24,108],[30,138],[28,160]] as const)
     expect(pileHeight(field,x,z)).toBeCloseTo(field.hy*2,1);
   expect(pileHeight(field,3,110)).toBe(0);
   expect(pileHeight(field,27,171)).toBe(0);

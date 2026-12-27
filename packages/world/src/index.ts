@@ -11,7 +11,7 @@ export { POOL } from "./pool";
 export { POOL_HOUSE } from "./poolHouse";
 export { POOL_GARAGE, SNACK_STAND } from "./poolGrounds";
 export { HOME_OF } from "./homes";
-export { FAIRVIEW } from "./fairview";
+export { FAIRVIEW, fairviewDoor } from "./fairview";
 export { christmasTrim } from "./christmas";
 export type { Strand, Trim } from "./christmas";
 export type { Facing, HouseFrame } from "./tomsHouse";

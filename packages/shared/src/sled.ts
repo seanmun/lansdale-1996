@@ -81,7 +81,13 @@ export function fieldSurface(){
     const east=smooth((hx-x)/eastWidth);
     const alley=smooth((hz+z)/(9.2-5.7*corner));
     const chestnut=smooth((hz-z)/6.8);
-    const grade=Math.min(fifth/(2*hy),east,alley,chestnut);
+    // 268 Fairview sits at street level. Round the grade around its rear
+    // corner and rejoin the field before the eastbound sled run.
+    const yard=smooth(Math.hypot(Math.max(0,36.1-X)/8,Math.max(0,Z-54.85)/6));
+    // The Fifth Street garage thresholds meet the Fairview sidewalk.
+    const garages=smooth(Math.hypot(Math.max(0,40-X)/3.35,Math.max(0,94.85-Z,Z-109.1)/5));
+    const garage29=smooth(Math.hypot(Math.max(0,40.85-X)/2.5,Math.max(0,73.4-Z,Z-79.8)/4));
+    const grade=Math.min(fifth/(2*hy),east,alley,chestnut,yard,garages,garage29);
     const y=(2*hy+0.025)*grade-0.025+variation*0.045*grade*(1-grade);
     const shade=0.94+variation*0.045-0.085*Math.sin(grade*Math.PI);
     positions.push(x,y,z);
