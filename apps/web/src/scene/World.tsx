@@ -3,7 +3,7 @@ import { alleyMaterial, alleyMesh } from "./alley";
 import { updateEaves } from "./SnowResponse";
 import { snowNoise, settledSnow, fairviewField } from "@lansdale/shared";
 import { makeWindowAtlas, windowGlass } from "./windowGlass";
-import { fourthStair, fourthWalk } from "@lansdale/world";
+import { cornerSteps, cornerPoint, fourthStair, fourthWalk } from "@lansdale/world";
 import { ParishSign } from "./ParishSign";
 import { HOME_OF, stStans } from "@lansdale/world";
 import { ChimneySmoke } from "./ChimneySmoke";
@@ -245,10 +245,10 @@ class Lettering {
   private indices: number[] = [];
 
   /** Write `text` centred on a point, on a surface whose outward side is `face`. */
-  write(text: string, x: number, y: number, z: number, height: number, face: Facing): void {
+  write(text: string, x: number, y: number, z: number, height: number, face: Facing | "ne"): void {
     y+=this.elevation;
     // "Right" as seen by someone reading the surface from outside.
-    const [rx, rz] = face === "s" ? [1, 0] : face === "n" ? [-1, 0] : face === "e" ? [0, -1] : [0, 1];
+    const [rx, rz] = face === "ne" ? [-Math.SQRT1_2, -Math.SQRT1_2] : face === "s" ? [1, 0] : face === "n" ? [-1, 0] : face === "e" ? [0, -1] : [0, 1];
     const step = height * ADVANCE;
     const chars = text.toUpperCase();
     let at = (-chars.length * step) / 2;
@@ -620,7 +620,69 @@ function fairviewGarage(s: Mesher, brick: Mesher, text: Lettering, b: WorldBox) 
   front("#504e49",0,0.055,opening,0.065,0.07);
 }
 
+function formerDaycare(s:Mesher, glow:Mesher, b:WorldBox) {
+  const h=b.hy*2;
+  s.box(b.color!,b.x,h/2,b.z,b.hx*2,h,b.hz*2);
+  s.box("#465361",b.x,h,b.z,11,0.15,6.92);
+  s.box(SNOW_COLOR,b.x,h+0.14,b.z,11.04,0.16,6.96);
+  const detail=(color:string,u:number,y:number,w:number,height:number,d:number)=>
+    panel(s,b,"n",color,3.94+u,y,w,height,d);
+  detail("#394552",0,1.13,1.21,2.26,0.02);
+  detail("#873d36",0,1.06,0.98,2.12,0.07);
+  for(const u of [-0.21,0.21]) detail("#743731",u,0.77,0.35,1.16,0.09);
+  detail(PORCH_TRIM,0,1.76,0.82,0.55,0.1);
+  for(const u of [-0.25,0,0.25]) for(const y of [1.64,1.88]) detail(GLASS,u,y,0.22,0.21,0.12);
+  for(const y of [0.89,1.05]) detail("#27262a",-0.39,y,0.07,0.07,0.16);
+  detail("#28292d",-0.89,1.7,0.19,0.31,0.12);
+  panel(glow,b,"n","#ffdb94",3.05,1.69,0.13,0.19,0.17);
+  s.box("#aaa7a0",b.x+3.94,0.05,184,1.62,0.1,1.2);
+}
+
+function sixthBrick(s:Mesher, brick:Mesher, glow:Mesher, b:WorldBox) {
+  const bay=b.id==="sixth-bay", rise=bay?2.35:4.3, h=b.hy*2;
+  const g=GABLE.clone().scale(b.hx*2,rise,b.hz*2);
+  const {position,uv}=g.attributes;
+  for(let i=0;i<position!.count;i++)
+    uv!.setXY(i,(position!.getX(i)+b.hx)/1.92,(position!.getY(i)+rise/2+h)/1.92);
+  brick.add(g,b.color!,b.x,h+rise/2,b.z,1,1,1);
+  g.dispose();
+  const slope=Math.atan2(rise,b.hx), run=b.hx+0.28;
+  for(const sign of [-1,1]){
+    const x=b.x+sign*run/2,y=h+rise-run*Math.tan(slope)/2;
+    for(const snow of [false,true])
+      s.add(UNIT_BOX,snow?SNOW_COLOR:PORCH_TRIM,x,y+(snow?0.17:0),b.z,
+        run/Math.cos(slope),snow?0.16:0.22,b.hz*2+0.62,0,0,-sign*slope);
+  }
+  function tall(face:Facing,u:number,y:number,height=1.58){
+    sash(s,y<4?glow:s,b,face,u,y,0.85,height);
+    for(let i=-5;i<=5;i++) panel(s,b,face,PORCH_TRIM,u+i*0.09,
+      y+height/2+0.09-0.003*i*i,0.093,0.15,0.015);
+  }
+  tall("n",bay?0:1.28,bay?8.54:8.85,bay?0.76:1.38);
+  tall("n",bay?0:3.86,6.02);
+  if(bay){
+    for(const u of [-1.45,1.45]) tall("n",u,3.04);
+    tall("e",0,6.02);
+    return;
+  }
+  for(const u of [-2.45,-0.88,0.86,2.44]) {
+    tall("e",u,6.02);
+    if(u<1) tall("e",u,3.14);
+  }
+  for(const y of [2.2,5.8]) for(const u of [-1.65,1.65]) tall("w",u,y);
+  panel(s,b,"e",PORCH_TRIM,2.44,2.89,1.24,2.28);
+  panel(s,b,"e","#392f29",2.44,2.83,1.04,2.16,0.09);
+  panel(s,b,"e",GLASS,2.44,3.28,0.77,0.87,0.13);
+  s.box("#475361",145.45,8.34,b.z,3.4,1.55,3.8);
+  s.add(UNIT_BOX,SNOW_COLOR,145.46,9.39,b.z,3.86,0.18,4.16,0,0,-0.13);
+  for(const z of [191.2,192.9]) {
+    s.box(PORCH_TRIM,147.17,8.43,z,0.1,1.17,1.12);
+    s.box(GLASS,147.24,8.43,z,0.07,1,0.96);
+  }
+}
+
 function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, walls: { brick: Mesher; siding: Mesher }): void {
+  if(box.id==="b0178") return formerDaycare(solid,glow,box);
   const fv = FAIRVIEW.get(box.id);
   // The row was built in runs of eight, and every second home's parapet is a step lower.
   const h = box.hy * 2 + (fv === undefined ? 0 : 0.9 - 0.3 * Math.floor((fv % 8) / 2));
@@ -640,6 +702,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   const shell = wallGeometry(box.hx * 2, h, box.hz * 2);
   wallBatch.add(shell, color, box.x, h / 2, box.z, 1, 1, 1);
   shell.dispose();
+  if(box.id==="b0179" || box.id==="sixth-bay") return sixthBrick(solid,walls.brick,glow,box);
   if (garage && /^fifth-(29|35|37)-garage$/.test(box.id)) return fairviewGarage(solid,walls.brick,text,box);
   if (box.id === "b0278") {
     // Run the ridge from Fifth to the field so the attic has a full end wall.
@@ -1022,6 +1085,36 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
     // The roof falls away from the house.
     solid.add(UNIT_BOX, color, x, y, z, alongX ? w : d, h, alongX ? d : w, alongX ? oz * pitch : 0, 0, alongX ? 0 : -ox * pitch);
   };
+  if(box.id==="b0179-porch" || box.id==="sixth-return"){
+    const dark="#252c34";
+    part("#877971",0,top/2,0,width,top,depth);
+    part("#ddd9cc",0,top-0.08,0,width,0.15,depth+0.07);
+    part(dark,0,4.26,0,width,0.17,depth+0.25);
+    part(SNOW_COLOR,0,4.41,0,width+0.12,0.16,depth+0.32,0.09);
+    for(const u of [-width/2+0.12,width/2-(alongX?1.25:0.12)]) part(dark,u,3,0.96,0.15,2.5,0.15);
+    if(alongX){
+      part(dark,-2.16,3,0.94,5.42,2.5,0.14);
+      for(let i=0;i<5;i++) part(GLASS,-4.31+i*1.07,3.34,1.04,0.96,1.56,0.07);
+      part(dark,0.6,3,0.96,0.16,2.5,0.16);
+      // Use the landing's diagonal for the ridge, eaves and number plate.
+      const yaw=-Math.PI/4, ridge=cornerPoint(-0.8);
+      solid.add(UNIT_BOX,dark,ridge.x,4.27,ridge.z,3.14,0.17,3.4,0,yaw);
+      solid.add(GABLE,PORCH_TRIM,ridge.x,4.9,ridge.z,3.14,1.1,3.4,0,yaw);
+      for(const sign of [-1,1]){
+        const roof=cornerPoint(-0.8,sign*0.84);
+        const slope=-sign*Math.atan2(1.1,1.57);
+        solid.add(UNIT_BOX,dark,roof.x,4.87,roof.z,2.08,0.13,3.66,0,yaw,slope);
+        solid.add(UNIT_BOX,SNOW_COLOR,roof.x,5,roof.z,2.09,0.14,3.68,0,yaw,slope);
+      }
+      const plate=cornerPoint(0.94), digits=cornerPoint(1.01);
+      solid.add(UNIT_BOX,dark,plate.x,4.69,plate.z,0.83,0.35,0.11,0,yaw);
+      text.write("100",digits.x,4.69,digits.z,0.26,"ne");
+    }else{
+      part(dark,0,2.66,0.96,width,0.08,0.1);
+      for(let i=-15;i<=15;i++)part(dark,i*0.2,2.21,0.96,0.038,0.91,0.038);
+    }
+    return;
+  }
   if (box.id === "b0268-porch") {
     part(box.color!,0,box.y,0,width,box.hy*2,depth);
     part("#c1b6a8",0,top-0.04,0,width+0.05,0.08,depth+0.06);
@@ -1791,6 +1884,16 @@ function hedge(solid: Mesher, box: WorldBox): void {
     }
     return;
   }
+  if(box.id.startsWith("sixth-")){
+    const along=box.hx>box.hz, n=16, pick=seeded(box.id);
+    for(let i=0;i<n;i++){
+      const t=2*(i+0.5)/n-1,x=box.x+(along?t*box.hx:0),z=box.z+(along?0:t*box.hz);
+      const h=box.hy+pick()*0.1;
+      solid.add(DRIFT,i%2?"#354431":"#293929",x,box.y,z,0.64,h+0.2,0.64);
+      solid.add(CRUST,SNOW_COLOR,x,box.y+h,z,0.55,0.18,0.55);
+    }
+    return;
+  }
   solid.box(HEDGE, box.x, box.y - 0.04, box.z, box.hx * 2, box.hy * 2 - 0.08, box.hz * 2);
   solid.box(SNOW_COLOR, box.x, box.y + box.hy - 0.03, box.z, box.hx * 2 - 0.1, 0.12, box.hz * 2 - 0.1);
 }
@@ -2146,7 +2249,7 @@ function backyard(s:Mesher,wire:Wire,b:WorldBox){
     cap(0,1.21,0,2.19,2.19);
   }else if(kind==="hoop"){
     part(STEEL,0,1.64,0,0.1,3.28,0.1);
-    part("#d5d3c4",0,3.39,0,1.45,0.92,0.1);
+    part(b.color ?? "#d5d3c4",0,3.39,0,1.45,0.92,0.1);
     for(const u of [-0.27,0.27]) part(red,u,3.27,0.055,0.035,0.41,0.012);
     for(const y of [3.08,3.47]) part(red,0,y,0.055,0.57,0.035,0.012);
     for(const y of [3.05,3.08]) s.add(RIM,y===3.05?red:SNOW_COLOR,X(0,0.295),y,Z(0,0.295),1,1,1,Math.PI/2);
@@ -2351,6 +2454,17 @@ function bush(solid: Mesher, box: WorldBox): void {
 }
 
 function fence(solid: Mesher, winter: Mesher, box: WorldBox): void {
+  if(box.id.startsWith("chestnut-")){
+    const along=box.hx>box.hz, length=2*Math.max(box.hx,box.hz);
+    const count=Math.ceil(length/0.17), step=length/count, pick=seeded(box.id);
+    const boards=["#75665c","#69594d","#807064","#605249"];
+    for(let i=0;i<count;i++){
+      const u=(i+0.5)*step-length/2,h=box.hy*2-pick()*0.05;
+      solid.box(boards[Math.floor(pick()*4)]!,box.x+(along?u:0),h/2,box.z+(along?0:u),
+        along?step-0.006:0.14,h,along?0.14:step-0.006);
+    }
+    return;
+  }
   solid.box(box.color ?? "#8a6a4a", box.x, box.y, box.z, box.hx * 2, box.hy * 2, box.hz * 2);
   const alongX=box.hx>box.hz,half=Math.max(box.hx,box.hz),spans=Math.ceil(half*2/2.45);
   for(let i=0;i<=spans;i++){
@@ -2712,6 +2826,18 @@ function buildSection(data: SectionData): Built {
     if(b.variant?.startsWith("backyard-")) {backyard(solid,wire,b);continue;}
     if (b.variant === "backboard") continue;
     if (b.id.startsWith("pool-lot-") || b.id.startsWith("stans-lot-")) shovelMarks(flats, b);
+    if(b.id.startsWith("sixth-step-")) continue;
+    if(b.id==="b0179-porch") {
+      for(const {out,depth,top} of cornerSteps){
+        const {x,z}=cornerPoint(out);
+        solid.add(UNIT_BOX,"#827b73",x,top/2,z,1.7,top,depth,0,-Math.PI/4);
+        solid.add(UNIT_BOX,"#b5afa6",x,top-0.025,z,1.74,0.055,depth+0.025,0,-Math.PI/4);
+        for(const side of [-1,1]){
+          const edge=cornerPoint(out,side*0.8);
+          solid.add(UNIT_BOX,SNOW_COLOR,edge.x,top+0.025,edge.z,0.14,0.055,depth,0,-Math.PI/4);
+        }
+      }
+    }
     if (fourthStair(b)) shoveledSteps(solid,b);
     else if (b.variant==="stair" && /^b\d+-(step|stair)\d+$/.test(b.id)) {
       const alongX = b.hx<b.hz;

@@ -281,7 +281,46 @@ const fairviewGarages:WorldBox[]=[
 ];
 const blockBoxes=[...parked.boxes,...backyards(parked,hunt.yard),...fifthYards].map(onBlock);
 
+// Local forward points out from the porch toward Sixth and Chestnut.
+export function cornerPoint(out:number, across=0) {
+  return {x:149.4+(out+across)*Math.SQRT1_2,z:186.6+(across-out)*Math.SQRT1_2};
+}
+export const cornerSteps = Array.from({length:8},(_,i)=>({
+  out:i===0?0:0.85+(i-0.5)*0.38, depth:i===0?1.7:0.38, top:1.75-i*1.75/8
+}));
+// Subdivide each rotated tread into short boxes for axis-aligned collision.
+const cornerCollision:WorldBox[] = cornerSteps.flatMap(({out,depth,top},i)=>
+  Array.from({length:i===0?45:9},(_,j)=>{
+    const rows=i===0?5:1;
+    const half=(depth/rows+1.7/9)*Math.SQRT1_2/2;
+    return {id:`sixth-step-${i}-${j}`,kind:"prop" as const,variant:"stair",
+      ...cornerPoint(out+((Math.floor(j/9)+0.5)/rows-0.5)*depth,(j%9-4)*1.7/9),hx:half,hz:half,y:top/2,hy:top/2};
+  })
+);
+
+function sixthCorner(b:WorldBox):WorldBox {
+  switch(b.id) {
+    case "b0179": return {...b,color:"#6f4034"};
+    case "b0179-porch": return {...b,x:144.5,hx:4.9};
+    case "tree-492": return {...b,x:151.8,z:188};
+    case "b0178": return {...b,address:"Chestnut Daycare",variant:"front-n",color:"#697686",y:1.52,hy:1.52};
+    default: return b;
+  }
+}
+const chestnutLot = [
+  // The hoop faces out toward Chestnut (-Z), beside utility pole lamp-204.
+  {id:"chestnut-hoop",kind:"prop" as const,variant:"backyard-hoop-s",color:"#151515",
+    x:131.1,z:178.7,y:1.93,hx:0.065,hz:0.065,hy:1.93},
+  {...box("sixth-hedge","prop",{minX:133.2,maxX:139.3,minZ:185.9,maxZ:187.1},1.55,{variant:"hedge"}),y:1.775},
+  box("sixth-side-hedge","prop",{minX:149.45,maxX:150.5,minZ:189,maxZ:195.2},1.45,{variant:"hedge"}),
+  box("sixth-bay","house",{minX:133,maxX:139.6,minZ:187.2,maxZ:188.8},7.8,{variant:"wing-flat",color:"#6f4034"}),
+  box("sixth-return","prop",{minX:147.2,maxX:149.4,minZ:188.8,maxZ:195.3},1.75,{variant:"porch-hi-e"}),
+  box("chestnut-privacy","fence",{minX:113.7,maxX:131.7,minZ:184.52,maxZ:184.68},2.05,{color:"#766152"}),
+  box("chestnut-return","fence",{minX:131.62,maxX:131.78,minZ:184.68,maxZ:188.8},2.05,{color:"#766152"}),
+  box("daycare-gate","fence",{minX:113.64,maxX:113.76,minZ:183.35,maxZ:184.52},1.16,{variant:"chainlink"})
+];
 export const lansdale: WorldManifest = {
   ...parked,
-  boxes:[...blockBoxes.filter(b=>b.id!=="b0287" && b.id!=="b0287-porch"),...fairviewGarages,fairviewField]
+  boxes:[...blockBoxes.filter(b=>b.id!=="b0287" && b.id!=="b0287-porch" && b.id!=="b0178-porch" &&
+    !(b.id.startsWith("b0179-") && b.variant==="stair")).map(sixthCorner),...cornerCollision,...chestnutLot,...fairviewGarages,fairviewField]
 };
