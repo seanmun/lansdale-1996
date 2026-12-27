@@ -96,8 +96,22 @@ describe("Tom's house", () => {
   const parts = lansdale.boxes.filter((b) => b.address === TOM_HOUSE.address);
 
   it("stands at 301 E 6th St in place of the generated outline", () => {
-    expect(parts.map((b) => b.id).sort()).toEqual(["b0219", "b0219-bay", "b0219-fence1", "b0219-fence2", "b0219-fence3", "b0219-garage", "b0219-patio", "b0219-porch", "b0219-rear", "b0219-wing"]);
+    expect(parts.map((b) => b.id).sort()).toEqual([...["front","back","side","return"].map(id=>"b0219-guard-"+id), "b0219-landing", ...Array.from({length:TOM_HOUSE.stairCount},(_,i)=>"b0219-stair"+i), "b0219", "b0219-bay", "b0219-fence1", "b0219-fence2", "b0219-fence3", "b0219-garage", "b0219-patio", "b0219-porch", "b0219-rear", "b0219-wing"].sort());
     expect(lansdale.decor?.filter((b) => b.variant?.startsWith("tom-")).length).toBe(1);
+  });
+
+  it("walks up the outside stairs and onto the garage balcony",()=>{
+    const garage=parts.find(b=>b.id==="b0219-garage")!;
+    const player={x:garage.x-garage.hx-0.8,z:garage.z+garage.hz+0.55,y:0,vy:0,grounded:true};
+    const walk=(yaw:number)=>stepPlayer(player,{mx:0,mz:1,yaw,jump:false,sprint:false,seq:0},lansdale,DT);
+    for(let i=0;i<75 && player.x<garage.x-garage.hx+4.85;i++) walk(-Math.PI/2);
+    expect(player.y).toBeCloseTo(TOM_HOUSE.garageTop);
+    for(let i=0;i<15;i++) walk(0);
+    expect(player.z).toBeLessThan(garage.z+garage.hz);
+    for(let i=0;i<60;i++) walk(Math.PI/2);
+    expect(player.x).toBeGreaterThan(garage.x-garage.hx);
+    expect(player.x).toBeLessThan(garage.x-garage.hx+0.6);
+    expect(player.y).toBeCloseTo(TOM_HOUSE.garageTop);
   });
 
   it("has a porch and a patio low enough to step onto, clear of the walls", () => {

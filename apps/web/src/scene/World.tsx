@@ -3,7 +3,7 @@ import { alleyMaterial, alleyMesh } from "./alley";
 import { updateEaves } from "./SnowResponse";
 import { snowNoise, settledSnow, fairviewField } from "@lansdale/shared";
 import { makeWindowAtlas, windowGlass } from "./windowGlass";
-import { cornerSteps, cornerPoint, fourthStair, fourthWalk } from "@lansdale/world";
+import { JASON_ENTRY, cornerSteps, cornerPoint, fourthStair, fourthWalk } from "@lansdale/world";
 import { ParishSign } from "./ParishSign";
 import { HOME_OF, stStans } from "@lansdale/world";
 import { ChimneySmoke } from "./ChimneySmoke";
@@ -23,7 +23,7 @@ import type { Game } from "../game/Game";
 import { isLamp } from "./Lamps";
 import { HockeyNet, Prop, SnowPile } from "./Props";
 import { daylight } from "./Sky";
-import { isBrick, wallGeometry, wallMaterial } from "./houseWalls";
+import { fieldstoneMaterial, isBrick, wallGeometry, wallMaterial } from "./houseWalls";
 import { SnowGround } from "./Snow";
 import { FAIRVIEW, fairviewDoor, christmasTrim } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
@@ -688,7 +688,7 @@ function house(solid: Mesher, glow: Mesher, text: Lettering, box: WorldBox, wall
   const h = box.hy * 2 + (fv === undefined ? 0 : 0.9 - 0.3 * Math.floor((fv % 8) / 2));
   const face = facingOf(box);
   if (face && box.address === DUTCH_COLONIAL) return dutchColonial(solid, glow, box, face);
-  if (face && box.address === GOTHIC_BRICK) return gothicBrick(solid, glow, box, face);
+  if (face && box.address === GOTHIC_BRICK) return gothicBrick(solid, glow, box, face, walls.brick);
   const third = THIRD_ROW.indexOf(box.id);
   if (face && third >= 0) return brickRow(solid, glow, text, box, face, third);
   const variant = box.variant ?? "";
@@ -1151,14 +1151,32 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
   }
   // The opening in the rail: the whole middle bay, or on a raised porch just the head of the stairs.
   const gap = raised ? Math.min(0.7, span / 2) : span / bays / 2;
-  const entry = fv === undefined ? 0 : fairviewDoor(fv);
+  const jason=box.address===GOTHIC_BRICK;
+  const entry = jason ? JASON_ENTRY : fv === undefined ? 0 : fairviewDoor(fv);
   const runs: [number, number][] = bays === 1 && !raised ? [] : [[-span / 2, entry-gap], [entry+gap, span / 2]];
   const screened = SCREENED_PORCHES.includes(box.address ?? "");
   // Keep props against a post or the wall, outside the route up the steps.
   const decor = seeded(box.id+"/january");
   const corner = (entry ? -Math.sign(entry) : decor()<0.5 ? -1 : 1)*(width/2-0.57);
   const item = decor();
-  if (!screened && width>3.6) {
+  if(jason){
+    const wood="#95603e", u=1.77;
+    for(let i=0;i<6;i++){
+      part(wood,u,top+0.49,-0.29+i*0.095,1.79,0.05,0.081);
+      part(wood,u,top+0.57+i*0.097,-0.33-i*0.018,1.79,0.081,0.055);
+    }
+    part("#67402f",u,top+0.42,0.19,1.84,0.1,0.07);
+    for(const side of [-1,1]){
+      const end=u+side*0.86;
+      part(wood,end,top+0.75,-0.06,0.105,0.07,0.72);
+      part(wood,end,top+0.6,0.18,0.06,0.3,0.06);
+      part("#543421",end,top+0.76,-0.37,0.07,0.68,0.06,0.17);
+      const joint=new THREE.Vector3(box.x,top+1.2,box.z+end);
+      for(const v of [-0.31,0.21]) limb(solid,DISC,IRON,joint,new THREE.Vector3(box.x+v,top+0.47,box.z+end),0.013);
+      part(IRON,end,top+1.9,0,0.021,1.41,0.021);
+    }
+    text.write("32",box.x-box.hx+0.15,top+0.48,box.z+entry,0.14,face);
+  } else if (!screened && width>3.6) {
     if (item<0.29) {
       // A molded plastic sled with rolled sides and a hand hold.
       const paint = decor()<0.58 ? "#bc2a21" : "#166ea4";
@@ -1315,6 +1333,7 @@ function porch(solid: Mesher, winter: Mesher, text: Lettering, box: WorldBox): v
     return;
   }
 
+  if(jason) return;
   const plate = 0.21;
   numberPlate(solid, text, box, face, box.x + ox * (alongX ? 0 : edge + 0.08), top + PORCH_CLEAR - 0.14 - (plate + 0.075) / 2, box.z + oz * (alongX ? edge + 0.08 : 0), plate);
 }
@@ -1535,7 +1554,7 @@ const GOTHIC_BRICK = "32 E 4th St";
 const SLATE = "#4b4d52";
 const OLD_BRICK = "#7a3a30";
 
-function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): void {
+function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing, brick:Mesher): void {
   const [ox, oz] = OUT[face];
   const alongX = oz !== 0;
   const W = (alongX ? box.hx : box.hz) * 2;
@@ -1563,7 +1582,9 @@ function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): 
   const raised = /up-[nsew]$/.test(box.variant ?? "");
   const floor = raised ? RAISE : 0.3;
   const eave = floor + 5.1;
-  put(solid, UNIT_BOX, OLD_BRICK, 0, eave / 2, D / 2, W, eave, D);
+  const shell=wallGeometry(box.hx*2,eave,box.hz*2);
+  brick.add(shell,OLD_BRICK,box.x,eave/2,box.z,1,1,1);
+  shell.dispose();
 
   // The main roof, its ridge along the street, with brick gable ends: slate at the edges, snow above.
   const pitch = 0.42;
@@ -1583,7 +1604,12 @@ function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): 
   const gd = 3.6;
   const steep = Math.atan2(gh, gw / 2);
   const run = Math.hypot(gh, gw / 2);
-  gable(solid, OLD_BRICK, 0, eave + gh / 2, gd / 2 - 0.04, gw, gh, gd);
+  const peak=GABLE.clone().scale(gw,gh,gd).rotateY(Math.PI/2);
+  const {position,uv}=peak.attributes;
+  for(let i=0;i<position!.count;i++)
+    uv!.setXY(i,(box.hz-position!.getZ(i))/1.92,(position!.getY(i)+gh/2+eave)/1.92);
+  brick.add(peak,OLD_BRICK,box.x+box.hx-gd/2+0.04,eave+gh/2,box.z,1,1,1);
+  peak.dispose();
   for (const side of [-1, 1]) {
     put(solid, UNIT_BOX, SLATE, (side * gw) / 4 + side * 0.1, eave + gh / 2 + 0.02, gd / 2 - 0.02, run + 0.5, 0.1, gd + 0.2, 0, side * steep);
     put(solid, UNIT_BOX, PORCH_TRIM, (side * gw) / 4 + side * 0.11, eave + gh / 2 + 0.01, -0.12, run + 0.52, 0.2, 0.12, 0, side * steep);
@@ -1610,8 +1636,13 @@ function gothicBrick(solid: Mesher, glow: Mesher, box: WorldBox, face: Facing): 
     put(solid, UNIT_BOX, PORCH_TRIM, along, y, -0.09, 0.84, 0.06, 0.08);
   };
   for (const side of [-0.33, 0, 0.33]) tallWindow(side * W, floor + 3.75, 0.35);
-  for (const side of [-0.33, 0.33]) tallWindow(side * W, floor + 1.6, 0.7);
-  put(solid, UNIT_BOX, "#3d2b22", 0, floor + 1.05, -0.04, 1.1, 2.1, 0.08);
+  for (const side of [0, 0.33]) tallWindow(side * W, floor + 1.6, 0.7);
+  panel(solid,box,face,PORCH_TRIM,JASON_ENTRY,floor+1.1,1.18,2.2);
+  panel(solid,box,face,"#ada89e",JASON_ENTRY,floor+1.06,1,2.11,0.08);
+  panel(solid,box,face,GLASS,JASON_ENTRY,floor+1.45,0.87,1.18,0.13);
+  panel(solid,box,face,PORCH_TRIM,JASON_ENTRY,floor+1.4,0.9,0.045,0.18);
+  panel(solid,box,face,"#27272b",JASON_ENTRY+0.47,floor+1,0.05,0.2,0.18);
+  panel(solid,box,face,"#353337",JASON_ENTRY+0.97,floor+1.12,0.48,0.26,0.12);
 
   backWall(solid, glow, box, face, 1, raised ? RAISE : 0);
   sideWalls(solid, glow, box, face, raised ? RAISE : 0);
@@ -1846,19 +1877,43 @@ function pine(solid: Mesher, box: WorldBox): void {
 }
 
 /** Where two shrubs meet overhead: branches arching over the walk between them. */
-function bushArch(solid: Mesher, box: WorldBox): void {
-  const alongZ = box.hz >= box.hx;
-  const half = alongZ ? box.hz : box.hx;
-  const wide = (alongZ ? box.hx : box.hz) * 0.95;
-  const base = box.y - box.hy;
-  for (let i = 0; i < 5; i++) {
-    const t = (i - 2) / 2;
-    const at = t * (half - 0.3);
-    const y = base + 0.55 + (1 - t * t) * 0.35;
-    const x = alongZ ? box.x : box.x + at;
-    const z = alongZ ? box.z + at : box.z;
-    solid.add(SNOW_CLUMP, TWIGS[i % TWIGS.length]!, x, y, z, alongZ ? wide : 0.62, 0.52, alongZ ? 0.62 : wide);
-    solid.add(SNOW_CLUMP, SNOW_COLOR, x, y + 0.42, z, alongZ ? wide * 0.8 : 0.5, 0.2, alongZ ? 0.5 : wide * 0.8);
+function winterShrub(s:Mesher,b:WorldBox){
+  const rand=seeded(b.id), clumps=Math.ceil(b.hz*1.3);
+  for(let i=0;i<clumps;i++){
+    const z=b.z+b.hz*((2*i+1)/clumps-1);
+    const root=new THREE.Vector3(b.x+rand()-0.5,0.48,z);
+    for(let stem=0;stem<8;stem++){
+      const angle=stem*2.4+rand(), c=Math.cos(angle), d=Math.sin(angle);
+      const bark=rand()<0.5?"#574538":"#756052";
+      const fork=root.clone().add(new THREE.Vector3(c*0.45,0.88+rand()*0.9,d*0.42));
+      limb(s,BOUGH,bark,root,fork,0.047+rand()*0.034);
+      for(const side of [-1,1]){
+        const end=fork.clone().add(new THREE.Vector3(c*0.53+side*0.25,0.9+rand()*1.15,d*0.48+side*0.24));
+        limb(s,BOUGH,bark,fork,end,0.027);
+        for(let j=0;j<5;j++){
+          const a=end.clone().lerp(fork,j*0.18);
+          const tip=a.clone().add(new THREE.Vector3(rand()-0.5,0.38+rand()*0.66,rand()-0.5));
+          limb(s,TWIG,bark,a,tip,0.016);
+          limb(s,TWIG,bark,a.clone().lerp(tip,0.54),tip.clone().add(new THREE.Vector3(0.26-rand()*0.52,0.14,rand()*0.5-0.25)),0.009);
+        }
+      }
+    }
+  }
+}
+
+function bushArch(s:Mesher,b:WorldBox){
+  const rand=seeded(b.id);
+  for(const side of [-1,1]) for(let i=0;i<7;i++){
+    const x=b.x+(rand()-0.5)*2.3;
+    const root=new THREE.Vector3(x,0.66,b.z+side*1.29);
+    const bend=new THREE.Vector3(x+rand()*0.4,2.67+rand()*0.42,b.z+side*0.91);
+    const tip=new THREE.Vector3(x-0.46+rand(),3.35+rand()*0.86,b.z-side*0.22);
+    limb(s,BOUGH,"#554638",root,bend,0.045);
+    limb(s,BOUGH,"#68503f",bend,tip,0.026);
+    for(let j=0;j<7;j++){
+      const a=bend.clone().lerp(tip,j/7);
+      limb(s,TWIG,"#594437",a,a.clone().add(new THREE.Vector3(rand()-0.5,rand()*0.7+0.17,rand()-0.5)),0.014);
+    }
   }
 }
 
@@ -2744,6 +2799,7 @@ interface Built {
   flats: THREE.BufferGeometry | null;
   brick: THREE.BufferGeometry | null;
   siding: THREE.BufferGeometry | null;
+  stone: THREE.BufferGeometry | null;
   solid: THREE.BufferGeometry | null;
   glow: THREE.BufferGeometry | null;
   numbers: THREE.BufferGeometry | null;
@@ -2753,7 +2809,7 @@ interface Built {
 
 function buildSection(data: SectionData): Built {
   const interior = new Mesher(null,true), glazing = new Mesher(null);
-  const walls = { brick: new Mesher(), siding: new Mesher() };
+  const walls = { brick: new Mesher(), stone: new Mesher(), siding: new Mesher() };
   const flats = new Mesher();
   const alleys = new Mesher();
   const streets = new Mesher();
@@ -2790,7 +2846,7 @@ function buildSection(data: SectionData): Built {
     solid.home = glow.home = residential ? b.id : undefined;
     glow.bedtime = residential ? bedtimeFor(b.id) : null;
     if (b.variant?.startsWith("tom-")) {
-      tomsHouse(solid, glow, numbers, b);
+      tomsHouse(solid, glow, numbers, b, walls.stone);
       tomsLights(bulbs, b);
     } else if (b.variant === "deli-e") {
       deli(solid, glow, text, b);
@@ -2886,6 +2942,7 @@ function buildSection(data: SectionData): Built {
     else if (b.variant?.startsWith("shed-")) shed(solid, b);
     else if (b.variant === "bush") bush(solid, b);
     else if (b.variant === "hedge") hedge(solid, b);
+    else if (b.id.startsWith("garden-shrub")) winterShrub(solid,b);
     else if (b.variant === "bigbush" || b.variant === "hidebush") bigBush(solid, b);
     else if (b.id.startsWith("mailbox-")) {
       solid.box("#67513c", b.x, 0.45, b.z, 0.12, 0.9, 0.12);
@@ -2899,7 +2956,7 @@ function buildSection(data: SectionData): Built {
   }
   const addresses = numbers.build();
   addresses?.computeVertexNormals();
-  return { interior:interior.build(), glazing:glazing.build(), winter:winter.build(), flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes, ...glazing.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), alleys: alleys.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
+  return { interior:interior.build(), glazing:glazing.build(), winter:winter.build(), flues:solid.flues, entries: solid.entries, numbers: addresses, panes: [...solid.panes, ...glow.panes, ...glazing.panes], bulbs: bulbs.build(), lit: lit.build(), pools: pools.build(), alleys: alleys.build(), streets: streets.build(), flats: flats.build(), brick: walls.brick.build(), stone: walls.stone.build(), siding: walls.siding.build(), solid: solid.build(), glow: glow.build(), text: text.build(), wire: wire.build() };
 }
 
 interface Materials {
@@ -2910,6 +2967,7 @@ interface Materials {
   flat: THREE.Material;
   brick: THREE.MeshStandardMaterial;
   siding: THREE.MeshStandardMaterial;
+  stone: THREE.MeshStandardMaterial;
   solid: THREE.Material;
   glow: THREE.MeshStandardMaterial;
   wake: THREE.MeshBasicMaterial;
@@ -3142,6 +3200,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       built.flats?.dispose();
       built.brick?.dispose();
       built.siding?.dispose();
+      built.stone?.dispose();
       built.solid?.dispose();
       built.winter?.dispose();
       built.glow?.dispose();
@@ -3167,6 +3226,7 @@ function Section({ data, materials, lights, game }: { data: SectionData; materia
       {built.flats && <mesh geometry={built.flats} material={materials.flat} receiveShadow />}
       {built.brick && <mesh geometry={built.brick} material={materials.brick} castShadow receiveShadow />}
       {built.siding && <mesh geometry={built.siding} material={materials.siding} castShadow receiveShadow />}
+      {built.stone && <mesh geometry={built.stone} material={materials.stone} castShadow receiveShadow />}
       {built.winter && <mesh ref={winterMesh} geometry={built.winter} material={materials.solid} receiveShadow />}
       {built.solid && <mesh geometry={built.solid} material={materials.solid} castShadow receiveShadow />}
       {built.glow && <mesh geometry={built.glow} material={materials.glow} />}
@@ -3250,6 +3310,7 @@ export function World({ game }: { game: Game }) {
         streets: roadMaterial(() => game.world.plowRoute?.length ? game.serverTick(performance.now()) : 0),
         flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
         brick: wallMaterial(true, seeded("brick")),
+        stone: fieldstoneMaterial(seeded("fieldstone")),
         siding: wallMaterial(false, seeded("siding")),
         solid,
         glow,
@@ -3270,6 +3331,8 @@ export function World({ game }: { game: Game }) {
       materials.streets.roughnessMap?.dispose();
       materials.brick.map?.dispose();
       materials.siding.map?.dispose();
+      materials.stone.map?.dispose();
+      materials.stone.bumpMap?.dispose();
       materials.text.map?.dispose();
       materials.wire.map?.dispose();
       Object.values(materials).forEach((m) => m.dispose());

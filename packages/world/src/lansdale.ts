@@ -11,7 +11,7 @@ import { pncBlock } from "./pncBlock";
 import { fairviewRow } from "./fairview";
 import { poolPig } from "./pool";
 import { homes } from "./homes";
-import { secretGarden } from "./fourth";
+import { JASON_ENTRY, secretGarden } from "./fourth";
 import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
 import { DELI, deli } from "./deli";
@@ -279,7 +279,10 @@ const fairviewGarages:WorldBox[]=[
   box("fifth-37-garage","house",{minX:41.15,maxX:47.1,minZ:102.45,maxZ:108.5},2.55,
     {variant:"garage-e",color:"#7b3f33"})
 ];
-const blockBoxes=[...parked.boxes,...backyards(parked,hunt.yard),...fifthYards].map(onBlock);
+function alignFourthWalk(b:WorldBox) {
+  return b.id.startsWith("b0604-") && b.variant==="stair" ? {...b,z:86.85+JASON_ENTRY} : b;
+}
+const blockBoxes=[...parked.boxes,...backyards(parked,hunt.yard),...fifthYards].map(onBlock).map(alignFourthWalk);
 
 // Local forward points out from the porch toward Sixth and Chestnut.
 export function cornerPoint(out:number, across=0) {

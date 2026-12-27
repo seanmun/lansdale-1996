@@ -1,3 +1,4 @@
+import { wallGeometry } from "./houseWalls";
 import * as THREE from "three";
 import type { WorldBox } from "@lansdale/shared";
 import { TOM_HOUSE, houseFrame, type Facing } from "@lansdale/world";
@@ -11,7 +12,6 @@ interface Writer {
   write(text: string, x: number, y: number, z: number, height: number, face: Facing): void;
 }
 
-const STONE = "#9b8468";
 const STONES = ["#b39a78", "#84705a", "#a88c6c", "#8d7a68", "#b7a58c"];
 const SIDING = "#e6e3dc";
 const CLAP = "#d2cfc6";
@@ -87,11 +87,11 @@ type Wall = "front" | "back" | "left" | "right";
  * Tom's house, drawn whole from its outline. Positions are in the house's own frame (see
  * TOM_HOUSE): `u` along the front from the left, `v` back from the front wall, `y` up.
  */
-export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldBox): void {
+export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldBox, stone: Shapes): void {
   const face = (/-(n|s|e|w)$/.exec(box.variant ?? "")?.[1] ?? "s") as Facing;
   const f = houseFrame({ minX: box.x - box.hx, maxX: box.x + box.hx, minZ: box.z - box.hz, maxZ: box.z + box.hz }, face);
   const T = TOM_HOUSE;
-  const U = f.wide;
+  const U = T.rearEnd + T.garageWidth;
   const V = f.deep;
   const rnd = seeded(box.id);
 
@@ -140,17 +140,13 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
     const each = (a1 - a0 - (panes - 1) * 0.12) / panes;
     for (let i = 0; i < panes; i++) onWall(glass, GLASS, wall, a0 + i * (each + 0.12), a0 + i * (each + 0.12) + each, y0, y1, at, 0.05, 0.08);
   };
-  /** Fieldstone: odd stones a shade off the wall. */
-  const stones = (wall: Wall, a0: number, a1: number, y0: number, y1: number, at: number) => {
-    const n = Math.round((a1 - a0) * (y1 - y0) * 1.7);
-    for (let i = 0; i < n; i++) {
-      const w = 0.22 + rnd() * 0.4;
-      const h = 0.14 + rnd() * 0.2;
-      const a = a0 + rnd() * Math.max(0, a1 - a0 - w);
-      const y = y0 + rnd() * Math.max(0, y1 - y0 - h);
-      onWall(solid, STONES[Math.floor(rnd() * STONES.length)]!, wall, a, Math.min(a1, a + w), y, y + h, at, 0, 0.02);
-    }
-  };
+  function fieldstone(u0:number,u1:number,top:number,v0:number,v1:number){
+    const [x,z]=f.at((u0+u1)/2,(v0+v1)/2);
+    const [width,depth]=f.size(u1-u0,v1-v0);
+    const shell=wallGeometry(width,top,depth);
+    stone.add(shell,"#ffffff",x,top/2,z,1,1,1);
+    shell.dispose();
+  }
   /** The shadow lines of clapboard siding. */
   const clap = (wall: Wall, a0: number, a1: number, y0: number, y1: number, at: number) => {
     for (let y = y0 + 0.3; y < y1 - 0.05; y += 0.3) onWall(solid, CLAP, wall, a0, a1, y, y + 0.025, at, 0, 0.015);
@@ -189,7 +185,7 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
   const half = (g1 - g0) / 2;
   const peak = T.eave + half * PITCH;
   const over = 0.35;
-  bx(solid, STONE, g0, g1, 0, T.stone, 0, V);
+  fieldstone(g0, g1, T.stone, 0, V);
   bx(solid, SIDING, g0, g1, T.stone, T.eave, 0, V);
   alongV(SIDING, [[g0, T.eave], [g1, T.eave], [gc, peak]], 0, V);
   roof("v", [g0 - over, T.eave - over * PITCH], [gc, peak], -0.3, V + 0.3);
@@ -201,7 +197,7 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
   const bay = T.bayOut;
   const b0 = gc - T.bayHalf;
   const b1 = gc + T.bayHalf;
-  bx(solid, STONE, b0, b1, 0, T.bayTop, -bay, 0);
+  fieldstone(b0, b1, T.bayTop, -bay, 0);
   roof("u", [-bay - 0.3, 2.82], [0, 3.5], b0 - 0.25, b1 + 0.25);
   // Three windows: the wide one, and a narrow one at each corner.
   const bayLit = rnd() < 0.8 ? 1 : 0;
@@ -209,17 +205,13 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
   for (const s of [-1, 1]) win("front", gc + s * 1.3 - 0.22, gc + s * 1.3 + 0.22, 1.0, 2.4, -bay, bayLit);
   win("left", -bay + 0.18, -0.14, 1.0, 2.4, b0, bayLit);
   win("right", -bay + 0.18, -0.14, 1.0, 2.4, b1, bayLit);
-  stones("front", b0, b1, 0, 0.8, -bay);
-  stones("front", g0, b0, 0, T.stone, 0);
-  stones("front", b1, g1, 0, T.stone, 0);
-  stones("front", b0, b1, 2.55, T.stone, 0);
 
   // ---- the second gable, set back over the covered patio
   const r1 = T.rearEnd;
   const rHalf = r1 - g1;
   const rPeak = T.eave + rHalf * PITCH;
   const rf = T.rearFront;
-  bx(solid, STONE, g1, r1, 0, T.stone, rf, V);
+  fieldstone(g1, r1, T.stone, rf, V);
   bx(solid, SIDING, g1, r1, T.stone, T.eave, rf, V);
   alongV(SIDING, [[g1 - rHalf, T.eave], [r1, T.eave], [g1, rPeak]], rf, V);
   roof("v", [g1 - rHalf - over, T.eave - over * PITCH], [g1, rPeak], rf - 0.3, V + 0.3);
@@ -239,7 +231,6 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
   onWall(solid, "#dfe3e6", "front", g1 + 0.55, g1 + 1.45, T.patio, 2.2, rf, 0.05, 0.08);
   onWall(rnd() < 0.5 ? glow : solid, GLASS, "front", g1 + 0.68, g1 + 1.32, 1.3, 2.05, rf, 0.08, 0.1);
   win("front", g1 + 1.95, g1 + 2.6, 1.2, 2.2, rf, 0.5);
-  stones("front", g1, r1, T.patio, T.stone, rf);
 
   // ---- the low wing and its porch, both under one long roof that comes down from the ridge
   const pd = T.porchDeep;
@@ -248,13 +239,10 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
   const backEave: Point = [V + 0.3, 3.2];
   const slope = (ridge[1] - eave[1]) / (ridge[0] - eave[0]);
   const backSlope = (ridge[1] - backEave[1]) / (backEave[0] - ridge[0]);
-  bx(solid, STONE, 0, g0, 0, T.stone, pd, V);
+  fieldstone(0, g0, T.stone, pd, V);
   alongU(SIDING, [[pd, T.stone], [V, T.stone], [V, backEave[1] + backSlope * 0.3 - 0.03], [ridge[0], ridge[1] - 0.03], [pd, eave[1] + slope * (pd - eave[0]) - 0.03]], 0, g0);
   roof("u", eave, ridge, -0.3, g0);
   roof("u", backEave, ridge, -0.3, g0);
-  stones("front", 0, g0, T.deck, T.stone, pd);
-  stones("left", pd, V, 0, T.stone, 0);
-  stones("left", 0, pd, 0, T.stone, g0);
   win("left", 5.6, 6.9, 1.2, 2.45, 0, 0.5);
   win("left", 6.0, 6.8, 3.4, 4.3, 0, 0.3);
 
@@ -313,17 +301,85 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
     onWall(solid, STONES[Math.floor(rnd() * STONES.length)]!, "front", a, a + 0.3, y, y + 0.18, 3, 0, 0.02);
   }
 
-  // ---- the white garage beyond the patio
-  const gf = T.garageFront;
-  const gb = V - T.garageBack;
-  bx(solid, "#eceae4", r1, U, 0, T.garageTop, gf, gb);
-  bx(solid, SHINGLE, r1 - 0.05, U + 0.12, T.garageTop, T.garageTop + 0.1, gf - 0.12, gb + 0.12);
-  bx(solid, SNOW, r1, U + 0.06, T.garageTop + 0.1, T.garageTop + 0.3, gf - 0.05, gb + 0.05);
-  const gm = (r1 + U) / 2;
-  const gw = Math.min(1.25, (U - r1) / 2 - 0.25);
-  onWall(solid, TRIM, "front", gm - gw - 0.1, gm + gw + 0.1, 0, 2.25, gf, 0, 0.04);
-  onWall(solid, "#e0ded8", "front", gm - gw, gm + gw, 0, 2.15, gf, 0.04, 0.07);
-  for (const y of [0.54, 1.08, 1.62]) onWall(solid, "#c2bfb7", "front", gm - gw, gm + gw, y, y + 0.03, gf, 0.07, 0.08);
+  // Twin garage doors below the covered second-floor deck.
+  const gf=T.garageFront, gb=V-T.garageBack, deck=T.garageTop;
+  const mid=(r1+U)/2;
+  bx(solid,SIDING,r1,U,0,deck-0.12,gf,gb);
+  clap("front",r1,U,0,deck-0.12,gf);
+  clap("right",gf,gb,0,deck-0.12,U);
+  for(const side of [-1,1]){
+    const c=mid+side*1.4;
+    const door=(color:string,a:number,b:number,y:number,h:number,out:number)=>
+      onWall(solid,color,"front",c+a,c+b,y,y+h,gf,0.02,out);
+    door(TRIM,-1.4,1.4,0,2.29,0.09);
+    door("#938f85",-1.34,1.34,0,2.2,0.103);
+    for(let row=0;row<4;row++){
+      const y=0.035+row*0.535;
+      door("#e6e3dc",-1.32,1.32,y,0.52,0.12);
+      for(let i=0;i<4;i++){
+        const a=-1.27+i*0.65;
+        door("#bcb9af",a,a+0.59,y+0.059,0.4,0.134);
+        door("#f1efe7",a+0.03,a+0.56,y+0.085,0.35,0.15);
+      }
+    }
+  }
+  bx(solid,SILL,r1,U+0.05,deck-0.14,deck,gf-0.08,gb+0.05);
+  bx(solid,TRIM,r1,U+0.03,deck-0.17,deck-0.1,gf-0.1,gf);
+  const landing=gf+T.stairCount*T.tread, outer=U+T.stairWidth;
+  // Slim black pipe railing with an opening onto the stair landing.
+  function pipe(a:number,b:number,c:number,d:number){
+    for(const h of [0.46,0.96])
+      bx(solid,IRON,a-0.02,c+0.02,deck+h,deck+h+0.037,b-0.02,d+0.02);
+    const n=Math.ceil((c-a+d-b)/2.2);
+    for(let i=0;i<=n;i++){
+      const u=a+(c-a)*i/n,v=b+(d-b)*i/n;
+      bx(solid,IRON,u-0.023,u+0.023,deck,deck+1.02,v-0.023,v+0.023);
+    }
+  }
+  pipe(r1,gf,U,gf);
+  pipe(r1,gb,U,gb);
+  pipe(U,gf,U,landing);
+  pipe(U,landing+T.stairWidth,U,gb);
+  pipe(U,landing+T.stairWidth,outer,landing+T.stairWidth);
+  pipe(outer,landing,outer,landing+T.stairWidth);
+  for(let i=0;i<T.stairCount;i++){
+    const v=gf+i*T.tread, y=deck*(i+1)/T.stairCount;
+    bx(solid,IRON,U,outer,y-0.055,y,v,v+T.tread);
+    bx(solid,SNOW,outer-0.15,outer,y,y+0.035,v,v+T.tread);
+    if(i%3===0) bx(solid,IRON,outer-0.025,outer+0.025,y,y+0.98,v,v+0.04);
+  }
+  bx(solid,IRON,U,outer,deck-0.08,deck,landing,landing+T.stairWidth);
+  for(const u of [U+0.05,outer-0.05]){
+    alongU(IRON,[[gf,0.08],[landing,deck-0.12],[landing,deck],[gf,0.2]],u-0.035,u+0.035);
+    bx(solid,IRON,u-0.03,u+0.03,0,deck,landing+1,landing+1.06);
+  }
+  alongU(IRON,[[gf,1.13],[landing,deck+0.96],[landing,deck+1.01],[gf,1.18]],outer-0.025,outer+0.025);
+
+  // Low shed roof, set back from the open strip along the front rail.
+  const post=U-0.5, start=gf+0.86;
+  roof("v",[U-0.18,5.13],[r1,5.52],start-0.25,gb+0.15);
+  bx(solid,TRIM,post-0.1,post+0.1,5.01,5.17,start-0.22,gb+0.1);
+  for(const v of [start,(start+gb)/2,gb-0.15])
+    bx(solid,TRIM,post-0.065,post+0.065,deck,5.04,v-0.065,v+0.065);
+  alongV(TRIM,[[r1,5.36],[U-0.18,4.97],[U-0.18,5.17],[r1,5.56]],start-0.28,start-0.18);
+  bx(solid,TRIM,U-0.21,U-0.09,5.09,5.24,start-0.25,gb+0.15);
+  const doorV=gf+2.25;
+  onWall(solid,TRIM,"right",doorV-0.54,doorV+0.54,deck,deck+2.17,r1,0,0.08);
+  onWall(solid,GLASS,"right",doorV-0.44,doorV+0.44,deck+0.83,deck+2.08,r1,0.08,0.12);
+  for(const side of [-1,1]){
+    const u=mid+side*1.16,v=gf+2.1;
+    const cane="#a98762";
+    bx(solid,cane,u-0.36,u+0.36,deck+0.33,deck+0.46,v-0.38,v+0.38);
+    bx(solid,"#d6c7ab",u-0.32,u+0.32,deck+0.46,deck+0.54,v-0.32,v+0.32);
+    for(const leg of [-0.32,0.32]){
+      bx(solid,cane,u-0.36,u+0.36,deck+0.61,deck+0.68,v+leg-0.04,v+leg+0.04);
+      for(const x of [-0.31,0.31]) bx(solid,cane,u+x-0.035,u+x+0.035,deck,deck+0.62,v+leg-0.035,v+leg+0.035);
+    }
+    for(let i=-4;i<=4;i++)
+      bx(solid,cane,u+side*0.33-0.035,u+side*0.33+0.035,deck+0.42,deck+1,v+i*0.08-0.035,v+i*0.08+0.035);
+  }
+  bx(solid,"#876448",mid-0.42,mid+0.42,deck+0.44,deck+0.51,gf+1.75,gf+2.45);
+  bx(solid,IRON,mid-0.05,mid+0.05,deck,deck+0.44,gf+2.05,gf+2.15);
 
   // ---- the back: kitchen door, and windows on both floors
   onWall(solid, "#4a3a31", "back", gc - 0.5, gc + 0.5, 0, 2.1, V, 0, 0.05);
@@ -337,10 +393,10 @@ export function tomsHouse(solid: Shapes, glow: Shapes, text: Writer, box: WorldB
 
   // ---- the iron fence round the front patio, and the shrubs along it
   const fo = -T.fenceOut;
-  iron(T.gate, fo, U, fo, 0, T.fenceTop);
-  iron(U, fo, U, gf, 0, T.fenceTop);
+  iron(T.gate, fo, r1, fo, 0, T.fenceTop);
+  iron(r1, fo, r1, gf, 0, T.fenceTop);
   iron(g1 - 0.1, fo, g1 - 0.1, 0, 0, T.fenceTop);
-  for (let u = T.gate + 0.7; u < U; u += 1.25) shrub(u, fo - 0.6, 0.36 + rnd() * 0.1);
+  for (let u = T.gate + 0.7; u < r1; u += 1.25) shrub(u, fo - 0.6, 0.36 + rnd() * 0.1);
   shrub(posts[1]! + 0.5, -0.65, 0.5);
   shrub(g0 - 0.5, -0.6, 0.42);
 }

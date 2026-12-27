@@ -38,3 +38,4 @@ export { stStans } from "./stStans";
 export { fourthWalk, fourthStair } from "./fourthWinter";
 
 export { cornerSteps, cornerPoint } from "./lansdale";
+export { JASON_ENTRY } from "./fourth";

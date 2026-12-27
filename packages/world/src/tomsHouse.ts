@@ -24,7 +24,11 @@ export const TOM_HOUSE = {
   /** The garage: how far back its door is, and how far short of the back wall it stops. */
   garageFront: 3.4,
   garageBack: 0.5,
-  garageTop: 2.7,
+  garageTop: 3,
+  garageWidth: 6.1,
+  stairCount: 15,
+  tread: 0.29,
+  stairWidth: 1.1,
   /** The stone bay window on the front gable: half its width, how far it stands out, and its height. */
   bayHalf: 1.7,
   bayOut: 0.75,
@@ -87,21 +91,37 @@ export function tomsHouse(base: WorldBox): { boxes: WorldBox[]; look: WorldBox }
     return { id: `${base.id}${suffix}`, kind, x, y: height / 2, z, hx: sx / 2, hy: height / 2, hz: sz / 2, variant: "tom-part", address: T.address, color: "#9b8468", ...extra };
   };
   const rail = 0.06;
+  const end = T.rearEnd + T.garageWidth;
+  const landing = T.garageFront + T.stairCount*T.tread;
   const boxes = [
     // The front gable keeps the outline's id and address: the map and the HUD name the house by it.
     part("", "house", T.wingEnd, T.gableEnd, 0, f.deep, T.eave),
     part("-bay", "house", (T.wingEnd + T.gableEnd) / 2 - T.bayHalf, (T.wingEnd + T.gableEnd) / 2 + T.bayHalf, -T.bayOut, 0, T.bayTop),
     part("-rear", "house", T.gableEnd, T.rearEnd, T.rearFront, f.deep, T.eave),
     part("-wing", "house", 0, T.wingEnd, T.porchDeep, f.deep, T.wingTop),
-    part("-garage", "house", T.rearEnd, f.wide, T.garageFront, f.deep - T.garageBack, T.garageTop, { color: "#eceae4" }),
+    part("-garage", "house", T.rearEnd, end, T.garageFront, f.deep - T.garageBack, T.garageTop, { color: "#eceae4" }),
     // Swept floors to stand on, drawn as plain slabs.
     part("-porch", "prop", 0, T.wingEnd, 0, T.porchDeep, T.deck, { variant: "stair", color: "#8f8a82" }),
     part("-patio", "prop", T.gableEnd, T.rearEnd, 0, T.rearFront, T.patio, { variant: "stair", color: "#a8a399" }),
     // The iron fence: low enough to hop, with an opening by the front gable.
-    part("-fence1", "fence", T.gate, f.wide, -T.fenceOut - rail, -T.fenceOut + rail, T.fenceTop),
-    part("-fence2", "fence", f.wide - rail, f.wide + rail, -T.fenceOut, T.garageFront, T.fenceTop),
+    part("-fence1", "fence", T.gate, T.rearEnd, -T.fenceOut - rail, -T.fenceOut + rail, T.fenceTop),
+    part("-fence2", "fence", T.rearEnd - rail, T.rearEnd + rail, -T.fenceOut, T.garageFront, T.fenceTop),
     part("-fence3", "fence", T.gableEnd - 0.1 - rail, T.gableEnd - 0.1 + rail, -T.fenceOut, 0, T.fenceTop),
   ];
+  for(let i=0;i<T.stairCount;i++){
+    const v=T.garageFront+i*T.tread;
+    boxes.push(part("-stair"+i,"prop",end,end+T.stairWidth,v,v+T.tread,T.garageTop*(i+1)/T.stairCount));
+  }
+  boxes.push(part("-landing","prop",end,end+T.stairWidth,landing,landing+T.stairWidth,T.garageTop));
+  // Keep the landing open between the two runs on the stair side.
+  const guard=(id:string,u0:number,u1:number,v0:number,v1:number)=>{
+    boxes.push(part("-guard-"+id,"prop",u0,u1,v0,v1,1.02,{y:T.garageTop+0.51}));
+  };
+  const back=f.deep-T.garageBack;
+  guard("front",T.rearEnd,end,T.garageFront-0.02,T.garageFront+0.02);
+  guard("back",T.rearEnd,end,back-0.02,back+0.02);
+  guard("side",end-0.02,end+0.02,T.garageFront,landing);
+  guard("return",end-0.02,end+0.02,landing+T.stairWidth,back);
   const look: WorldBox = { ...base, id: `${base.id}-look`, variant: `tom-${face}`, address: T.address };
   return { boxes, look };
 }
