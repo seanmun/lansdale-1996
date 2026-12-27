@@ -258,6 +258,24 @@ describe("the pool grounds", () => {
     expect(lansdale.boxes.some((b) => Math.abs(b.x - (POOL.kiddie.minX + POOL.kiddie.maxX) / 2) < b.hx + 5 && Math.abs(b.z - (POOL.kiddie.minZ + POOL.kiddie.maxZ) / 2) < b.hz + 4)).toBe(false);
   });
 
+  it("turns past the garage so it stays outside the L-shaped pool fence", () => {
+    const garage = lansdale.boxes.find((b) => b.id === POOL_GARAGE.outline)!;
+    const fence = (part: string) => fences.find((b) => b.id === `pool-fence-${part}`)!;
+    const run = [fence("w-1"), fence("turn"), fence("behind-garage"), fence("n")] as const;
+    const [side, turn, back, end] = run;
+    expect(side.z).toBeGreaterThan(garage.z + garage.hz);
+    expect(turn.x - turn.hx).toBeGreaterThan(garage.x + garage.hx);
+    expect(back.z).toBeLessThan(garage.z - garage.hz);
+    expect(end.x).toBeGreaterThan(garage.x + garage.hx);
+    for (const [i, segment] of run.slice(1).entries()) {
+      const prev = run[i]!;
+      expect(Math.abs(segment.x - prev.x)).toBeLessThan(segment.hx + prev.hx);
+      expect(Math.abs(segment.z - prev.z)).toBeLessThan(segment.hz + prev.hz);
+    }
+    expect(side.x - side.hx).toBeLessThan(garage.x - garage.hx);
+    expect(side.x + side.hx).toBeGreaterThan(garage.x + garage.hx);
+  });
+
   it("has the equipment garage in place of the house behind the diving well", () => {
     const garage = lansdale.boxes.find((b) => b.id === POOL_GARAGE.outline)!;
     expect(garage.address).toBe(POOL_GARAGE.name);

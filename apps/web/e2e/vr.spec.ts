@@ -77,7 +77,7 @@ test.afterEach(async ({page}) => {
 });
 
 test("VR pig grab, wait, drop and heave with a helper", async ({page}) => {
-  await page.goto("/?solo&quality=light&at=-10.3,669.6");
+  await page.goto("/?solo&quality=light&at=-10.3,651.6");
   await page.waitForFunction("window.__lansdale?.modelReady");
   await page.getByRole("button",{name:"Enter VR"}).click();
   await page.waitForFunction("window.guide.labels.has('Y   Grab the pig')");

@@ -1159,7 +1159,7 @@
   {
    "id": "pool-fence-n",
    "footprint": [
-    691.5,
+    673.48,
     753,
     -203,
     -202.88
@@ -1189,8 +1189,36 @@
    "footprint": [
     691.5,
     691.62,
-    -203,
+    -175.7,
     -101.5
+   ],
+   "height": 2.1,
+   "kind": "fence",
+   "color": "#8f969e",
+   "base": 0,
+   "variant": "chainlink"
+  },
+  {
+   "id": "pool-fence-turn",
+   "footprint": [
+    673.48,
+    691.62,
+    -175.7,
+    -175.58
+   ],
+   "height": 2.1,
+   "kind": "fence",
+   "color": "#8f969e",
+   "base": 0,
+   "variant": "chainlink"
+  },
+  {
+   "id": "pool-fence-behind-garage",
+   "footprint": [
+    673.48,
+    673.6,
+    -203,
+    -175.58
    ],
    "height": 2.1,
    "kind": "fence",
