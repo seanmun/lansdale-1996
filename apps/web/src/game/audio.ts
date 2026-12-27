@@ -1,6 +1,8 @@
 import { chasePosition, steps } from "./footsteps";
 
 const FOOTSTEP_GAIN = 0.64;
+// Keep local snow crunches 20 dB below the previous mix on speakers and in VR.
+const PLAYER_STEP_LEVEL = 0.1;
 
 /** Recorded snow steps with synthesized fallback and gameplay effects. */
 class Sfx {
@@ -179,9 +181,10 @@ class Sfx {
   }
 
   footstep(running: boolean): void {
-    if (this.playStep(running ? "run" : "walk", running ? 0.42 : 0.32)) return;
-    this.burst("lowpass", 520, 0.13, (running ? 0.36 : 0.22) * FOOTSTEP_GAIN);
-    this.burst("bandpass", 1600 + Math.random() * 600, 0.14, 0.08 * FOOTSTEP_GAIN, 0.015);
+    if (this.playStep(running ? "run" : "walk", (running ? 0.42 : 0.32) * PLAYER_STEP_LEVEL)) return;
+    const gain = FOOTSTEP_GAIN * PLAYER_STEP_LEVEL;
+    this.burst("lowpass", 520, 0.13, (running ? 0.36 : 0.22) * gain);
+    this.burst("bandpass", 1600 + Math.random() * 600, 0.14, 0.08 * gain, 0.015);
   }
 
   /** Crunch of snow being packed. */
