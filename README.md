@@ -42,7 +42,7 @@ Browsers pause tabs that are not visible, so put the windows side by side to wat
 
 ## The neighbourhood
 
-The default world is the part of Lansdale bounded by Broad St, Main St, Lansdale Ave and 7th St, generated from open map data with the bank where it really stands. Buildings are plain boxes for now, and the layout is today's, not yet 1996's.
+The default world is the part of Lansdale bounded by Cannon Ave, Main St, Lansdale Ave and 8th St, generated from open map data with the bank where it really stands. Buildings are plain boxes for now, and the layout is today's, not yet 1996's.
 
 - `docs/neighborhood-map.svg` is a numbered map of every building.
 - In the game, every corner has street-name signs and every building carries its real house number over the front door (or a `#` number where no address is known).

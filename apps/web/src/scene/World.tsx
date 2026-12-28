@@ -28,6 +28,7 @@ import { SnowGround } from "./Snow";
 import { FAIRVIEW, fairviewDoor, christmasTrim } from "@lansdale/world";
 import { tomsHouse } from "./TomsHouse";
 import { deli } from "./Deli";
+import { sonsOfItaly } from "./SonsOfItaly";
 import { poolHouse } from "./PoolHouse";
 import { poolGarage, snackStand } from "./PoolGrounds";
 import { twin, twinLights } from "./Twin";
@@ -422,7 +423,7 @@ function findOpenSides(boxes: WorldBox[]): void {
   const walls = boxes.filter((b) => b.kind === "house" || b.kind === "building");
   for (const box of walls) {
     const face = box.kind === "house" ? facingOf(box) : null;
-    if (!face || box.variant?.startsWith("garage") || box.variant === "tom-part" || box.variant === "deli-part" || box.variant === "twin-part" || box.variant === "poolhouse-part" || box.variant === "poolgrounds-part") continue;
+    if (!face || box.variant?.startsWith("garage") || box.variant === "tom-part" || box.variant === "deli-part" || box.variant === "sons-part" || box.variant === "twin-part" || box.variant === "poolhouse-part" || box.variant === "poolgrounds-part") continue;
     const open = SIDES[face].filter((side) => {
       const [ox, oz] = OUT[side];
       // A strip of ground just outside the wall: anything built there hides it.
@@ -2586,6 +2587,7 @@ interface SectionData extends Rect {
   /** Centre-line dashes: x, z, and whether the road runs along X. */
   dashes: [number, number, boolean][];
   lines: [number, number, number, number][];
+  rails: [number, number, number, number][];
   boxes: WorldBox[];
   decor: WorldBox[];
 }
@@ -2628,7 +2630,7 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     const key = `${ix},${iz}`;
     let s = map.get(key);
     if (!s) {
-      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], streets: [], dashes: [], lines: [], boxes: [], decor: [], poles: [], signs: [] };
+      s = { key, minX: ix * SECTION, maxX: (ix + 1) * SECTION, minZ: iz * SECTION, maxZ: (iz + 1) * SECTION, flats: [], streets: [], dashes: [], lines: [], rails: [], boxes: [], decor: [], poles: [], signs: [] };
       map.set(key, s);
     }
     return s;
@@ -2684,6 +2686,7 @@ function cutIntoSections(world: WorldManifest): SectionData[] {
     }
   }
   for (const line of world.lines ?? []) at((line[0] + line[2]) / 2, (line[1] + line[3]) / 2).lines.push(line);
+  for (const rail of world.rails ?? []) at((rail[0] + rail[2]) / 2, (rail[1] + rail[3]) / 2).rails.push(rail);
   for (const b of world.decor ?? []) at(b.x, b.z).decor.push(b);
   // Only span lamps aligned on the same curb. Keep lot lights and floodlights separate.
   const rows = new Map<string, WorldBox[]>();
@@ -2840,6 +2843,17 @@ function buildSection(data: SectionData): Built {
   for (const [x1, z1, x2, z2] of data.lines) {
     flats.add(UNIT_PLANE, "#e8e8e2", (x1 + x2) / 2, 0.045, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1), 1, 0.12, 0, Math.atan2(-(z2 - z1), x2 - x1), 0);
   }
+  // Railway track: a bed of snowy stone, wooden ties, and the two rails standing clear of the snow.
+  for (const [x1, z1, x2, z2] of data.rails) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.01) continue;
+    const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
+    const turn = Math.atan2(-uz, ux);
+    const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+    solid.add(UNIT_BOX, "#b9bcc0", cx, 0.09, cz, len + 0.05, 0.18, 3, 0, turn, 0);
+    for (let d = 0.4; d < len; d += 1.3) solid.add(UNIT_BOX, "#4b3d33", x1 + ux * d, 0.2, z1 + uz * d, 0.24, 0.06, 2.5, 0, turn, 0);
+    for (const side of [-0.72, 0.72]) solid.add(UNIT_BOX, "#34373c", cx - uz * side, 0.28, cz + ux * side, len + 0.05, 0.14, 0.08, 0, turn, 0);
+  }
   const bedtimeFor = (id: string) => homeLights(seeded(id + "/bedtime"));
   for (const b of data.decor) {
     const residential = b.variant?.startsWith("tom-") || b.variant === "twin-e";
@@ -2851,6 +2865,8 @@ function buildSection(data: SectionData): Built {
     } else if (b.variant === "deli-e") {
       deli(solid, glow, text, b);
       deliLights(bulbs, b);
+    } else if (b.variant === "sons-n") {
+      sonsOfItaly(solid, glow, text, b);
     } else if (b.variant === "twin-e") {
       twin(solid, glow, numbers, b);
       twinLights(bulbs, b);
@@ -2901,7 +2917,7 @@ function buildSection(data: SectionData): Built {
     }
     if (b.id === "b0418-porch") samFront(solid, glow, numbers, interior, glazing);
     if (b.variant === "sam-part" || b.id === "b0418-porch" || b.id === "b0419-porch") continue;
-    if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
+    if (isSpecial(b) || b.variant === "yard" || b.variant === "tom-part" || b.variant === "deli-part" || b.variant === "sons-part" || b.variant === "twin-part" || b.variant === "poolhouse-part" || b.variant === "poolgrounds-part") continue;
     if (b.kind === "house") {
       glow.bedtime = bedtimeFor(b.id);
       house(solid, glow, numbers, b, walls);

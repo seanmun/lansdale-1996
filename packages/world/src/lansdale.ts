@@ -15,6 +15,7 @@ import { JASON_ENTRY, secretGarden } from "./fourth";
 import { hideouts } from "./hideouts";
 import { TOM_HOUSE, tomsHouse } from "./tomsHouse";
 import { DELI, deli } from "./deli";
+import { SONS, sonsOfItaly } from "./sonsOfItaly";
 import { TWIN, twin } from "./twin";
 import { POOL_HOUSE, poolHouse } from "./poolHouse";
 import { POOL_GARAGE, SNACK_STAND, poolGarage, snackStand } from "./poolGrounds";
@@ -105,7 +106,8 @@ const lamps = town.lamps.map(([x, z, variant], i) =>
 );
 const trees = town.trees.map(([x, z, height, kind], i) =>
   box(`tree-${i + 1}`, "tree", { minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 }, height, { variant: kind ?? "bare" }),
-);
+// A tree with no height is one the map has since built over; it only holds its number.
+).filter((_, i) => town.trees[i]![2] > 0);
 
 // Hand-placed props (fences, hoops) from tools/neighborhood/edits.json.
 const props = town.props.map(([id, kind, minX, maxX, minZ, maxZ, base, height, color, variant]) => ({
@@ -127,6 +129,10 @@ const notTom = (b: WorldBox) => !tom || b.address !== TOM_HOUSE.address;
 const deliOutline = buildings.find((b) => b.address === DELI.outline);
 const giulianos = deliOutline ? deli(deliOutline) : null;
 const notDeli = (b: WorldBox) => !giulianos || !(b.id === deliOutline!.id || b.id.startsWith(`${deliOutline!.id}-`));
+// And the Sons of Italy hall on W 5th St at Kenilworth Ave, whose outline comes in three pieces.
+const sonsOutline = buildings.find((b) => b.address === SONS.outline);
+const sons = sonsOutline ? sonsOfItaly(sonsOutline) : null;
+const notSons = (b: WorldBox) => !sons || !(b.id === sonsOutline!.id || b.id.startsWith(`${sonsOutline!.id}-`) || b.id.startsWith(`${sonsOutline!.id}.`));
 
 // And 122 and 124 E 4th St, the brick twin with the porch all the way round. Its lawn is level, so
 // the banked yards, steps and porches made for the two halves go too.
@@ -208,8 +214,9 @@ const town1996: WorldManifest = {
       return walk ? [{...walk,color:"#a8afb5"}] : [];
     })],
   lines: [...(pncBlock.lines ?? []), ...town.lines, ...campus.lines],
-  boxes: [...bankBoxes, ...campus.boxes, ...poolLotBanks, ...poolRinkBoxes, ...buildings.filter(b=>b.id!=="b0987").filter(notTom).filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...(tom?.boxes ?? []), ...(pool560?.boxes ?? []), ...grounds.flatMap((g) => g.boxes), ...(giulianos?.boxes ?? []), ...(twins?.boxes ?? []), ...terrain.filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).filter(notTwin).filter(notPool).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
-  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...(twins ? [twins.look] : []), ...(pool560 ? [pool560.look] : []), ...grounds.map((g) => g.look), ...fairview.decor, ...garden.decor],
+  rails: town.rails,
+  boxes: [...bankBoxes, ...campus.boxes, ...poolLotBanks, ...poolRinkBoxes, ...buildings.filter(b=>b.id!=="b0987").filter(notTom).filter(notDeli).filter(notSons).filter(notTwin).filter(notPool).map(fairview.dress), ...(tom?.boxes ?? []), ...(pool560?.boxes ?? []), ...grounds.flatMap((g) => g.boxes), ...(giulianos?.boxes ?? []), ...(sons?.boxes ?? []), ...(twins?.boxes ?? []), ...terrain.filter(notDeli).filter(notSons).filter(notTwin).filter(notPool).map(fairview.dress), ...porches.filter(notTom).filter(notDeli).filter(notSons).filter(notTwin).filter(notPool).map(fairview.dress), ...props, ...fairview.boxes, ...garden.boxes, ...spotlights, ...lamps, ...trees],
+  decor: [...(pncBlock.decor ?? []), ...(tom ? [tom.look] : []), ...(giulianos ? [giulianos.look] : []), ...(sons ? [sons.look] : []), ...(twins ? [twins.look] : []), ...(pool560 ? [pool560.look] : []), ...grounds.map((g) => g.look), ...fairview.decor, ...garden.decor],
   spawns: pncBlock.spawns,
   hunt,
   hockey: [...(pncBlock.hockey ?? []), poolRink],

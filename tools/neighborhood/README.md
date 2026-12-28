@@ -1,6 +1,6 @@
 # Neighbourhood importer
 
-Builds the `lansdale` world (Broad St, Main St, Lansdale Ave, 7th St) from open map data.
+Builds the `lansdale` world (Cannon Ave, Main St, Lansdale Ave, 8th St) from open map data.
 
 ```
 node tools/neighborhood/build.mjs
@@ -11,14 +11,18 @@ node tools/neighborhood/build.mjs
 | `data/streets.json` | Streets from OpenStreetMap (Overpass API), fetched 2026-11-29 |
 | `data/buildings.json` | Building outlines and heights from Overture Maps, fetched 2026-11-29 |
 | `data/addresses.json` | Street addresses from the National Address Database (public domain) via Overture Maps, fetched 2026-11-29 |
+| `data/*-ext.json` | The same three kinds of data for the ground added later: west of Broad St to Cannon Ave and north of 7th St to 8th St, fetched 2026-12-27 with `fetch-extension.mjs` |
+| `data/first-street-trees.json` | The street trees of the first import, frozen so that no tree's number moves |
 | `edits.json` | Hand corrections toward 1996, applied on every build |
 | `build.mjs` | Turns the above into `packages/world/src/lansdaleGenerated.ts` and `docs/neighborhood-map.svg` |
+
+The first import covered Broad St to Lansdale Ave and Main St to 7th St. Its three data files are never re-downloaded: building numbers, street order, lamps and street trees all follow from them, and hand-built houses refer to those numbers. Ground added since is numbered after it (`b1029` onward), so nothing in the first import moves. Railway tracks are drawn from the street data (`rails` in the generated file) but nothing collides with them, so they can be walked across anywhere.
 
 The data shows the town as it is today. Everything that should differ in 1996 goes in `edits.json`, never in the generated file.
 
 ## edits.json
 
-The map and the game show each building's real house number where the address data has one (847 of 1,027 buildings). The rest, mostly garages and sheds, show the importer's own number in grey with a `#`. Edits use the importer's id (`#412` is `b0412`); to find the id for an address, search `lansdaleGenerated.ts` for it, e.g. `27 Fairview Ave`. `set` also accepts `"address"`.
+The map and the game show each building's real house number where the address data has one (most houses). The rest, mostly garages and sheds, show the importer's own number in grey with a `#`. Edits use the importer's id (`#412` is `b0412`); to find the id for an address, search `lansdaleGenerated.ts` for it, e.g. `27 Fairview Ave`. `set` also accepts `"address"`.
 
 ```json
 {
@@ -38,7 +42,7 @@ Row homes and twins stand on a small hill: the front lawn climbs a meter from th
 
 `"backyards": ["Fairview Ave"]` lists streets whose homes get a backyard: lawn from the back wall to the alley (or whatever stands closer), with fences, trees and three or four sheds dealt out at random, the same on every build. Wood fences are 1.5 m; chain link is 1 m, low enough to jump. A back fence always has a gate gap onto the alley.
 
-The build also lays out the snow plows' route: one closed tour that drives every lane of the street grid once, keeping right (about 24.5 km). Streets that only lead off the map are left out. It is drawn in orange on the map, and the three plows start a third of the way round from each other.
+The build also lays out the snow plows' route: one closed tour that drives every lane of the street grid once, keeping right (about 44 km). Streets that only lead off the map are left out. It is drawn in orange on the map, and the three plows start a third of the way round from each other.
 
 Other keys, used for the pool and park at E 4th St and Edgewood Ave:
 

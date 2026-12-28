@@ -73,7 +73,7 @@ Package versions are whatever was current at install time (TypeScript 7, Vite 8,
 
 ## A whole neighbourhood
 
-The `lansdale` world is about 1.1 km by 0.8 km with roughly 2,300 collision boxes, so two things keep it cheap:
+The `lansdale` world is about 1.95 km by 0.95 km (Cannon Ave to Lansdale Ave, Main St to 8th St) with about 1,900 buildings, so two things keep it cheap:
 
 - **Collisions use a grid.** `packages/shared/src/spatial.ts` files every box and every cleared-ground rectangle under 12 m cells. The player step, snowball hits, the snow check and the camera look only at the cell they are in.
 - **Scenery is drawn in sections.** `apps/web/src/scene/World.tsx` cuts the world into 96 m squares. A section's streets, buildings and trees are merged into three meshes when the player comes within 200 m and thrown away past 250 m; fog hides the edge. Street lamps are culled the same way. The manifest itself is small (about 170 KB) and ships whole; detailed models, when they exist, can be loaded per section in the same place.

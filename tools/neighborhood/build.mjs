@@ -22,6 +22,11 @@ const streets = read("data/streets.json");
 const buildingData = read("data/buildings.json");
 const edits = read("edits.json");
 const addressData = read("data/addresses.json");
+// Ground added after the first import (west to Cannon Ave, north to 8th St), from fetch-extension.mjs.
+// It is kept apart so that the first import, and every building number that came from it, stays as it was.
+const streetsExt = read("data/streets-ext.json");
+buildingData.buildings.push(...read("data/buildings-ext.json").buildings.map((b) => ({ ...b, ext: true })));
+addressData.addresses.push(...read("data/addresses-ext.json").addresses);
 
 // ---------------------------------------------------------------- projection
 const LAT0 = 40.2415; // Broad and Main
@@ -154,12 +159,23 @@ const lansdaleAveX = (() => {
   return xs[Math.floor(xs.length * 0.9)];
 })();
 const MARGIN = 42;
-const bounds = {
+/** The first import: Broad, Main, Lansdale Ave and 7th. Buildings inside it keep their first numbers. */
+const FIRST = {
   minX: Math.floor((broad.minX + broad.maxX) / 2 - MARGIN),
   maxX: Math.ceil(lansdaleAveX + MARGIN + 6),
   minZ: Math.floor(seventh.minZ - MARGIN),
   maxZ: Math.ceil(Math.max(main.maxZ, 0) + MARGIN),
 };
+// Since then the town has grown west to Cannon Ave and north to 8th St, again with the far side of each.
+const firstWays = streets.ways.length;
+streets.ways.push(...streetsExt.ways);
+streets.areas.push(...streetsExt.areas);
+const WEST_MARGIN = 75; // half the block between Cannon and Mitchell, for the lots on Cannon's far side
+const cannonPts = streets.ways.filter((w) => w.name === "North Cannon Avenue").flatMap((w) => w.pts.map(([la, lo]) => toGame(la, lo))).filter((p) => p.z > FIRST.minZ && p.z < FIRST.maxZ);
+const cannonX = cannonPts.reduce((s, p) => s + p.x, 0) / cannonPts.length;
+const eighthZ = Math.min(...streets.ways.filter((w) => w.name === "West 8th Street").flatMap((w) => w.pts.map(([la, lo]) => toGame(la, lo))).filter((p) => p.x > cannonX - 10).map((p) => p.z));
+const bounds = { ...FIRST, minX: Math.floor(cannonX - WEST_MARGIN), minZ: Math.floor(eighthZ - MARGIN) };
+const inFirst = (bb) => !(bb.minX < FIRST.minX + 1 || bb.maxX > FIRST.maxX - 1 || bb.minZ < FIRST.minZ + 1 || bb.maxZ > FIRST.maxZ - 1);
 const clip = (r) => ({
   ...r,
   minX: Math.max(r.minX, bounds.minX),
@@ -227,6 +243,17 @@ function wayRects(pts, hw) {
 const wayLength = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.z - pts[i].z), 0);
 // Streets laid out since 1996, by name.
 const removedStreets = new Set(edits.removeStreets ?? []);
+// The streets as the first import had them. Lamps and street trees were dealt out along these, in this
+// order, so they are kept to deal the same ones again now that the streets run on past the old edges.
+const firstRoads = [];
+for (const w of streets.ways.slice(0, firstWays)) {
+  if ((w.name && removedStreets.has(shortName(w.name))) || !ROAD_HALF[w.highway]) continue;
+  const hw = ROAD_HALF[w.highway];
+  for (const r of wayRects(w.pts.map(([la, lo]) => toGame(la, lo)), hw)) {
+    const c = { ...r, minX: Math.max(r.minX, FIRST.minX), maxX: Math.min(r.maxX, FIRST.maxX), minZ: Math.max(r.minZ, FIRST.minZ), maxZ: Math.min(r.maxZ, FIRST.maxZ) };
+    if (valid(c)) firstRoads.push({ ...c, name: w.name ? shortName(w.name) : undefined, hw });
+  }
+}
 for (const w of streets.ways) {
   if (w.name && removedStreets.has(shortName(w.name))) continue;
   const pts = w.pts.map(([la, lo]) => toGame(la, lo));
@@ -268,6 +295,21 @@ function mergeRuns(list) {
   }
 }
 mergeRuns(roads);
+mergeRuns(firstRoads);
+// Streets keep the place in the list that the first import gave them (parked cars are dealt out by it); new ones follow.
+{
+  const same = (o, r) => o.axis === r.axis && o.name === r.name && (o.axis ? Math.abs((o.axis === "x" ? o.minZ - r.minZ : o.minX - r.minX)) < 0.6 && overlap(o, r) : Math.abs(o.minX - r.minX) + Math.abs(o.minZ - r.minZ) < 0.2);
+  const taken = new Set();
+  const place = roads.map((r) => {
+    const i = firstRoads.findIndex((o, k) => !taken.has(k) && same(o, r));
+    if (i >= 0) taken.add(i);
+    return i >= 0 ? i : Infinity;
+  });
+  const rest = roads.filter((_, i) => place[i] === Infinity);
+  const kept = firstRoads.map((_, k) => roads[place.indexOf(k)] ?? rest.shift()); // a street that is gone gives its place to a new one
+  roads.splice(0, roads.length, ...kept, ...rest);
+  console.error(`first-import streets kept in place: ${taken.size} of ${firstRoads.length}`);
+}
 
 // ------------------------------------------------------------------ sidewalks
 const SIDEWALK = 2;
@@ -377,10 +419,11 @@ for (const b of buildingData.buildings) {
   if (bb.minX < bounds.minX + 1 || bb.maxX > bounds.maxX - 1 || bb.minZ < bounds.minZ + 1 || bb.maxZ > bounds.maxZ - 1) continue;
   const a = area(pts);
   if (a < 7) continue;
-  footprints.push({ pts, bb, a, h: b.h, late: overlap(bb, OLD_ZONE), skip: overlap(bb, BANK_ZONE) || CLEAR.some((k) => overlap(bb, k)), cx: (bb.minX + bb.maxX) / 2, cz: (bb.minZ + bb.maxZ) / 2 });
+  footprints.push({ pts, bb, a, h: b.h, added: b.ext || !inFirst(bb) ? 1 : 0, late: overlap(bb, OLD_ZONE), skip: overlap(bb, BANK_ZONE) || CLEAR.some((k) => overlap(bb, k)), cx: (bb.minX + bb.maxX) / 2, cz: (bb.minZ + bb.maxZ) / 2 });
 }
 // Numbered in reading order of 100 m rows, so neighbours have nearby numbers and the numbers stay put.
-footprints.sort((p, q) => p.late - q.late || Math.floor(p.cz / 100) - Math.floor(q.cz / 100) || p.cx - q.cx || p.cz - q.cz);
+// Buildings on the added ground are numbered after all of the first import, for the same reason.
+footprints.sort((p, q) => p.added - q.added || p.late - q.late || Math.floor(p.cz / 100) - Math.floor(q.cz / 100) || p.cx - q.cx || p.cz - q.cz);
 
 function frontOf(rect) {
   const cx = (rect.minX + rect.maxX) / 2;
@@ -641,11 +684,31 @@ const blocked = (x, z, pad) =>
 
 const lamps = [];
 const trees = [];
-roads.forEach((r, ri) => {
+// The street trees of the first import, exactly as it dealt them (town frame). Other things are picked by a
+// tree's place in the list, so these keep theirs: one that something now stands on stays in the list with no height.
+const firstTrees = read("data/first-street-trees.json").trees;
+for (const [x, z, h] of firstTrees) trees.push({ x, z, h: 0, was: h });
+// First every stretch of street from the first import, seeded as it was then; after those, the stretches added since.
+const stretches = [];
+const span = (r) => (r.axis === "x" ? [r.minX, r.maxX] : [r.minZ, r.maxZ]);
+const lineOf = (r) => (r.axis === "x" ? (r.minZ + r.maxZ) / 2 : (r.minX + r.maxX) / 2);
+firstRoads.forEach((r, ri) => {
+  if (r.axis) stretches.push({ r, ri, from: span(r)[0], to: span(r)[1] });
+});
+roads.forEach((r, i) => {
   if (!r.axis) return;
+  let open = [span(r)];
+  for (const o of firstRoads) {
+    if (o.axis !== r.axis || Math.abs(lineOf(o) - lineOf(r)) > 2) continue;
+    const [a, b] = span(o);
+    open = open.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q]] : [[p, a], [b, q]].filter(([u, v]) => v - u > 1)));
+  }
+  open.forEach(([from, to], k) => stretches.push({ r, ri: 4000 + i * 4 + k, from, to }));
+});
+for (const t of trees) if (!blocked(t.x, t.z, 1) && !sidewalks.some((w) => inside(w, t.x, t.z, 0.5))) t.h = t.was;
+const addedStreetTrees = []; // planted last of all, so that no other tree's place in the list moves
+stretches.forEach(({ r, ri, from, to }) => {
   const rnd = rng(ri * 104729 + 17);
-  const from = r.axis === "x" ? r.minX : r.minZ;
-  const to = r.axis === "x" ? r.maxX : r.maxZ;
   const mid = r.axis === "x" ? (r.minZ + r.maxZ) / 2 : (r.minX + r.maxX) / 2;
   const at = (along, off) => (r.axis === "x" ? { x: along, z: mid + off } : { x: mid + off, z: along });
   let side = ri % 2 ? 1 : -1;
@@ -658,13 +721,13 @@ roads.forEach((r, ri) => {
     }
     side = -side;
   }
+  if (ri < 4000) return;
   for (const s of [-1, 1]) {
     for (let d = from + 6 + rnd() * 8; d < to - 6; d += 13 + rnd() * 9) {
       if (rnd() < 0.42) continue;
       const p = at(d, s * (r.hw + SIDEWALK + 1.3 + rnd() * 2.6));
       if (blocked(p.x, p.z, 1) || sidewalks.some((w) => inside(w, p.x, p.z, 0.5))) continue;
-      if (trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 5)) continue;
-      trees.push({ x: r1(p.x), z: r1(p.z), h: r1(3.4 + rnd() * 2) });
+      addedStreetTrees.push({ x: r1(p.x), z: r1(p.z), h: r1(3.4 + rnd() * 2) });
     }
   }
 });
@@ -887,7 +950,8 @@ const plowRoute = (() => {
     out.set(v, [...(out.get(v) ?? []), u]);
   }
   const home = { x: (BANK_ZONE.minX + BANK_ZONE.maxX) / 2, z: (BANK_ZONE.minZ + BANK_ZONE.maxZ) / 2 };
-  const start = [...out.keys()].sort((p, q) => Math.hypot(nodes[p].x - home.x, nodes[p].z - home.z) - Math.hypot(nodes[q].x - home.x, nodes[q].z - home.z))[0];
+  // Not the corner the car sets out from: the first plow starts where the tour does.
+  const start = [...out.keys()].filter((p) => Math.hypot(nodes[p].x - carRoute[0].x, nodes[p].z - carRoute[0].z) > 60).sort((p, q) => Math.hypot(nodes[p].x - home.x, nodes[p].z - home.z) - Math.hypot(nodes[q].x - home.x, nodes[q].z - home.z))[0];
   const reach = new Set([start]);
   for (const queue = [start]; queue.length; ) for (const v of out.get(queue.pop())) if (!reach.has(v)) reach.add(v) && queue.push(v);
   const arcs = [...edges.values()].filter(([u]) => reach.has(u)).length * 2;
@@ -963,6 +1027,23 @@ const rr = (r) => {
   const t = turnRect(r);
   return [r1(t.minX), r1(t.maxX), r1(t.minZ), r1(t.maxZ)];
 };
+for (const p of addedStreetTrees) if (!trees.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < 5)) trees.push(p);
+// Railway tracks: centre lines cut into short straight pieces, for the renderer only. Nothing collides with them.
+const rails = [];
+for (const w of streets.ways) {
+  if (w.railway !== "rail" && w.railway !== "disused") continue;
+  const pts = w.pts.map(([la, lo]) => toGame(la, lo));
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 30));
+    for (let k = 0; k < n; k++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n };
+      const q = { x: a.x + ((b.x - a.x) * (k + 1)) / n, z: a.z + ((b.z - a.z) * (k + 1)) / n };
+      if (inside(bounds, p.x, p.z, -1) && inside(bounds, q.x, q.z, -1)) rails.push([p, q]);
+    }
+  }
+}
 const pp = (p) => {
   const t = turnPoint(p);
   return { x: r1(t.x), z: r1(t.z) };
@@ -984,6 +1065,7 @@ const out = {
   lamps: lamps.map((l) => [pp(l).x, pp(l).z, turnVariant(l.variant)]),
   trees: trees.map((t) => (t.kind ? [pp(t).x, pp(t).z, t.h, t.kind] : [pp(t).x, pp(t).z, t.h])),
   paved: extraPaved.map((p) => [...rr(p), p.color]),
+  rails: rails.map(([a, b]) => [pp(a), pp(b)]).map(([a, b]) => [a.x, a.z, b.x, b.z]),
   lines: (edits.lines ?? []).map(([x1, z1, x2, z2]) => [pp({ x: x1, z: z1 }), pp({ x: x2, z: z2 })]).map(([a, b]) => [a.x, a.z, b.x, b.z]),
   // Props keep centimeters: a fence is only a hand's width thick.
   props: allProps.map((p) => {
@@ -1018,6 +1100,7 @@ export interface GeneratedTown {
   lamps: [x: number, z: number, variant: string][];
   trees: [x: number, z: number, height: number, kind?: string][];
   paved: [...R, color: string][];
+  rails: [x1: number, z1: number, x2: number, z2: number][];
   lines: [x1: number, z1: number, x2: number, z2: number][];
   props: [id: string, kind: string, ...R, base: number, height: number, color: string, variant: string][];
   spotlights: [id: string, x: number, z: number, aimX: number, aimZ: number, height: number][];
@@ -1046,7 +1129,8 @@ writeFileSync(join(root, "packages/world/src/lansdaleGenerated.ts"), ts);
   for (const y of backyards) parts.push(R(y.rect, "#dfe9df"));
   for (const p of yardProps) if (p.kind !== "fence") parts.push(R(p.rect, p.color, ' stroke="#333" stroke-width="0.15"'));
   for (const p of allProps) if (p.kind === "fence") parts.push(R({ minX: p.rect.minX - 0.2, maxX: p.rect.maxX + 0.2, minZ: p.rect.minZ - 0.2, maxZ: p.rect.maxZ + 0.2 }, "#444"));
-  for (const t of trees) parts.push(`<circle cx="${X(t.x)}" cy="${Z(t.z)}" r="1.2" fill="#8aa08a"/>`);
+  for (const [a, b] of rails) parts.push(`<line x1="${X(a.x)}" y1="${Z(a.z)}" x2="${X(b.x)}" y2="${Z(b.z)}" stroke="#4a4d52" stroke-width="1.4"/>`);
+  for (const t of trees) if (t.h) parts.push(`<circle cx="${X(t.x)}" cy="${Z(t.z)}" r="1.2" fill="#8aa08a"/>`);
   for (const t of terrain) parts.push(R(t.rect, t.variant === "stair" ? "#bdb8ae" : "#e6ebf0"));
   for (const p of porches) parts.push(R(p.rect, "#ddd8cc", ' stroke="#777" stroke-width="0.15"'));
   for (const b of buildings) parts.push(R(b.rect, b.color, ' stroke="#333" stroke-width="0.25"'));

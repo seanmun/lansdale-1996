@@ -6,6 +6,7 @@ import { testStreet } from "./testStreet";
 export { lansdale, pncBlock, testStreet };
 export { TOM_HOUSE, houseFrame } from "./tomsHouse";
 export { DELI } from "./deli";
+export { SONS } from "./sonsOfItaly";
 export { TWIN, twinFrame, twinSteps } from "./twin";
 export { POOL } from "./pool";
 export { POOL_HOUSE } from "./poolHouse";

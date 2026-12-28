@@ -109,6 +109,8 @@ export interface WorldManifest {
   paved?: PavedRect[];
   /** Painted ground lines as [x1, z1, x2, z2]. Visual only. */
   lines?: [number, number, number, number][];
+  /** Railway tracks: the centre line of each straight piece as [x1, z1, x2, z2]. Visual only. */
+  rails?: [number, number, number, number][];
   boxes: WorldBox[];
   /** Boxes that are drawn but never collided with: windows, awnings, trim. */
   decor?: WorldBox[];
